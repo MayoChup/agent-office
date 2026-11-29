@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { HeadToHead } from './HeadToHead';
 import { EarningsPulse } from './EarningsPulse';
 import { TombolAlert } from './AlertSaham';
 import { apiGet, apiPost } from '../../kantor/connection';
@@ -231,6 +232,7 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
                             {tab === 'fundamental' && <ArusKasPerusahaan key={b.s} s={b.s} />}
                             {tab === 'fundamental' && <EarningsPulse key={`ep-${b.s}`} s={b.s} />}
                             {(tab === 'fundamental' || tab === 'teknikal' || tab === 'berita' || tab === 'whales') && <InsightFaktor key={`${b.s}-${tab}`} s={b.s} jenis={tab} />}
+                            {tab === 'fundamental' && <HeadToHead key={`h2h-${b.s}`} s={b.s} />}
                         </div>
                     );
                 })()}

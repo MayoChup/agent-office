@@ -4223,3 +4223,26 @@ body.no-office #phaser-container { visibility: hidden; }
 .ep-sumber { color: var(--muted); font-size: 11.5px; }
 .ep-kosong { color: var(--muted); font-size: 13px; margin: 0; }
 @media (max-width: 760px) { .ep-angka { grid-template-columns: 1fr 1fr; } .ep-angka b { font-size: 20px; } .ep-mundur { align-items: flex-start; } .ep-rinci table { font-size: 11.5px; } }
+
+/* ── Head to Head (halaman saham) ────────────────────────── */
+.h2h { display: flex; flex-direction: column; gap: 14px; }
+.h2h-kepala { display: flex; flex-direction: column; gap: 2px; }
+.h2h-judul { margin: 0; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.h2h-kepala small, .h2h-ket { color: var(--muted); font-size: 12px; }
+.h2h-sorot { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.h2h-sorot li { display: flex; gap: 10px; align-items: baseline; font-size: 13.5px; line-height: 1.5; }
+.h2h-sorot li i { flex: none; width: 8px; height: 8px; border-radius: 50%; transform: translateY(-1px); }
+.h2h-sorot li.baik i { background: var(--up); } .h2h-sorot li.awas i { background: var(--down); }
+.h2h-gulir { overflow-x: auto; margin: 0 -4px; }
+.h2h table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 13px; }
+.h2h th { text-align: right; font-weight: 500; color: var(--muted); font-size: 11.5px; padding: 8px 8px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+.h2h td { text-align: right; padding: 9px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.h2h th:first-child, .h2h td:first-child { text-align: left; position: sticky; left: 0; background: var(--panel-solid, var(--panel)); }
+.h2h td:first-child small { display: block; color: var(--muted); font-size: 11px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+.h2h tr.utama td { background: color-mix(in srgb, var(--accent) 9%, var(--panel-solid, var(--panel))); }
+.h2h tr.utama td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.h2h tbody tr:not(.utama):not(.median):hover td { background: var(--sb-soft); }
+.h2h td i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.h2h td.terbaik i { background: var(--up); } .h2h td.terburuk i { background: var(--down); }
+.h2h td.terbaik { font-weight: 600; }
+.h2h tr.median td { color: var(--muted); border-bottom: none; font-size: 12px; }

@@ -67,6 +67,7 @@ import { cnbcChart, hargaHarian, yahooChart } from './kantor/harga';
 import { AlertStore } from './kantor/alert';
 import { hitungRisk } from './kantor/riskXray';
 import { ambilEarningsPulse } from './kantor/earningsPulse';
+import { hitungHeadToHead } from './kantor/headToHead';
 import { HistorySinyal, type StatusH, type Profil } from './kantor/historySinyal';
 import { telegramKirim } from './kantor/telegram';
 import { HermesBridge } from './kantor/hermes';
@@ -1796,6 +1797,10 @@ app.get('/api/kantor/portofolio', requireToken, async (req, res) => {
 });
 app.get('/api/kantor/earnings-pulse/:s', requireToken, async (req, res) => {
     try { res.json({ ok: true, pulse: await ambilEarningsPulse(config.dataDir, String(req.params.s).toUpperCase().replace(/[^A-Z0-9.\-]/g, '')) }); }
+    catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
+});
+app.get('/api/kantor/head-to-head/:s', requireToken, (req, res) => {
+    try { res.json({ ok: true, h2h: hitungHeadToHead(String(req.params.s).toUpperCase(), (screener.data(20) as any).baris || []) }); }
     catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
 });
 app.get('/api/kantor/risk-xray', requireToken, async (_req, res) => {
