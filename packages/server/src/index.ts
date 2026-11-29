@@ -70,6 +70,7 @@ import { ambilEarningsPulse } from './kantor/earningsPulse';
 import { hitungHeadToHead } from './kantor/headToHead';
 import { ambilShort, bacaSqueeze, simpanSqueeze } from './kantor/shortPressure';
 import { ambilFedOdds, kalimatFed } from './kantor/fedOdds';
+import { SupplyWeb, rambatan } from './kantor/supplyWeb';
 import { HistorySinyal, type StatusH, type Profil } from './kantor/historySinyal';
 import { telegramKirim } from './kantor/telegram';
 import { HermesBridge } from './kantor/hermes';
@@ -1840,6 +1841,36 @@ setInterval(async () => {
 app.get('/api/kantor/fed-odds', requireToken, async (req, res) => {
     try { res.json({ ok: true, fed: await ambilFedOdds(config.dataDir, req.query.paksa === '1') }); }
     catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
+});
+// Supply Web: pemasok & pelanggan (perkiraan AI, disimpan 30 hari) + rambatan berita ke mitra bisnis.
+const namaSaham = (sym: string) => { try { return (screener.detail(sym) as any)?.baris?.nama || ''; } catch { return ''; } };
+const kodeKantor = () => new Set<string>(screener.daftarSimbol());
+const supplyWeb = new SupplyWeb(config.dataDir, () => llmRekap(), namaSaham, kodeKantor);
+app.get('/api/kantor/supply/:s', requireToken, async (req, res) => {
+    try {
+        const sym = String(req.params.s).toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
+        let r = supplyWeb.ada(sym);
+        if (!r) supplyWeb.minta([sym]);
+        const kode = kodeKantor();
+        const isi = r || supplyWeb.lama(sym);
+        const info = (m: any) => ({ ...m, dikenal: !!m.kode && kode.has(m.kode), nama: m.nama || (m.kode ? namaSaham(m.kode) : '') });
+        res.json({ ok: true, rantai: isi ? { ...isi, pemasok: isi.pemasok.map(info), pelanggan: isi.pelanggan.map(info) } : null, menyusun: !r, nama: namaSaham(sym) });
+    } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
+});
+app.get('/api/kantor/supply-web', requireToken, (req, res) => {
+    try {
+        const hari = Math.max(0, Math.min(30, Number(req.query.hari) || 7));
+        const p: any = screener.petaBerita(hari);
+        const per = new Map<string, { s: string; pos: number; neg: number; n: number }>();
+        for (const b of p?.berita || []) for (const sym of b.saham || []) { const e = per.get(sym) || { s: sym, pos: 0, neg: 0, n: 0 }; e.n++; if (b.sent > 0) e.pos++; else if (b.sent < 0) e.neg++; per.set(sym, e); }
+        const hit = [...per.values()].sort((a, b) => b.n - a.n).slice(0, 14);
+        supplyWeb.minta(hit.map((h) => h.s));
+        const kode = kodeKantor();
+        const g = rambatan(hit, (sym) => supplyWeb.lama(sym), kode);
+        const nama: Record<string, string> = {};
+        for (const n of g.simpul) if (!n.s.startsWith('~')) nama[n.s] = namaSaham(n.s);
+        res.json({ ok: true, hit, ...g, nama, menyusun: supplyWeb.sedangDisusun(), tanpaData: hit.filter((h) => !supplyWeb.lama(h.s)).map((h) => h.s) });
+    } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
 });
 app.get('/api/kantor/risk-xray', requireToken, async (_req, res) => {
     try {

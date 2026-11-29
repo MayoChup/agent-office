@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApi } from '../../kantor/api';
 import { apiPost } from '../../kantor/connection';
 import { useInterval } from '../../kantor/aktif';
@@ -13,18 +13,27 @@ interface Data { data: { at: number; oleh: string; tema: Tema[]; berita: Array<{
 const waktu = (t: number) => new Date(t).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
 
 /** Berita terkait: berita dunia yang tidak menyebut sahamnya tapi bisa berefek domino. Dipetakan Nina; bisa dimatikan & diatur porsinya. */
-export function BeritaTerkaitKartu({ onUbah }: { onUbah?: () => void }) {
+export function BeritaTerkaitKartu({ onUbah, rentangLuar, fokusSaham }: { onUbah?: () => void; rentangLuar?: number; fokusSaham?: string | null }) {
     const d = useApi<Data>('/api/kantor/berita-terkait', 0);
     const peta = useApi<{ related: Related | null; pantau: string[] }>('/api/kantor/peta-berita', 600_000);
     const [fokus, setFokus] = useState<Fokus | null>(null);
-    const [rentang, setRentangS] = useState<number>(() => { try { const v = +(localStorage.getItem('kantor:funnel-rentang') || 7); return [1, 3, 7, 30].includes(v) ? v : 3; } catch { return 7; } });
+    const [rentangDalam, setRentangS] = useState<number>(() => { try { const v = +(localStorage.getItem('kantor:funnel-rentang') || 7); return [1, 3, 7, 30].includes(v) ? v : 3; } catch { return 7; } });
     const setRentang = (v: number) => { setRentangS(v); setFokus(null); try { localStorage.setItem('kantor:funnel-rentang', String(v)); } catch { /* */ } };
+    const rentang = rentangLuar ?? rentangDalam;
     const petaR = useApi<{ related: Related | null; pantau: string[] }>(rentang !== 3 ? `/api/kantor/peta-related?hari=${rentang}` : '', 0);
     const [semuaBagian, setSemuaBagian] = useState(false);
     const [msg, setMsg] = useState('');
     useInterval(() => { d.reload(); if (!d.data?.sibuk) peta.reload(); }, d.data?.sibuk ? 5000 : null);
     const atur = d.data?.atur, x = d.data?.data, r = rentang !== 3 ? petaR.data?.related : peta.data?.related;
     const set = (v: Partial<{ aktif: boolean; porsi: number }>) => apiPost('/api/kantor/berita-terkait/atur', v).then(() => { d.reload(); peta.reload(); onUbah?.(); }).catch((e) => setMsg(String(e.message || e)));
+    // News Radar: saham yang sedang diikuti otomatis jadi fokus funnel (arah dampak terbanyak).
+    useEffect(() => {
+        if (fokusSaham === undefined) return;
+        if (!fokusSaham || !r) { setFokus(null); return; }
+        let n = 0; for (const i of r.info) for (const dm of i.dampak) if (dm.nama === fokusSaham || dm.saham.includes(fokusSaham)) n += Math.sign(dm.arah) || 0;
+        const ada = r.info.some((i) => i.dampak.some((dm) => dm.nama === fokusSaham || dm.saham.includes(fokusSaham)));
+        setFokus(ada ? { nama: fokusSaham, arah: n >= 0 ? 1 : -1 } : null);
+    }, [fokusSaham, r]);
     if (!d.data) return null;
     const sek = r ? bagian(r, peta.data?.pantau || []) : [];
     const tampil = semuaBagian ? sek : sek.slice(0, 12);
@@ -61,11 +70,11 @@ export function BeritaTerkaitKartu({ onUbah }: { onUbah?: () => void }) {
                         ))}
                         {sek.length > 12 && <button onClick={() => setSemuaBagian(!semuaBagian)}>{semuaBagian ? 'Ringkas' : `+${sek.length - 12} lainnya`}</button>}
                     </div>
-                    <FunnelBerita key={`${rentang}|${fokus ? `${fokus.nama}|${fokus.arah}` : 'semua'}`} r={r} fokus={fokus} kepala={<RentangFunnel v={rentang} set={setRentang} />} />
+                    <FunnelBerita key={`${rentang}|${fokus ? `${fokus.nama}|${fokus.arah}` : 'semua'}`} r={r} fokus={fokus} kepala={rentangLuar == null ? <RentangFunnel v={rentang} set={setRentang} /> : undefined} />
                 </>
             )}
             {atur?.aktif && !r && rentang !== 3 && (
-                <div className="fb"><div className="fb-judul"><b>News Related Funnel</b><RentangFunnel v={rentang} set={setRentang} /></div><p className="sb-note">{petaR.error ? `Gagal memuat: ${petaR.error}` : petaR.data ? 'Belum ada arsip news related untuk rentang ini.' : 'Memuat…'}</p></div>
+                <div className="fb"><div className="fb-judul"><b>News Related Funnel</b>{rentangLuar == null && <RentangFunnel v={rentang} set={setRentang} />}</div><p className="sb-note">{petaR.error ? `Gagal memuat: ${petaR.error}` : petaR.data ? 'Belum ada arsip news related untuk rentang ini.' : 'Memuat…'}</p></div>
             )}
             {atur?.aktif && <DaftarRelated />}
             <p className="sb-note">Peta dampak adalah <b>penilaian AI atas judul berita</b>: bisa salah, dan belum bisa diuji mundur. Diperbarui otomatis ±sekali sehari. Kalau ragu, matikan saklarnya — skor Berita kembali hanya dari news direct.</p>

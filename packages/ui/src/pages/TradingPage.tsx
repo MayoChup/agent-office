@@ -1,4 +1,5 @@
 import { DiskonView, RingkasUji, PapanTanding } from './trading/DiskonView';
+import { NewsRadar } from './trading/NewsRadar';
 import { useAktif } from '../kantor/aktif';
 import { useKembali } from '../kantor/kembali';
 import { eventBus } from '../events';
@@ -23,9 +24,7 @@ import { SaranUji } from './trading/SaranUji';
 import { SisiJual, useSisiJual, lemahTerbukti, setKandidatLemah, setUntungTerbukti } from './trading/SisiJual';
 import { TradingChat } from './trading/TradingChat';
 import { Portofolio } from './trading/Portofolio';
-import { BeritaTerkaitKartu } from './trading/BeritaTerkait';
 import { PetaPanas } from './trading/PetaPanas';
-import { PetaBerita } from './trading/PetaBerita';
 import { DailyRecap } from './trading/DailyRecap';
 import { WatchlistView } from './trading/WatchlistView';
 import { FaktorKey, ScreenerData } from './trading/types';
@@ -135,7 +134,7 @@ export function TradingPage() {
     const GRUP: Array<{ g: string; label: string; ico: string; tabs: Tab[] }> = [
         { g: 'sinyal', label: 'Sinyal', ico: '🎯', tabs: ['pilihan', 'diskon', 'penyaring', 'watchlist'] },
         { g: 'pasar', label: 'Pasar', ico: '🌐', tabs: ['pasar', 'panas'] },
-        { g: 'berita', label: 'Berita', ico: '📰', tabs: ['berita'] },
+        { g: 'berita', label: 'News Radar', ico: '📰', tabs: ['berita'] },
         { g: 'rekap', label: 'Daily Recap', ico: '📜', tabs: ['rekap'] },
         { g: 'porto', label: 'Portofolio', ico: '💼', tabs: ['posisi', 'history'] },
         { g: 'riset', label: 'Riset', ico: '🧪', tabs: ['investigasi', 'uji'] }
@@ -210,7 +209,7 @@ export function TradingPage() {
             {!saham && tab === 'pilihan' && scData && scData.baris.length > 0 && <PilihanView data={scData} faktor={faktor} setFaktor={setF} onOpen={buka} watchlist={[...(data?.watchlist || []), ...(data?.positions || []).map((p) => p.symbol)]} />}
             {!saham && tab === 'panas' && scData && scData.baris.length > 0 && <PetaPanas data={scData} onOpen={buka} watch={[...(data?.watchlist || []), ...(data?.positions || []).map((p) => p.symbol)]} />}
             {simpanHidup('rekap', <DailyRecap onOpen={buka} />)}
-            {simpanHidup('berita', <><BeritaTerkaitKartu onUbah={() => sc.reload()} /><PetaBerita onOpen={buka} /></>)}
+            {simpanHidup('berita', <NewsRadar onOpen={buka} onUbah={() => sc.reload()} />)}
             {!saham && tab === 'watchlist' && scData && <WatchlistView data={scData} faktor={faktor} onOpen={buka} />}
             {simpanHidup('investigasi', <InvestigasiView />)}
             {simpanHidup('uji', <UjiMundur sisipan={<>

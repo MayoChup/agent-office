@@ -19,12 +19,14 @@ const TEKS_DIRECT = 'News direct: berita yang langsung menyebut saham itu (kode 
 const TEKS_RELATED = 'News related: kejadian dunia yang tidak menyebut sahamnya, tapi diperkirakan merembet lewat sektor/industri (efek domino). Satu titik = satu info unik, walau diberitakan banyak media.';
 
 /** "Tata surya" berita: matahari = semua berita, cincin dalam = berita/info, cincin luar = saham. Seret untuk memutar. */
-export function PetaBerita({ onOpen }: { onOpen: (s: string) => void }) {
-    const [rentang, setRentangS] = useState<number>(() => { try { return +(localStorage.getItem('kantor:peta-rentang') || 7) || 7; } catch { return 7; } });
+export function PetaBerita({ onOpen, rentangLuar, sentLuar, fokusSaham, onSaham, tanpaKepala }: { onOpen: (s: string) => void; rentangLuar?: number; sentLuar?: 'semua' | 'pos' | 'neg'; fokusSaham?: string | null; onSaham?: (s: string | null) => void; tanpaKepala?: boolean }) {
+    const [rentangDalam, setRentangS] = useState<number>(() => { try { return +(localStorage.getItem('kantor:peta-rentang') || 7) || 7; } catch { return 7; } });
     const setRentang = (v: number) => { setRentangS(v); try { localStorage.setItem('kantor:peta-rentang', String(v)); } catch { /* */ } };
+    const rentang = rentangLuar ?? rentangDalam;
     const { data, error, loading } = useApi<Data>(`/api/kantor/peta-berita?hari=${rentang}`, 600_000);
     const [modeDipilih, setMode] = useState<Mode>(() => { try { return (localStorage.getItem('kantor:peta-mode') as Mode) || 'gabung'; } catch { return 'gabung'; } });
-    const [sent, setSent] = useState<Sent>('semua');
+    const [sentDalam, setSent] = useState<Sent>('semua');
+    const sent: Sent = sentLuar ?? sentDalam;
     // Kalau News related belum ada, tampil sebagai News direct.
     const mode: Mode = data && !data.related ? 'direct' : modeDipilih;
     const [pilih, setPilih] = useState<Node | null>(null);
@@ -115,6 +117,9 @@ export function PetaBerita({ onOpen }: { onOpen: (s: string) => void }) {
         return m;
     }, [g]);
     useEffect(() => { if (pilih && !byId.has(pilih.id)) setPilih(null); }, [byId, pilih]);
+    // News Radar: saham yang diikuti dari langkah lain langsung dipilih di peta; pilihan di sini ikut dikabarkan.
+    useEffect(() => { if (fokusSaham === undefined) return; const n = fokusSaham ? byId.get(`s:${fokusSaham}`) : null; setPilih(n || null); }, [fokusSaham, byId]);
+    useEffect(() => { if (!onSaham) return; if (pilih?.jenis === 'saham' && pilih.s !== fokusSaham) onSaham(pilih.s || null); }, [pilih]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
         const c = cv.current; if (!c || !nodes.length) return;
@@ -223,9 +228,9 @@ export function PetaBerita({ onOpen }: { onOpen: (s: string) => void }) {
 
     return (
         <>
-            <section className="sb-hero row-hero">
+            {!tanpaKepala && <section className="sb-hero row-hero">
                 <div><h1>Berita</h1><p>Matahari = semua berita, titik <b style={{ color: KUNING }}>kuning</b> = news direct, titik <b style={{ color: BIRU }}>biru</b> = news related (info unik), titik pink = saham. Garis hijau = berdampak positif, merah = negatif. Seret untuk memutar, ketuk titik untuk detail.</p></div>
-            </section>
+            </section>}
             <div className="pb-saklar">
                 <div className="seg" role="radiogroup" aria-label="Jenis berita">
                     <button role="radio" aria-checked={mode === 'direct'} className={mode === 'direct' ? 'on' : ''} onClick={() => gantiMode('direct')}>News direct</button>
@@ -233,13 +238,13 @@ export function PetaBerita({ onOpen }: { onOpen: (s: string) => void }) {
                     <button role="radio" aria-checked={mode === 'gabung'} className={mode === 'gabung' ? 'on' : ''} onClick={() => gantiMode('gabung')} disabled={!adaRelated}>Direct + related</button>
                 </div>
                 <InfoI teks={`${TEKS_DIRECT}\n\n${TEKS_RELATED}`} />
-                <div className="seg" role="radiogroup" aria-label="Rentang waktu">
+                {rentangLuar == null && <div className="seg" role="radiogroup" aria-label="Rentang waktu">
                     {([[1, 'Hari ini'], [3, '3 hari'], [7, '7 hari'], [30, '30 hari']] as Array<[number, string]>).map(([k, l]) => <button key={k} role="radio" aria-checked={rentang === k} className={rentang === k ? 'on' : ''} onClick={() => setRentang(k)}>{l}</button>)}
-                </div>
+                </div>}
                 {(data as any)?.arsipHari > 0 && rentang > (data as any).arsipHari && <small className="sb-note">Arsip news direct baru berisi ±{(data as any).arsipHari} hari, jadi rentang ini belum penuh.</small>}
-                <div className="seg" role="radiogroup" aria-label="Sentimen">
+                {sentLuar == null && <div className="seg" role="radiogroup" aria-label="Sentimen">
                     {([['semua', 'All'], ['pos', 'Positive'], ['neg', 'Negative']] as Array<[Sent, string]>).map(([k, l]) => <button key={k} role="radio" aria-checked={sent === k} className={`${sent === k ? 'on' : ''} ${k}`} onClick={() => { setSent(k); setPilih(null); }}>{l}</button>)}
-                </div>
+                </div>}
                 {!adaRelated && <small className="sb-note">News related belum ada (fitur mati atau belum dipetakan).</small>}
             </div>
             {error && <div className="error">Gagal memuat: {error}</div>}
