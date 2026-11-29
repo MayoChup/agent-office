@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 /* Data News related dari server (screener.petaRelated). */
 export interface Artikel { id: string; t: string; sumber: string; tgl: string; url: string; topik: string }
 export interface DampakR { jenis: 'sektor' | 'industri' | 'saham'; nama: string; arah: number; alasan: string; saham: string[] }
-export interface Info { id: string; judul: string; ringkas: string; bukti: string[]; dampak: DampakR[] }
+export interface Info { id: string; judul: string; ringkas: string; tgl?: string; bukti: string[]; dampak: DampakR[] }
 export interface Related { at: number; oleh: string; artikel: Artikel[]; info: Info[]; meta: Record<string, { nama: string; chg: number; sektor: string; industri: string }> }
 /** Fokus funnel: satu saham/sektor/industri + arah (1 = positif, -1 = negatif). */
 export interface Fokus { nama: string; arah: 1 | -1 }

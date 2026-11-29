@@ -50,7 +50,7 @@ export function PetaBerita({ onOpen }: { onOpen: (s: string) => void }) {
                 if (!lolos(d.arah)) continue;
                 const lama = per.get(s); if (!lama || Math.abs(d.arah) > Math.abs(lama.arah)) per.set(s, { item: i.id, s, arah: Math.sign(d.arah), alasan: d.alasan });
             }
-            if (per.size) { items.push({ id: i.id, jenis: 'related', label: i.judul, sub: i.ringkas }); tautan.push(...per.values()); }
+            if (per.size) { items.push({ id: i.id, jenis: 'related', label: i.judul, sub: i.ringkas, tgl: i.tgl }); tautan.push(...per.values()); }
         }
         // Peringkat saham: berapa berita yang berpengaruh (positif/negatif) ke tiap saham.
         const rank = new Map<string, { pos: number; neg: number; net: number }>();
@@ -59,6 +59,34 @@ export function PetaBerita({ onOpen }: { onOpen: (s: string) => void }) {
         const ada = new Set(saham.map((x) => x.s));
         return { items, tautan: tautan.filter((t) => ada.has(t.s)), saham };
     }, [data, mode, sent]);
+    // Putar ulang: hari-hari yang ada di data, lalu titik muncul hari demi hari.
+    const hariAda = useMemo(() => [...new Set(g.items.map((it) => (it.tgl || '').slice(0, 10)).filter(Boolean))].sort(), [g]);
+    const [ulang, setUlang] = useState<number | null>(null);
+    useEffect(() => { setUlang(null); }, [g]);
+    useEffect(() => {
+        if (ulang === null) return;
+        if (ulang >= hariAda.length - 1) return;
+        const t = setTimeout(() => setUlang((u) => (u === null ? null : u + 1)), 1300);
+        return () => clearTimeout(t);
+    }, [ulang, hariAda.length]);
+    const hariUlang = ulang === null ? null : hariAda[Math.min(ulang, hariAda.length - 1)];
+    /** Saat putar ulang: id titik yang sudah muncul sampai hari ini, dan yang baru muncul hari ini. */
+    const tampak = useMemo(() => {
+        if (!hariUlang) return null;
+        const vis = new Set<string>(['pusat']), baru = new Set<string>();
+        const tglItem = new Map(g.items.map((it) => [it.id, (it.tgl || '').slice(0, 10)]));
+        for (const it of g.items) { const d = tglItem.get(it.id) || ''; if (d && d <= hariUlang) { vis.add(it.id); if (d === hariUlang) baru.add(it.id); } }
+        const tautan = g.tautan.filter((t) => vis.has(t.item));
+        for (const t of tautan) { vis.add(`s:${t.s}`); if (baru.has(t.item)) baru.add(`s:${t.s}`); }
+        return { vis, baru, tautan };
+    }, [g, hariUlang]);
+    const sahamTampil = useMemo(() => {
+        if (!tampak) return g.saham;
+        const rank = new Map<string, { pos: number; neg: number; net: number }>();
+        for (const t of tampak.tautan) { const e = rank.get(t.s) || { pos: 0, neg: 0, net: 0 }; if (t.arah > 0) e.pos++; else if (t.arah < 0) e.neg++; else e.net++; rank.set(t.s, e); }
+        return [...rank.entries()].map(([s, v]) => ({ s, ...v, total: v.pos + v.neg + v.net })).sort((a, b) => b.total - a.total || b.pos - a.pos);
+    }, [g, tampak]);
+    const fmtHari = (d: string) => { try { return new Date(`${d}T00:00:00`).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' }); } catch { return d; } };
     const infoSaham = (s: string) => { const a = data?.saham.find((x) => x.s === s); const b = data?.related?.meta[s]; return { nama: a?.nama || b?.nama || s, chg: a?.chg ?? b?.chg ?? 0 }; };
 
     const nodes = useMemo(() => {
@@ -120,7 +148,7 @@ export function PetaBerita({ onOpen }: { onOpen: (s: string) => void }) {
             const fokus = pilih || hover;
             const dekat = fokus ? tetangga.get(fokus.id) || new Set<string>() : null;
             // Garis berita → saham: hijau = positif, merah = negatif, pink = netral.
-            for (const t of g.tautan) {
+            for (const t of tampak ? tampak.tautan : g.tautan) {
                 const a = map.get(t.item), z = map.get(`s:${t.s}`); if (!a || !z) continue;
                 const on = fokus && (fokus.id === t.item || fokus.id === `s:${t.s}`);
                 if (fokus && !on) continue;
@@ -136,6 +164,8 @@ export function PetaBerita({ onOpen }: { onOpen: (s: string) => void }) {
             const banyak = new Map<string, number>(); for (const t of g.tautan) banyak.set(t.item, (banyak.get(t.item) || 0) + 1);
             for (const p of pr) {
                 const n = p.n, r = n.r * p.f * Math.max(0.7, scale);
+                if (tampak && !tampak.vis.has(n.id)) continue;
+                if (tampak?.baru.has(n.id)) { ctx.globalAlpha = 0.9; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(p.sx, p.sy, r * 2.2 + 3, 0, Math.PI * 2); ctx.stroke(); }
                 const redup = dekat && !(dekat.has(n.id) || fokus!.id === n.id || n.jenis === 'pusat');
                 ctx.globalAlpha = redup ? 0.18 : 1;
                 const col = n.jenis === 'pusat' ? '#fb923c' : n.jenis === 'berita' ? (n.item?.jenis === 'related' ? BIRU : KUNING) : PINK;
@@ -146,7 +176,7 @@ export function PetaBerita({ onOpen }: { onOpen: (s: string) => void }) {
                 const tampil = n.jenis === 'pusat' || n.jenis === 'saham' || (n.jenis === 'berita' && (!dekat ? (banyak.get(n.id) || 0) >= (kecil ? 4 : 3) : !redup));
                 if (tampil && !redup) {
                     const max = kecil ? 22 : 34;
-                    const txt = n.jenis === 'berita' ? (n.label.length > max ? `${n.label.slice(0, max - 1)}…` : n.label) : n.label;
+                    const txt = n.jenis === 'pusat' && tampak ? `Semua berita · ${g.items.filter((it) => tampak.vis.has(it.id)).length}` : n.jenis === 'berita' ? (n.label.length > max ? `${n.label.slice(0, max - 1)}…` : n.label) : n.label;
                     label.push({ txt, x: p.sx + r + 4, y: p.sy + 3.5, jenis: n.jenis, z: p.z, w: txt.length * 6.4 });
                 }
             }
@@ -162,12 +192,12 @@ export function PetaBerita({ onOpen }: { onOpen: (s: string) => void }) {
                 ctx.fillStyle = l.jenis === 'saham' ? '#fbcfe8' : l.jenis === 'pusat' ? '#fed7aa' : '#fef9c3';
                 ctx.fillText(l.txt, l.x, l.y);
             }
-            proj.current = pr.map((p) => ({ n: p.n, sx: p.sx, sy: p.sy, sr: Math.max(8, p.n.r * p.f * scale + 6) }));
+            proj.current = pr.filter((p) => !tampak || tampak.vis.has(p.n.id)).map((p) => ({ n: p.n, sx: p.sx, sy: p.sy, sr: Math.max(8, p.n.r * p.f * scale + 6) }));
             raf = requestAnimationFrame(draw);
         };
         raf = requestAnimationFrame(draw);
         return () => cancelAnimationFrame(raf);
-    }, [nodes, pilih, hover, putar, tetangga, g]);
+    }, [nodes, pilih, hover, putar, tetangga, g, tampak]);
 
     const kena = (e: { clientX: number; clientY: number }) => {
         const r = cv.current!.getBoundingClientRect();
@@ -188,7 +218,7 @@ export function PetaBerita({ onOpen }: { onOpen: (s: string) => void }) {
 
     const tanda = (a: number) => (a > 0 ? '+' : a < 0 ? '−' : '•');
     const kelas = (a: number) => (a > 0 ? 'pos' : a < 0 ? 'neg' : '');
-    const maks = g.saham[0]?.total || 1;
+    const maks = sahamTampil[0]?.total || 1;
     const adaRelated = !!data?.related;
 
     return (
@@ -219,8 +249,19 @@ export function PetaBerita({ onOpen }: { onOpen: (s: string) => void }) {
                 <div className="pb">
                     <div className="pb-canvas">
                         <canvas ref={cv} onPointerDown={down} onPointerMove={move} onPointerUp={up} onWheel={(e) => { st.current.zoom = Math.max(0.6, Math.min(2.4, st.current.zoom * (e.deltaY > 0 ? 0.92 : 1.08))); }} />
-                        <div className="pb-hud mono">berita {g.items.length} · saham {g.saham.length}</div>
+                        <div className="pb-hud mono">{tampak ? `berita ${tampak.vis.size - 1 - sahamTampil.length} · saham ${sahamTampil.length}` : `berita ${g.items.length} · saham ${g.saham.length}`}</div>
+                        {hariUlang && (
+                            <div className="pb-ulang" role="status" aria-live="polite">
+                                <div className="pb-ulang-k"><b>{fmtHari(hariUlang)}</b><small className="mono">hari {Math.min(ulang!, hariAda.length - 1) + 1}/{hariAda.length}{tampak ? ` · +${[...tampak.baru].filter((x) => !x.startsWith('s:')).length} baru` : ''}</small></div>
+                                <div className="pb-ulang-bar"><i style={{ width: `${((Math.min(ulang!, hariAda.length - 1) + 1) / hariAda.length) * 100}%` }} /></div>
+                                <div className="pb-ulang-t">
+                                    <button onClick={() => setUlang(0)} aria-label="Ulang dari awal">↺</button>
+                                    <button onClick={() => setUlang(null)} aria-label="Tutup putar ulang">✕</button>
+                                </div>
+                            </div>
+                        )}
                         <div className="pb-ctrl">
+                            {hariAda.length > 1 && <button className="pb-replay" onClick={() => { setPilih(null); setUlang(0); }} title="Putar ulang hari demi hari">▶ Putar ulang</button>}
                             <button onClick={() => setPutar(!putar)}>{putar ? <Ikon e="⏸" /> : '▶'}</button>
                             <button onClick={() => { st.current.zoom = Math.min(2.4, st.current.zoom * 1.2); }}>＋</button>
                             <button onClick={() => { st.current.zoom = Math.max(0.6, st.current.zoom / 1.2); }}>－</button>
@@ -230,7 +271,7 @@ export function PetaBerita({ onOpen }: { onOpen: (s: string) => void }) {
                         {!pilih && (
                             <>
                                 <h3>Berita yang berpengaruh ke saham <InfoI teks={`Jumlah berita (${mode === 'direct' ? 'news direct' : mode === 'related' ? 'news related' : 'news direct + related'}) yang berdampak ke tiap saham, sesuai filter ${sent === 'semua' ? 'semua sentimen' : sent === 'pos' ? 'positif' : 'negatif'}. ▲ = positif, ▼ = negatif.`} /></h3>
-                                {g.saham.slice(0, 15).map((s) => (
+                                {sahamTampil.slice(0, 15).map((s) => (
                                     <button key={s.s} className="pb-row" onClick={() => setPilih(byId.get(`s:${s.s}`) || null)}>
                                         <b className="mono">{s.s}</b><small>{infoSaham(s.s).nama}</small>
                                         <span className="mono pb-pn">{s.pos > 0 && <em className="up">▲{s.pos}</em>}{s.neg > 0 && <em className="down">▼{s.neg}</em>}{s.net > 0 && <em>•{s.net}</em>}</span>

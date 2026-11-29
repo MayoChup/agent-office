@@ -989,6 +989,16 @@ body.no-office #phaser-container { visibility: hidden; }
 .pb-hud { position: absolute; left: 14px; top: 12px; font-size: 11px; color: rgba(254, 243, 199, 0.75); letter-spacing: 0.5px; }
 .pb-ctrl { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 6px; }
 .pb-ctrl button { width: 34px; height: 34px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.06); color: #f5f5f5; cursor: pointer; font-size: 14px; }
+.pb-ctrl button.pb-replay { width: auto; padding: 0 12px; font-size: 12px; font-weight: 500; }
+.pb-ulang { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); width: min(320px, calc(100% - 140px)); padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(10, 14, 26, 0.72); backdrop-filter: blur(6px); color: #f5f5f5; display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; align-items: center; }
+.pb-ulang-k { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.pb-ulang-k b { font-size: 14px; font-weight: 500; }
+.pb-ulang-k small { color: rgba(254, 243, 199, 0.7); font-size: 11px; }
+.pb-ulang-bar { grid-column: 1 / -1; grid-row: 2; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.pb-ulang-bar i { display: block; height: 100%; background: #facc15; transition: width 0.4s ease; }
+.pb-ulang-t { display: flex; gap: 4px; }
+.pb-ulang-t button { width: 26px; height: 26px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.06); color: #f5f5f5; cursor: pointer; font-size: 12px; }
+@media (max-width: 600px) { .pb-ulang { top: 34px; width: calc(100% - 24px); } }
 .pb-side { max-height: 620px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .pb-side h3 { margin: 0 0 6px; font-size: 15px; } .pb-side h4 { margin: 12px 0 4px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
 .pb-row { position: relative; display: grid; grid-template-columns: 58px 1fr auto; gap: 8px; align-items: center; padding: 8px 6px; border: none; background: none; color: var(--text); text-align: left; cursor: pointer; border-radius: 8px; overflow: hidden; font-size: 13px; }

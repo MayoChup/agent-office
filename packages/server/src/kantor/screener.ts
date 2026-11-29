@@ -516,7 +516,7 @@ export class Screener {
             const riw = ((this.terkait as any)?.riwayat?.() || []).filter((x: any) => x.tgl >= batas).sort((a: any, b: any) => b.artikel.length - a.artikel.length).slice(0, 40);
             if (!riw.length) return null;
             const berita: any[] = [], idUrl = new Map<string, string>();
-            const tema = riw.map((x: any) => ({ judul: x.judul, ringkas: x.ringkas, dampak: x.dampak, bukti: x.artikel.slice(0, 6).map((a: any) => { let id = idUrl.get(a.url || a.t); if (!id) { id = `A${berita.length + 1}`; idUrl.set(a.url || a.t, id); berita.push({ id, ...a }); } return id; }) }));
+            const tema = riw.map((x: any) => ({ judul: x.judul, ringkas: x.ringkas, tgl: x.tgl, dampak: x.dampak, bukti: x.artikel.slice(0, 6).map((a: any) => { let id = idUrl.get(a.url || a.t); if (!id) { id = `A${berita.length + 1}`; idUrl.set(a.url || a.t, id); berita.push({ id, ...a }); } return id; }) }));
             return { at: Math.max(...riw.map((x: any) => x.at)), oleh: riw[0].oleh, tema, berita };
         })() : d0;
         if (!d) return null;
@@ -526,7 +526,10 @@ export class Screener {
             const top = [...isi].sort((a, b) => ((b as any).mcap || 0) - ((a as any).mcap || 0)).slice(0, 5).map((b) => b.s);
             return Array.from(new Set([...isi.filter((b) => pan.has(b.s)).map((b) => b.s), ...top]));
         };
-        const info = d.tema.map((t, i) => ({ id: `T${i + 1}`, judul: t.judul, ringkas: t.ringkas, bukti: t.bukti,
+        // Tanggal info (untuk putar ulang): dari arsip, atau berita bukti paling baru.
+        const tglArt = new Map<string, string>((d.berita || []).map((a: any): [string, string] => [a.id, a.tgl || '']));
+        const tglInfo = (t: any): string => t.tgl || (t.bukti || []).map((id: string) => tglArt.get(id) || '').sort().pop() || '';
+        const info = d.tema.map((t, i) => ({ id: `T${i + 1}`, judul: t.judul, ringkas: t.ringkas, tgl: tglInfo(t), bukti: t.bukti,
             dampak: t.dampak.map((x) => ({ ...x, saham: x.jenis === 'saham' ? [x.nama] : besar(x.jenis, x.nama) })) }));
         const semua = new Set(info.flatMap((t) => t.dampak.flatMap((x) => x.saham)));
         const meta: Record<string, { nama: string; chg: number; sektor: string; industri: string }> = {};
