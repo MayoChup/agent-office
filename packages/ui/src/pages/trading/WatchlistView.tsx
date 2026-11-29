@@ -1,4 +1,5 @@
 import { PantauFolder } from './PantauFolder';
+import { DaftarAlert } from './AlertSaham';
 import { LaporanPagiAtur } from './Acara';
 import React, { useState } from 'react';
 import { useApi } from '../../kantor/api';
@@ -48,6 +49,7 @@ export function WatchlistView({ data, faktor, onOpen }: { data: ScreenerData; fa
             <section className="sb-hero row-hero">
                 <div><h1>Watchlist</h1><p>Kelompokkan saham ke folder. Tiap folder bisa <b>dipantau AI</b> dengan jadwal sendiri: Dito mengabari perubahan penting (sinyal, diskon, berita, whales, fundamental, laporan keuangan). Folder <b>Utama</b> juga dibuatkan strategi beli kalau ada setup.</p></div>
             </section>
+            <DaftarAlert onOpen={onOpen} />
             <div className="wl-folders">
                 <button className={aktif === 'utama' ? 'on' : ''} onClick={() => setAktif('utama')}><span><Ikon e="⭐" /></span>Utama <small>{fd.data?.utama.length ?? 0}</small></button>
                 {folders.map((f) => <button key={f.id} className={aktif === f.id ? 'on' : ''} onClick={() => setAktif(f.id)}><span><Ikon e={f.ikon} /></span>{f.nama} <small>{f.simbol.length}</small></button>)}

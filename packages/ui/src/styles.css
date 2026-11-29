@@ -4095,3 +4095,47 @@ body.no-office #phaser-container { visibility: hidden; }
 .fb-judul { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; } .fb-judul b { font-size: 16px; font-weight: 600; } .fb-judul small { font-size: 12px; color: var(--muted); }
 .rk-gaya { margin-top: 20px; } .rk-gaya-h { font-family: var(--rk-serif); font-size: 19px; font-weight: 700; margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .fb-rentang { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; } .fb-rentang small { font-size: 11.5px; color: var(--muted); } .fb-judul { align-items: center; }
+
+/* ── Alert per saham ─────────────────────────────────────── */
+.al-tombol { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--line-strong); background: transparent; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.al-tombol:hover { color: var(--text); border-color: var(--text); }
+.al-tombol.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.al-lencana { display: inline-grid; place-items: center; color: var(--accent); margin: 0 2px; vertical-align: middle; }
+.al-lencana svg { width: 14px; height: 14px; }
+.al-lembar { gap: 14px; }
+.al-form { display: flex; flex-direction: column; gap: 14px; }
+.al-jenis { display: flex; flex-wrap: wrap; gap: 6px; }
+.al-jenis button { padding: 7px 12px; border-radius: 16px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.al-jenis button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+.al-nilai { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.al-nilai > span { color: var(--muted); font-size: 12.5px; }
+.al-nilai small, .al-ket { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.al-input { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line-strong); border-radius: 10px; padding: 0 12px; height: 44px; }
+.al-input i { font-style: normal; color: var(--muted); }
+.al-input input { flex: 1; min-width: 0; border: none; background: transparent; color: var(--text); font: inherit; font-size: 18px; font-variant-numeric: tabular-nums; outline: none; }
+.al-input:focus-within { border-color: var(--accent); }
+.al-catatan { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit; }
+.al-ulang { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.al-ulang input { width: 18px; height: 18px; accent-color: var(--accent); }
+.al-ulang span { display: flex; flex-direction: column; font-size: 14px; } .al-ulang small { color: var(--muted); font-size: 12px; }
+.al-ok { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--up) 12%, transparent); color: var(--up); font-size: 13px; }
+.al-punya { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--line); padding-top: 12px; }
+.al-punya > b { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.al-baris, .al-riw { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.al-baris.mati .al-isi { opacity: 0.55; }
+.al-isi { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
+.al-isi em { font-style: normal; color: var(--muted); }
+.al-isi small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.al-kode { flex: none; width: 56px; text-align: left; background: none; border: none; color: var(--text); font-weight: 600; font-size: 13.5px; cursor: pointer; padding: 0; }
+.al-kode:hover { color: var(--accent); }
+.al-ikon { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; border: none; background: transparent; color: var(--muted); cursor: pointer; }
+.al-ikon:hover { background: var(--sb-soft); color: var(--text); }
+.al-daftar { margin-bottom: 16px; }
+.al-kepala { width: 100%; display: flex; justify-content: space-between; align-items: center; background: none; border: none; color: var(--text); font: inherit; padding: 0; cursor: pointer; }
+.al-judul { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+.al-judul small { color: var(--muted); font-weight: 400; font-size: 12.5px; }
+.al-panah { color: var(--muted); }
+.al-seg { margin: 12px 0 4px; }
+.al-sub { font-size: 12px; color: var(--muted); padding: 12px 0 2px; }
+.al-kosong { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 10px 0 0; }
+.al-riw .al-isi span { white-space: normal; }

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { TombolAlert } from './AlertSaham';
 import { apiGet, apiPost } from '../../kantor/connection';
 import { useApi, apiGetSimpan, simpanApi } from '../../kantor/api';
 import { GrafikSaham, DataCandle } from '../../components/GrafikSaham';
@@ -78,6 +79,7 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
                         <div className="hs-nama"><h2>{prof?.nama || b.nama}</h2><span className="mono">{b.s}</span></div>
                         <Bintang s={b.s} besar />
                         <TombolFolder s={b.s} />
+                        <TombolAlert s={b.s} harga={b.harga} />
                         <TandaLaba s={b.s} />
                     </div>
                     <div className="hs-harga mono">${Math.floor(b.harga).toLocaleString('en-US')}<sup>.{b.harga.toFixed(2).split('.')[1]}</sup></div>

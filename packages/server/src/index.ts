@@ -63,7 +63,8 @@ import { execFile as jalankanBerkas } from 'child_process';
 import { Hr, statistik, kunciMinggu, ambilUsulanJson, ID_HR, ID_JONI, StatAi } from './kantor/hr';
 import { ujiMundur, rekomendasiUji, fileUji, statusPreset, StatusUji, saranDariUji, fileSaran, namaH, ambangDariUji } from './kantor/ujimundur';
 import { setAmbangBeliKuat } from './kantor/skor';
-import { cnbcChart, hargaHarian } from './kantor/harga';
+import { cnbcChart, hargaHarian, yahooChart } from './kantor/harga';
+import { AlertStore } from './kantor/alert';
 import { HistorySinyal, type StatusH, type Profil } from './kantor/historySinyal';
 import { telegramKirim } from './kantor/telegram';
 import { HermesBridge } from './kantor/hermes';
@@ -727,6 +728,24 @@ app.post('/api/kantor/push/uji', requireToken, (_req, res) => { notif?.uji().cat
 // ── Penyaring saham (fundamental SEC + teknikal) ─────────────────────
 // Semesta tambahan penyaring: posisi, Watchlist Utama, DAN semua folder watchlist (supaya saham di luar S&P 500 di folder mana pun ikut dianalisis).
 const screener = new Screener(config.dataDir, () => { const st = tradingDesk.load(); let fol: string[] = []; try { fol = watchFolder.list().flatMap((f) => f.simbol); } catch { /* belum siap */ } return Array.from(new Set([...st.positions.map((p) => p.symbol), ...st.watchlist, ...fol])); }, tradingDeskDir);
+// Alert per saham (harga tembus, gerak tajam, sinyal berubah, berita penting) → kabar dari AI tim Trading (chat + push).
+const alertSaham = new AlertStore(config.dataDir, {
+    harga: async (sym) => {
+        try { const r = await yahooChart(sym, '1d', '5m'); const h = Number(r?.meta?.regularMarketPrice); const t = Number(r?.meta?.chartPreviousClose ?? r?.meta?.previousClose); if (h > 0) return { harga: h, tutupLalu: t > 0 ? t : null }; } catch { /* cadangan */ }
+        return { harga: await fetchPrice(sym), tutupLalu: null };
+    },
+    sinyal: (sym) => { try { const d: any = screener.detail(sym); const g = d?.skor?.semua; return g ? { label: String(g.label), skor: Number(g.skor) || 0 } : null; } catch { return null; } },
+    berita: (sym) => { try { const d: any = screener.detail(sym); return (d?.berita?.judul || []).map((j: any) => ({ t: j.t, s: Number(j.s) || 0, url: j.url, tgl: j.tgl })); } catch { return []; } },
+    pasarBuka: () => marketOpen(),
+    kabar: (t) => kabarDari('trading')(t),
+});
+alertSaham.start();
+const alertJawab = (res: express.Response, f: () => any) => { try { res.json({ ok: true, ...(f() || {}), ...alertSaham.daftar() }); } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); } };
+app.get('/api/kantor/alert', requireToken, (_req, res) => alertJawab(res, () => ({})));
+app.post('/api/kantor/alert', requireToken, (req, res) => alertJawab(res, () => ({ baru: alertSaham.buat(req.body || {}) })));
+app.post('/api/kantor/alert/cek', requireToken, async (_req, res) => { try { const n = await alertSaham.cek(true); res.json({ ok: true, terkirim: n, ...alertSaham.daftar() }); } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); } });
+app.post('/api/kantor/alert/:id', requireToken, (req, res) => alertJawab(res, () => { alertSaham.ubah(String(req.params.id), req.body || {}); }));
+app.post('/api/kantor/alert/:id/hapus', requireToken, (req, res) => alertJawab(res, () => { alertSaham.hapus(String(req.params.id)); }));
 const qH = (req: express.Request) => [Math.max(1, Math.min(120, Number(req.query.h) || 20)), String(req.query.m || ''), String(req.query.pt || ''), String(req.query.pf || '')] as const;
 // Tambah & analisis satu saham sekarang (mis. TSM): masuk Watchlist Utama supaya ikut pembaruan rutin, lalu dianalisis ±1 menit.
 app.post('/api/kantor/screener/tambah', requireToken, async (req, res) => {

@@ -1,4 +1,5 @@
 import { Bintang } from './Bintang';
+import { LencanaAlert } from './AlertSaham';
 import { LencanaKronos, PanelKronos } from './Kronos';
 import React, { useMemo, useState } from 'react';
 import { Baris, FaktorKey, FAKTOR, LABELS, Label, ScreenerData, kelas, usd, persen, skorBar, rrTeks, harapanTeks, INFO_TARGET } from './types';
@@ -193,7 +194,7 @@ export function Kartu({ b, faktor, onOpen, kronos = 'lencana', posisi }: { b: Ba
         <article className="sb-cardx" onClick={() => onOpen(b.s)}>
             <header>
                 <div className="kc-l"><b className="mono">{b.s}</b><small>{b.nama}{b.luar ? <em className="kc-luar" title={b.luar === 'ADR' ? 'Perusahaan asing yang sahamnya diperdagangkan di bursa AS (ADR). Data fundamental bisa kurang lengkap.' : 'Di luar S&P 500'}> · {b.luar}</em> : null}</small>{kronos === 'lencana' && <LencanaKronos s={b.s} />}<TandaLemah s={b.s} /><TandaUntung b={b} /><TandaLaba s={b.s} /></div>
-                <div className="kc-r"><LabelSkor sk={sk} /><Bintang s={b.s} /></div>
+                <div className="kc-r"><LabelSkor sk={sk} /><LencanaAlert s={b.s} /><Bintang s={b.s} /></div>
             </header>
             {posisi && <div className="sb-posisi" title="Posisi saham ini menurut urutan yang dipilih">{posisi}</div>}
             {faktor === 'semua' && sk?.asli && <div className="sb-tahan" title="Sinyal hanya keluar kalau teknikal, fundamental, berita & whales lengkap">Sinyal {sk.asli.toLowerCase()} ditahan · menunggu data {sk.kurang?.join(', ')}</div>}
@@ -235,7 +236,7 @@ function BarisKecil({ b, faktor, onOpen, posisi }: { b: Baris; faktor: FaktorKey
     const best = pr?.target.find((t) => t.nama === pr.terbaik);
     return (
         <div className="sb-row" onClick={() => onOpen(b.s)}>
-            <div className="c1 c1-b"><Bintang s={b.s} /><div><b className="mono">{b.s} <LencanaKronos s={b.s} /></b><small>{b.nama}</small>{posisi && <small className="sb-posisi kecil">{posisi}</small>}</div></div>
+            <div className="c1 c1-b"><Bintang s={b.s} /><div><b className="mono">{b.s} <LencanaKronos s={b.s} /><LencanaAlert s={b.s} /></b><small>{b.nama}</small>{posisi && <small className="sb-posisi kecil">{posisi}</small>}</div></div>
             <div className="c2 mono">{usd(b.harga)} <em className={b.chg1d >= 0 ? 'up' : 'down'}>{persen(b.chg1d)}</em></div>
             <div className="c3">{b.x && <Sparkline data={b.x.spark} w={90} h={28} />}</div>
             <div className="c4 mono">{best ? <>→ {usd(best.harga)} <small>({best.peluang}%)</small></> : '–'}</div>
