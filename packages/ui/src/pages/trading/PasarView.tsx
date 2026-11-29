@@ -1,4 +1,5 @@
 import { cocokCari } from './aliasSaham';
+import { FedOdds } from './FedOdds';
 import { TambahSaham } from './TambahSaham';
 import React, { useMemo, useState } from 'react';
 import { Baris, FaktorKey, FAKTOR, ScreenerData, kelas, usd, persen, kap, vol, kapOf } from './types';
@@ -48,6 +49,8 @@ export function PasarView({ data, faktor, setFaktor, onOpen }: { data: ScreenerD
                 <div className="sb-stat"><span>Sektor teratas</span><b>{sektorTop ? <>{sektorTop.nama} <em className={sektorTop.chg >= 0 ? 'up' : 'down'}>{persen(sektorTop.chg, 1)}</em></> : '–'}</b></div>
                 <div className="sb-stat"><span>Penutupan terakhir</span><b>{data.teknikalSesi ? new Date(`${data.teknikalSesi}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '–'}</b></div>
             </section>
+
+            <FedOdds />
 
             <section className="sb-card sb-table-card">
                 <div className="sb-tools">

@@ -69,6 +69,7 @@ import { hitungRisk } from './kantor/riskXray';
 import { ambilEarningsPulse } from './kantor/earningsPulse';
 import { hitungHeadToHead } from './kantor/headToHead';
 import { ambilShort, bacaSqueeze, simpanSqueeze } from './kantor/shortPressure';
+import { ambilFedOdds, kalimatFed } from './kantor/fedOdds';
 import { HistorySinyal, type StatusH, type Profil } from './kantor/historySinyal';
 import { telegramKirim } from './kantor/telegram';
 import { HermesBridge } from './kantor/hermes';
@@ -1641,7 +1642,9 @@ async function buatRekap(sebab: string): Promise<Edisi> {
         };
         const [dunia, orang] = await Promise.all([ambilJudulDunia(6).catch(() => []), ambilJudulDunia(10, TOPIK_ORANG).catch(() => [])]);
         const kap = new Map((d20.baris as any[]).map((b) => [b.s, b]));
+        const fedTeks = await ambilFedOdds(config.dataDir).then(kalimatFed).catch(() => '');
         const agenda = [
+            ...(fedTeks ? [`Peluang suku bunga (Fed Odds, dari pasar berjangka): ${fedTeks}`] : []),
             ...makroMendatang(7).map((m) => `${m.tgl} ${m.jamWib} WIB · ${m.judul}${m.catatan ? ` (${m.catatan})` : ''}`),
             ...[...laba.entries()].filter(([s, x]) => { const h = hariLagi(x.tgl); const b: any = kap.get(s); return h >= 0 && h <= 7 && (b?.mcap ?? b?.f?.mcap ?? 0) >= 50_000; })
                 .sort((a, b) => a[1].tgl.localeCompare(b[1].tgl)).slice(0, 15).map(([s, x]) => `${x.tgl} · laporan laba ${s} (${(kap.get(s) as any)?.nama || s})${x.waktu ? `, ${x.waktu}` : ''}`)
@@ -1706,7 +1709,8 @@ async function terbitKilat(topik: string, berita: any[], wajib: boolean) {
     const w = new Date(Date.now() + 7 * 3600_000), tgl = w.toISOString().slice(0, 10);
     const id = `${tgl}_k${String(w.getUTCHours()).padStart(2, '0')}${String(w.getUTCMinutes()).padStart(2, '0')}`;
     const d20: any = screener.data(20);
-    const konteks = { sektorKemarin: d20.pasar?.sektor?.slice(0, 11), sp500Kemarin_persen: d20.baris.find((b: any) => b.s === 'SPY')?.chg1d ?? null, sesiDataHarga: screener.sesiTeknikal() };
+    const fedTeks = await ambilFedOdds(config.dataDir, /fomc|fed|suku bunga/i.test(topik)).then(kalimatFed).catch(() => '');
+    const konteks = { fedOdds: fedTeks || null, sektorKemarin: d20.pasar?.sektor?.slice(0, 11), sp500Kemarin_persen: d20.baris.find((b: any) => b.s === 'SPY')?.chg1d ?? null, sesiDataHarga: screener.sesiTeknikal() };
     fs.mkdirSync(path.join(config.dataDir, 'rekap-llm'), { recursive: true });
     const e = await tulisKilat({ id, tgl, topik, dataDir: config.dataDir, llm: llmRekap(), cadangan: (p) => percakapan.sekali(roster().some((a) => a.id === 'trading') ? 'trading' : 'default', p), berita, kodeSah: Object.fromEntries((d20.baris as any[]).map((b) => [b.s, b.nama])), konteks, wajib });
     if (!e) return null;
@@ -1833,6 +1837,10 @@ setInterval(async () => {
         for (const sym of Array.from(new Set([...st.positions.map((p) => p.symbol), ...st.watchlist, ...fol, ...top])).slice(0, 120)) { await ambilShortUntuk(sym).catch(() => {}); await new Promise((r) => setTimeout(r, 1500)); }
     } catch (e: any) { console.warn('[Short]', e?.message || e); } finally { shortJalan = false; }
 }, 6 * 3600_000);
+app.get('/api/kantor/fed-odds', requireToken, async (req, res) => {
+    try { res.json({ ok: true, fed: await ambilFedOdds(config.dataDir, req.query.paksa === '1') }); }
+    catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
+});
 app.get('/api/kantor/risk-xray', requireToken, async (_req, res) => {
     try {
         const lap: any = await porto.laporan(tradingDesk, config.dataDir, hargaKiniPorto, 'harian');
