@@ -490,7 +490,7 @@ export class Screener {
     petaRelated(pantau: string[], hari = 0) {
         const d0 = this.terkait?.data;
         // hari > 0: susun dari arsip info (mingguan/bulanan) — info dengan berita terbanyak, maks 40 info & 6 berita per info.
-        const d = hari > 0 ? (() => {
+        const d: typeof d0 | null = hari > 0 ? ((): any => {
             const batas = new Date(Date.now() + 7 * 3600_000 - hari * 86400_000).toISOString().slice(0, 10);
             const riw = ((this.terkait as any)?.riwayat?.() || []).filter((x: any) => x.tgl >= batas).sort((a: any, b: any) => b.artikel.length - a.artikel.length).slice(0, 40);
             if (!riw.length) return null;
