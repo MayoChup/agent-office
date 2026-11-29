@@ -4068,6 +4068,8 @@ body.no-office #phaser-container { visibility: hidden; }
 
 /* Desktop: navigasi bagian Trading tetap di atas saat menggulir (pita ticker tidak ikut) */
 @media (min-width: 768px) {
-  :root:root .pg-trading .sb-nav.tr-grup { position: sticky; top: 0; z-index: 30; background: var(--bg); margin: 0 -4px; padding: 0 4px; }
-  :root:root .pg-trading .sb-nav.tr-grup + .tr-sub { position: sticky; top: 46px; z-index: 29; }
+  /* bayangan ke atas menutup celah padding wadah gulir, supaya isi tidak terlihat lewat di atas navigasi */
+  :root:root .pg-trading .sb-nav.tr-grup { position: sticky; top: 0; z-index: 30; background: var(--bg); margin: 0 -4px; padding: 0 4px; box-shadow: 0 -36px 0 4px var(--bg); }
+  /* panel Filter di Pilihan sinyal menempel di bawah navigasi, bukan tertutup olehnya */
+  :root:root .pg-trading .sb-filter { top: 60px; max-height: calc(100vh - 230px); }
 }
