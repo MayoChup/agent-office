@@ -95,7 +95,7 @@ export function deteksi(k: K[], ind: { ma20: Array<number | null>; ma50: Array<n
 export function rapor(k: K[], semua: Tanda[], n = 5): Record<string, { benar: number; total: number }> {
     const r: Record<string, { benar: number; total: number }> = {};
     for (const x of semua) {
-        if (!x.arah || x.i + n >= k.length) continue;
+        if (!x.arah || x.i + n >= k.length || x.kode === 'puncak' || x.kode === 'lembah') continue; // puncak/lembah baru diketahui sesudahnya → tidak adil dinilai
         const e = r[x.kode] || { benar: 0, total: 0 }; e.total++;
         if (Math.sign(k[x.i + n].c - k[x.i].c) === x.arah) e.benar++;
         r[x.kode] = e;

@@ -49,6 +49,7 @@ export function GrafikSaham({ simbol }: { simbol: string }) {
     const [atur, setAtur] = useState(false);
     const [sinyal, setSinyal] = useState<boolean>(!!pref.sinyal);
     const [pop, setPop] = useState<{ x: number; y: number; t: TitikSinyal } | null>(null);
+    const [daftar, setDaftar] = useState(false);
     const akar = useRef<HTMLDivElement>(null);
     const [data, setData] = useState<DataCandle | null>(null);
     const [err, setErr] = useState('');
@@ -179,9 +180,14 @@ export function GrafikSaham({ simbol }: { simbol: string }) {
             seriPanel.rsi = (semua as any)._rsi; seriPanel.macd = (semua as any)._macd;
             tandai('harga', main); tandai('rsi', seriPanel.rsi); tandai('macd', seriPanel.macd);
             const klik = (panel: Panel, ch: IChartApi, el: HTMLElement | null) => ch.subscribeClick((p) => {
+                // Titik di layar HP kecil & susah kena tepat: cukup ketuk di kolom candle yang sama (± lebar jari).
                 const id = p.hoveredObjectId as string | undefined;
-                if (!id || !String(id).startsWith(`${panel}:`) || !p.point || !el || !akar.current) { setPop(null); return; }
-                const idx = Number(String(id).split(':')[1]); const tt = tanda.titik.find((x) => x.panel === panel && x.i === idx); if (!tt) return;
+                let tt = id && String(id).startsWith(`${panel}:`) ? tanda.titik.find((x) => x.panel === panel && x.i === Number(String(id).split(':')[1])) : undefined;
+                if (!tt && p.logical != null) {
+                    const bs = (ch.timeScale().options() as any).barSpacing || 6, tol = Math.max(1, Math.round(16 / bs)), L = Math.round(p.logical as number);
+                    tt = tanda.titik.filter((x) => x.panel === panel && Math.abs(x.i - L) <= tol).sort((a, b) => Math.abs(a.i - L) - Math.abs(b.i - L) || b.tanda[0].kuat - a.tanda[0].kuat)[0];
+                }
+                if (!tt || !p.point || !el || !akar.current) { setPop(null); return; }
                 const a = akar.current.getBoundingClientRect(), b = el.getBoundingClientRect();
                 setPop({ x: b.left - a.left + p.point.x, y: b.top - a.top + p.point.y, t: tt });
             });
@@ -227,7 +233,19 @@ export function GrafikSaham({ simbol }: { simbol: string }) {
             <div className={`gs-box ${loading ? 'muat' : ''}`} ref={box}>{err && <div className="error" style={{ margin: 12 }}>{err}</div>}</div>
             {indT.macd && <div className="gs-sub"><small>MACD (12, 26, 9)</small><div ref={boxMacd} /></div>}
             {indT.rsi && <div className="gs-sub"><small>RSI (14)</small><div ref={boxRsi} /></div>}
-            {tanda && <div className="as-ringkas"><span>⚡ Auto Signal</span><b className="up">▲ {tanda.naik}</b><b className="down">▼ {tanda.turun}</b><small>tanda di rentang ini · ketuk titik untuk artinya</small></div>}
+            {tanda && <div className="as-ringkas"><span>⚡ Auto Signal</span><b className="up">▲ {tanda.naik}</b><b className="down">▼ {tanda.turun}</b><small>ketuk titik (atau kolom candle-nya) untuk artinya</small><button className="as-daftar-t" onClick={() => setDaftar(!daftar)} aria-expanded={daftar}>{daftar ? 'Tutup daftar' : 'Daftar tanda'}</button></div>}
+            {tanda && daftar && data && (
+                <ul className="as-daftar">
+                    {[...tanda.titik].reverse().slice(0, 15).map((x) => (
+                        <li key={`${x.panel}${x.i}`}><button onClick={(e) => { const a = akar.current!.getBoundingClientRect(), b = (e.currentTarget as HTMLElement).getBoundingClientRect(); setPop({ x: b.left - a.left + 140, y: b.top - a.top, t: x }); }}>
+                            <i className={x.arah > 0 ? 'up' : x.arah < 0 ? 'down' : ''}>{x.arah > 0 ? '▲' : x.arah < 0 ? '▼' : '●'}</i>
+                            <span className="mono">{waktu(data.candles[x.i].t, data.harian)}</span>
+                            <b>{x.tanda.map((z) => z.nama).join(' · ')}</b>
+                            <small>{x.panel === 'harga' ? 'harga' : x.panel.toUpperCase()}</small>
+                        </button></li>
+                    ))}
+                </ul>
+            )}
             {pop && data && (
                 <div className="as-pop" style={{ left: Math.max(8, Math.min(pop.x - 140, (akar.current?.clientWidth || 600) - 288)), ...(pop.y > (akar.current?.clientHeight || 600) - 240 ? { bottom: (akar.current?.clientHeight || 600) - pop.y + 14 } : { top: pop.y + 14 }) }} role="dialog" aria-label="Penjelasan tanda">
                     <header><span>{waktu(data.candles[pop.t.i].t, data.harian)}</span><b className={pop.t.arah > 0 ? 'up' : pop.t.arah < 0 ? 'down' : ''}>{pop.t.arah > 0 ? '▲ cenderung naik' : pop.t.arah < 0 ? '▼ cenderung turun' : '● netral'}</b><button onClick={() => setPop(null)} aria-label="Tutup">✕</button></header>
