@@ -7,7 +7,7 @@ import { Info } from './InfoI';
 
 interface Metrik { chg1d: number | null; chg1m: number | null; berita: number | null; sinyal: number | null; label: string | null }
 interface MitraD { kode: string | null; nama: string; apa: string; penting?: 'tinggi' | 'sedang' | 'kecil' | null; persen?: number | null; dikenal?: boolean; m?: Metrik | null }
-interface Data { rantai: { at: number; pemasok: MitraD[]; pelanggan: MitraD[] } | null; pesaing: MitraD[]; pusat: Metrik | null; menyusun: boolean; nama: string }
+interface Data { rantai: { at: number; pemasok: MitraD[]; pelanggan: MitraD[] } | null; pesaing: MitraD[]; pusat: Metrik | null; menyusun: boolean; sejak?: number | null; galat?: string | null; nama: string }
 
 type Ukuran = 'chg1m' | 'chg1d' | 'berita' | 'sinyal';
 const UKURAN: Array<{ k: Ukuran; label: string; skala: number; satuan: string }> = [
@@ -37,8 +37,10 @@ export function Splc({ s: akar, sorot, onPilih, onOpen, ringkas = false }: { s: 
     const s = jejak[jejak.length - 1];
     useEffect(() => { if (akar !== s) setJejak([akar]); }, [akar]); // eslint-disable-line react-hooks/exhaustive-deps
     const ganti = (k: string) => { if (!k || k === s) return; setJejak((j) => { const i = j.indexOf(k); return i >= 0 ? j.slice(0, i + 1) : [...j, k].slice(-8); }); onPilih?.(k); };
-    const q = useApi<Data>(`/api/kantor/supply/${encodeURIComponent(s)}`, 0);
-    useInterval(() => q.reload(), q.data && !q.data.rantai && q.data.menyusun ? 6000 : null);
+    const [ulang, setUlang] = useState(0);
+    const q = useApi<Data>(`/api/kantor/supply/${encodeURIComponent(s)}${ulang ? `?ulang=1&n=${ulang}` : ''}`, 0);
+    useInterval(() => q.reload(), q.data && !q.data.rantai && !q.data.galat ? 5000 : null);
+    const [, detik] = useState(0); useInterval(() => detik((x) => x + 1), q.data && !q.data.rantai && !q.data.galat ? 1000 : null);
     const [uk, setUkS] = useState<Ukuran>(() => { try { return (localStorage.getItem('kantor:splc-ukuran') as Ukuran) || 'chg1m'; } catch { return 'chg1m'; } });
     const setUk = (k: Ukuran) => { setUkS(k); try { localStorage.setItem('kantor:splc-ukuran', k); } catch { /* */ } };
     const [mode, setMode] = useState<'bagan' | 'tabel'>('bagan');
@@ -61,7 +63,9 @@ export function Splc({ s: akar, sorot, onPilih, onOpen, ringkas = false }: { s: 
                     <small>ketuk untuk kembali</small>
                 </nav>
             )}
-            {!r && <div className="sw-susun">{q.error ? `Gagal memuat: ${q.error}` : 'AI sedang menyusun peta pemasok & pelanggan… (±1 menit)'}</div>}
+            {!r && (d?.galat || q.error
+                ? <div className="sw-susun galat"><span>{q.error ? `Gagal memuat: ${q.error}` : d!.galat}</span><button className="btn small" onClick={() => setUlang((x) => x + 1)}>Coba lagi</button></div>
+                : <div className="sw-susun"><span className="splc-putar" aria-hidden />AI sedang menyusun peta pemasok & pelanggan {s}{d?.sejak ? ` · ${Math.max(0, Math.round((Date.now() - d.sejak) / 1000))} detik` : ''} <small>(biasanya 20–60 detik; kalau AI gratis sibuk, dialihkan ke AI kantor)</small></div>)}
             {r && d && (mode === 'bagan'
                 ? <Bagan s={s} d={d} u={u} sorot={sorot} pilih={pilih} onOpen={onOpen && (s !== akar || !ringkas) ? onOpen : undefined} ringkas={ringkas} />
                 : <Tabel d={d} u={u} pilih={pilih} />)}

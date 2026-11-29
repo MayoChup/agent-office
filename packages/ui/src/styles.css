@@ -4454,3 +4454,8 @@ body.no-office #phaser-container { visibility: hidden; }
 .splc-ringkas-g { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .splc-ringkas-g small { color: var(--muted); font-size: 11.5px; margin-right: 2px; }
 .splc-ringkas-g em { font-style: normal; font-size: 12px; padding: 3px 8px; border-radius: 8px; }
 .splc-ringkas > i { margin-left: auto; font-style: normal; color: var(--accent); font-size: 13px; }
+.sw-susun.galat { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--text); border: 1px solid color-mix(in srgb, var(--down) 35%, transparent); }
+.sw-susun small { color: var(--muted); }
+.splc-putar { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--accent); animation: splc-putar 0.8s linear infinite; vertical-align: -2px; }
+@keyframes splc-putar { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .splc-putar { animation: none; } }

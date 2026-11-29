@@ -1845,12 +1845,12 @@ app.get('/api/kantor/fed-odds', requireToken, async (req, res) => {
 // Supply Web: pemasok & pelanggan (perkiraan AI, disimpan 30 hari) + rambatan berita ke mitra bisnis.
 const namaSaham = (sym: string) => { try { return (screener.detail(sym) as any)?.baris?.nama || ''; } catch { return ''; } };
 const kodeKantor = () => new Set<string>(screener.daftarSimbol());
-const supplyWeb = new SupplyWeb(config.dataDir, () => llmRekap(), namaSaham, kodeKantor);
+const supplyWeb = new SupplyWeb(config.dataDir, () => llmRekap(), namaSaham, kodeKantor, (p) => percakapan.sekali(roster().some((x) => x.id === 'trading') ? 'trading' : 'default', p));
 app.get('/api/kantor/supply/:s', requireToken, async (req, res) => {
     try {
         const sym = String(req.params.s).toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
         let r = supplyWeb.ada(sym);
-        if (!r) supplyWeb.minta([sym]);
+        if (!r) supplyWeb.mintaSegera(sym, req.query.ulang === '1');
         const kode = kodeKantor();
         const isi = r || supplyWeb.lama(sym);
         // Ukuran untuk mewarnai kotak (gaya Bloomberg "Analyze"): gerak harga, nada berita, skor sinyal.
@@ -1858,7 +1858,8 @@ app.get('/api/kantor/supply/:s', requireToken, async (req, res) => {
         const info = (m: any) => ({ ...m, dikenal: !!m.kode && kode.has(m.kode), nama: m.nama || (m.kode ? namaSaham(m.kode) : ''), m: metrik(m.kode) });
         let pesaing: any[] = [];
         try { const h = hitungHeadToHead(sym, (screener.data(20) as any).baris || []); pesaing = (h?.baris || []).filter((x: any) => !x.utama).map((x: any) => ({ kode: x.s, nama: x.nama, apa: '', dikenal: true, m: metrik(x.s) })); } catch { /* */ }
-        res.json({ ok: true, rantai: isi ? { ...isi, pemasok: isi.pemasok.map(info), pelanggan: isi.pelanggan.map(info) } : null, pesaing, pusat: metrik(sym), menyusun: !r, nama: namaSaham(sym) });
+        const st = supplyWeb.status(sym);
+        res.json({ ok: true, rantai: isi ? { ...isi, pemasok: isi.pemasok.map(info), pelanggan: isi.pelanggan.map(info) } : null, pesaing, pusat: metrik(sym), menyusun: !r && st.antre, sejak: st.sejak, galat: !r ? st.galat : null, nama: namaSaham(sym) });
     } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
 });
 app.get('/api/kantor/supply-web', requireToken, (req, res) => {
