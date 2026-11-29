@@ -146,11 +146,16 @@ export function DailyRecap({ onOpen }: { onOpen: (s: string) => void }) {
 function TopLima({ e, kini, ctx, lama }: { e: Edisi; kini: Record<string, number | null>; ctx: Ctx; lama: boolean }) {
     return (
         <section className="rk-top">
-            <div className="rk-top-h"><span>Top {e.top.length || 5}</span><h2>Sinyal terbaik hari ini</h2></div>
-            <p className="rk-top-ket">Dipilih dari semua rencana pegang posisi (±1, 5, 20 & 60 hari bursa): skor 4 faktor, harapan & R:R historis, bukti uji mundur, tanda pantul, aliran dana besar, dan berita. Saham yang laporan labanya ≤5 hari lagi dilewati. Maks. 2 per sektor.</p>
+            <div className="rk-top-h"><span>Top 3</span><h2>Sinyal terbaik per gaya posisi</h2></div>
+            <p className="rk-top-ket">Tiap gaya pegang posisi (scalping ±1 hari, swing pendek ±5, swing ±20, posisi ±60 hari bursa) dapat 3 saham terbaiknya: skor 4 faktor, harapan & R:R historis, bukti uji mundur, tanda pantul, aliran dana besar, dan berita. Saham yang laporan labanya ≤5 hari lagi dilewati. Satu saham hanya muncul sekali; maks. 2 per sektor per gaya.</p>
             {e.catatanTop && <p className="rk-top-cat">{e.catatanTop}</p>}
+            {[...new Set(e.top.map((c) => c.H))].map((H) => {
+                const grup = e.top.filter((c) => c.H === H);
+                return (
+                <div key={H} className="rk-gaya">
+                <h3 className="rk-gaya-h">{grup[0].gaya}</h3>
             <ol className="rk-kartu-list">
-                {e.top.map((c, i) => {
+                {grup.map((c, i) => {
                     const h = kini[c.s]; const gerak = lama && h != null ? (h / c.harga - 1) * 100 : null;
                     return (
                         <li key={c.s} className="rk-kartu">
@@ -185,6 +190,9 @@ function TopLima({ e, kini, ctx, lama }: { e: Edisi; kini: Record<string, number
                     );
                 })}
             </ol>
+                </div>
+                );
+            })}
         </section>
     );
 }

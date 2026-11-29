@@ -1614,7 +1614,7 @@ async function buatRekap(sebab: string): Promise<Edisi> {
                 .sort((a, b) => a[1].tgl.localeCompare(b[1].tgl)).slice(0, 15).map(([s, x]) => `${x.tgl} · laporan laba ${s} (${(kap.get(s) as any)?.nama || s})${x.waktu ? `, ${x.waktu}` : ''}`)
         ];
         // Kata analis (expert say) untuk Top 5 & saham yang paling bergerak.
-        const kodeAnalis = [...new Set([...top.map((c) => c.s), ...pasar.naikTerbesar.slice(0, 3).map((x) => x.s), ...pasar.turunTerbesar.slice(0, 3).map((x) => x.s)])].slice(0, 10);
+        const kodeAnalis = [...new Set([...top.map((c) => c.s), ...pasar.naikTerbesar.slice(0, 3).map((x) => x.s), ...pasar.turunTerbesar.slice(0, 3).map((x) => x.s)])].slice(0, 16);
         const analisHasil = await Promise.allSettled(kodeAnalis.map((s) => ambilAnalis(s, (kap.get(s) as any)?.nama || s)));
         const analis: Record<string, any> = {};
         analisHasil.forEach((r, i) => { if (r.status !== 'fulfilled' || !r.value) return; const a: any = r.value, h = (kap.get(kodeAnalis[i]) as any)?.harga; analis[kodeAnalis[i]] = { konsensus: a.konsensus, buy: a.buy, hold: a.hold, sell: a.sell, targetRata2_usd: a.target, hargaSekarang_usd: h, ruangKeTarget_persen: a.target && h ? +((a.target / h - 1) * 100).toFixed(1) : null, ratingTerbaru: (a.bank || []).slice(0, 4).map((x: any) => `${x.tgl} ${x.nama}: ${x.rating}${x.target ? `, target $${x.target}` : ''}`) }; });

@@ -70,6 +70,7 @@ export function FunnelBerita({ r, fokus }: { r: Related; fokus?: Fokus | null })
 
     return (
         <div className="fb">
+            <div className="fb-judul"><b>News Related Funnel</b><small>dari berita ±3 hari terakhir · diperbarui sekitar sekali sehari</small></div>
             <div className="fb-tahap">
                 <span><b>{art.length}</b> berita dipindai</span>
                 <span><b>{susun.infoRel.length}</b> info unik{fokus ? ` soal ${fokus.nama}` : ''} <small>(dari {susun.relArt.size} berita)</small></span>

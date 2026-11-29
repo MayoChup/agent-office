@@ -197,8 +197,8 @@ export function PetaBerita({ onOpen }: { onOpen: (s: string) => void }) {
             <div className="pb-saklar">
                 <div className="seg" role="radiogroup" aria-label="Jenis berita">
                     <button role="radio" aria-checked={mode === 'direct'} className={mode === 'direct' ? 'on' : ''} onClick={() => gantiMode('direct')}>News direct</button>
-                    <button role="radio" aria-checked={mode === 'gabung'} className={mode === 'gabung' ? 'on' : ''} onClick={() => gantiMode('gabung')} disabled={!adaRelated}>Direct + related</button>
                     <button role="radio" aria-checked={mode === 'related'} className={mode === 'related' ? 'on' : ''} onClick={() => gantiMode('related')} disabled={!adaRelated}>News related</button>
+                    <button role="radio" aria-checked={mode === 'gabung'} className={mode === 'gabung' ? 'on' : ''} onClick={() => gantiMode('gabung')} disabled={!adaRelated}>Direct + related</button>
                 </div>
                 <InfoI teks={`${TEKS_DIRECT}\n\n${TEKS_RELATED}`} />
                 <div className="seg" role="radiogroup" aria-label="Sentimen">

@@ -23,12 +23,12 @@ export interface Edisi {
     /** kode → nama, untuk tautan $KODE di artikel */ kode: Record<string, string>;
 }
 
-const GAYA: Array<[number, string]> = [[1, 'Kilat (±1 hari)'], [5, 'Swing pendek (±5 hari)'], [20, 'Swing (±20 hari)'], [60, 'Posisi (±60 hari)']];
+const GAYA: Array<[number, string]> = [[1, 'Scalping (±1 hari)'], [5, 'Swing pendek (±5 hari)'], [20, 'Swing (±20 hari)'], [60, 'Posisi (±60 hari)']];
 const SEKTOR_MAKS = 2;
 
 /** Top 5 lintas rencana posisi: tiap saham diambil rencana terbaiknya, lalu disaring & dibuat beragam. */
 export function pilihTop(dataH: (H: number) => any, labaDalam: (s: string) => number | null): { top: CalonTop[]; catatan: string } {
-    const terbaik = new Map<string, CalonTop>();
+    const perH = new Map<number, CalonTop[]>();
     for (const [H, gaya] of GAYA) {
         const d = dataH(H); const bukti = !!d?.teknikalBukti?.terbukti;
         const calon: Array<{ c: CalonTop; eR: number; dasar: number }> = [];
@@ -61,19 +61,22 @@ export function pilihTop(dataH: (H: number) => any, labaDalam: (s: string) => nu
         // hanya karena angka persennya lebih besar.
         const urutE = [...calon].sort((a, z) => a.eR - z.eR);
         urutE.forEach((x, i) => { const pr = urutE.length > 1 ? i / (urutE.length - 1) : 0.5; x.c.nilai = +(x.dasar + pr * 0.9).toFixed(3); });
-        for (const { c } of calon) { const lama = terbaik.get(c.s); if (!lama || c.nilai > lama.nilai) terbaik.set(c.s, c); }
+        perH.set(H, calon.map((x) => x.c).sort((a, b) => b.nilai - a.nilai));
     }
-    const urut = [...terbaik.values()].sort((a, b) => b.nilai - a.nilai);
-    const top: CalonTop[] = []; const perSektor = new Map<string, number>();
-    for (const c of urut) {
-        if ((perSektor.get(c.sektor) || 0) >= SEKTOR_MAKS) continue;
-        // Usahakan jenis beragam: jenis yang sudah 3× hanya boleh masuk kalau nilainya jauh di atas calon berikutnya.
-        if (top.filter((x) => x.jenis === c.jenis).length >= 3 && urut.some((o) => !top.includes(o) && o !== c && o.jenis !== c.jenis && o.nilai > c.nilai - 0.25 && (perSektor.get(o.sektor) || 0) < SEKTOR_MAKS)) continue;
-        top.push(c); perSektor.set(c.sektor, (perSektor.get(c.sektor) || 0) + 1);
-        if (top.length >= 5) break;
+    // Top 3 per gaya posisi. Satu saham hanya muncul sekali (di gaya yang memilihnya lebih dulu, bergiliran per peringkat),
+    // maks 2 saham satu sektor per gaya.
+    const dipakai = new Set<string>(); const hasil = new Map<number, CalonTop[]>(GAYA.map(([H]) => [H, []]));
+    for (let putaran = 0; putaran < 3; putaran++) {
+        for (const [H] of GAYA) {
+            const daftar = hasil.get(H)!;
+            const c = (perH.get(H) || []).find((x) => !dipakai.has(x.s) && daftar.filter((y) => y.sektor === x.sektor).length < SEKTOR_MAKS);
+            if (c) { daftar.push(c); dipakai.add(c.s); }
+        }
     }
+    const top = GAYA.flatMap(([H]) => hasil.get(H)!);
+    const kurang = GAYA.filter(([H]) => hasil.get(H)!.length < 3).map(([, g]) => `${g.replace(/\s*\(.*\)/, '')}: ${hasil.get(GAYA.find((x) => x[1] === g)![0])!.length}`);
     const catatan = top.length === 0 ? 'Hari ini tidak ada sinyal yang lolos semua syarat (minimal Beli, harapan positif, tidak dekat laporan laba). Kadang tidak ikut main adalah keputusan terbaik.'
-        : top.length < 5 ? `Hari ini hanya ${top.length} saham yang lolos semua syarat — sisanya tidak dipaksakan.` : '';
+        : kurang.length ? `Tidak semua gaya punya 3 saham yang lolos syarat (${kurang.join(', ')}) — sisanya tidak dipaksakan.` : '';
     return { top, catatan };
 }
 
@@ -106,7 +109,7 @@ const SISTEM_BARIS = [
     'ORANG: 2–4 butir diawali "- ": siapa, apa yang terjadi, dan kenapa penting buat sahamnya. Kalau tidak ada yang berarti, satu kalimat bahwa hari ini sepi',
     'ANALIS: 1 kalimat pembuka lalu butir "- " per saham (maks 5): "$KODE — konsensus Beli/Tahan/Jual, target rata-rata $X (±Y% dari harga sekarang); terbaru: <lembaga> <naik/turunkan> target ke $Z". Ringkas, tanpa tanggal panjang',
     'AGENDA: butir diawali "- " untuk jadwal penting hari ini & minggu ini (hari & tanggal singkat · apa · kenapa perlu diperhatikan). Maks 6 butir',
-    'TOP5: untuk SETIAP saham di daftar top, tulis blok yang diawali baris "### $KODE" lalu 2–4 kalimat gaya analis yang meyakinkan & bikin tertarik: kenapa saham ini menarik sekarang — gabungkan alasan dari "alasanData" (berita, aliran dana besar/whales, orang dalam, pantulan harga, analis, fundamental, teknikal), sebutkan rencananya secara singkat (masuk sekitar, target, batas rugi), lalu satu kalimat "Risikonya: …". Jangan menambah saham di luar daftar',
+    'TOP5: daftar top berisi maks 3 saham untuk tiap gaya posisi (field "rencana"). Untuk SETIAP saham di daftar top, tulis blok yang diawali baris "### $KODE" lalu 2–4 kalimat gaya analis yang meyakinkan & bikin tertarik: kenapa saham ini menarik sekarang — gabungkan alasan dari "alasanData" (berita, aliran dana besar/whales, orang dalam, pantulan harga, analis, fundamental, teknikal), sebutkan rencananya secara singkat (masuk sekitar, target, batas rugi), lalu satu kalimat "Risikonya: …". Jangan menambah saham di luar daftar',
     'PENUTUP: 1 paragraf pendek: sikap umum hari ini + pengingat bijak soal risiko'
 ];
 /** Artikel ditulis dalam 3 bagian kecil (lebih cepat & lebih tahan untuk AI gratis maupun cadangan). */

@@ -4075,3 +4075,5 @@ body.no-office #phaser-container { visibility: hidden; }
   /* pita ticker di atas lapisan penutup navigasi, supaya tetap terlihat */
   :root:root .pg-trading .sb-tape { position: relative; z-index: 31; }
 }
+.fb-judul { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; } .fb-judul b { font-size: 16px; font-weight: 600; } .fb-judul small { font-size: 12px; color: var(--muted); }
+.rk-gaya { margin-top: 20px; } .rk-gaya-h { font-family: var(--rk-serif); font-size: 19px; font-weight: 700; margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
