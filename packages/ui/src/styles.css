@@ -4459,3 +4459,20 @@ body.no-office #phaser-container { visibility: hidden; }
 .splc-putar { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--accent); animation: splc-putar 0.8s linear infinite; vertical-align: -2px; }
 @keyframes splc-putar { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .splc-putar { animation: none; } }
+
+/* ── Auto Signal (grafik saham) ──────────────────────────── */
+.gs { position: relative; }
+.as-tombol { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px 0 10px; margin-left: auto; margin-right: 6px; border-radius: 16px; border: 1px solid var(--line-strong); background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.as-tombol i { position: relative; width: 26px; height: 15px; border-radius: 8px; background: var(--line-strong); transition: background .15s; }
+.as-tombol i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.as-tombol.on { color: var(--text); border-color: color-mix(in srgb, #f59e0b 55%, transparent); background: rgba(245, 158, 11, .1); }
+.as-tombol.on span { color: #f59e0b; }
+.as-tombol.on i { background: #f59e0b; } .as-tombol.on i::after { transform: translateX(11px); }
+.as-ringkas { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 2px 0; font-size: 12.5px; }
+.as-ringkas > span { color: #f59e0b; font-weight: 600; } .as-ringkas small { color: var(--muted); font-size: 11.5px; }
+.as-pop { position: absolute; z-index: 30; width: 280px; max-height: 320px; overflow: auto; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--panel-solid, var(--panel)); color: var(--text); box-shadow: 0 10px 28px rgba(0,0,0,.3); display: flex; flex-direction: column; gap: 8px; }
+.as-pop header { display: flex; align-items: center; gap: 8px; font-size: 12px; } .as-pop header span { color: var(--muted); } .as-pop header b { font-size: 12.5px; }
+.as-pop header button { margin-left: auto; border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 13px; }
+.as-item { display: flex; flex-direction: column; gap: 2px; padding-top: 6px; border-top: 1px solid var(--line); }
+.as-item b { font-size: 13px; font-weight: 600; } .as-item p { margin: 0; font-size: 12.5px; line-height: 1.45; } .as-item small { color: var(--muted); font-size: 11.5px; }
+@media (max-width: 600px) { .as-tombol { padding: 0 8px; font-size: 12px; } }

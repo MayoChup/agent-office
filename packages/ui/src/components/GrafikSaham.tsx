@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createChart, ColorType, CrosshairMode, IChartApi, LineStyle } from 'lightweight-charts';
 import { apiGet } from '../kantor/connection';
+import { deteksi, gabung, rapor, type TitikSinyal, type Panel } from './autoSignal';
 
 /**
  * Grafik harga halaman saham: garis bergradasi warna aksen kantor (atau candlestick), timeline 1D–5Y,
@@ -22,7 +23,7 @@ const IND: Array<{ k: Ind; label: string; chip: string; warna: string; grup: 'Ma
     { k: 'rsi', label: 'Relative Strength Index (14)', chip: 'RSI(14)', warna: '#c084fc', grup: 'Secondary indicator' }
 ];
 const LS = 'kantor:grafik2';
-const BAWAAN = { rentang: '1Y', tipe: 'line' as 'line' | 'candle', ind: { ma20: false, ma50: true, ma200: false, ema: false, bb: false, macd: false, rsi: false, vol: true } as Record<Ind, boolean> };
+const BAWAAN = { rentang: '1Y', tipe: 'line' as 'line' | 'candle', sinyal: false, ind: { ma20: false, ma50: true, ma200: false, ema: false, bb: false, macd: false, rsi: false, vol: true } as Record<Ind, boolean> };
 
 /* ── Hitungan indikator ── */
 const sma = (x: number[], n: number) => x.map((_, i) => (i < n - 1 ? null : x.slice(i - n + 1, i + 1).reduce((a, b) => a + b, 0) / n));
@@ -46,13 +47,18 @@ export function GrafikSaham({ simbol }: { simbol: string }) {
     const [tipe, setTipe] = useState<'line' | 'candle'>(pref.tipe);
     const [ind, setInd] = useState<Record<Ind, boolean>>(pref.ind);
     const [atur, setAtur] = useState(false);
+    const [sinyal, setSinyal] = useState<boolean>(!!pref.sinyal);
+    const [pop, setPop] = useState<{ x: number; y: number; t: TitikSinyal } | null>(null);
+    const akar = useRef<HTMLDivElement>(null);
     const [data, setData] = useState<DataCandle | null>(null);
     const [err, setErr] = useState('');
     const [loading, setLoading] = useState(false);
     const [hover, setHover] = useState<Candle | null>(null);
     const box = useRef<HTMLDivElement>(null), boxMacd = useRef<HTMLDivElement>(null), boxRsi = useRef<HTMLDivElement>(null), aturRef = useRef<HTMLDivElement>(null);
 
-    useEffect(() => { try { localStorage.setItem(LS, JSON.stringify({ rentang, tipe, ind })); } catch { /* */ } }, [rentang, tipe, ind]);
+    useEffect(() => { try { localStorage.setItem(LS, JSON.stringify({ rentang, tipe, ind, sinyal })); } catch { /* */ } }, [rentang, tipe, ind, sinyal]);
+    // Auto Signal menyalakan panel RSI & MACD supaya titiknya terlihat.
+    const indT = useMemo(() => (sinyal ? { ...ind, rsi: true, macd: true } : ind), [ind, sinyal]);
     useEffect(() => {
         let alive = true; setLoading(true); setErr('');
         apiGet<DataCandle>(`/api/kantor/candle/${encodeURIComponent(simbol)}?r=${rentang}`)
@@ -75,9 +81,21 @@ export function GrafikSaham({ simbol }: { simbol: string }) {
         const c = data.candles.map((k) => k.c);
         return { ma20: sma(c, 20), ma50: sma(c, 50), ma200: sma(c, 200), ema: ema(c, 21), bb: bb(c), macd: macd(c), rsi: rsi(c) };
     }, [data]);
+    // Tanda dihitung hanya dari candle yang sudah tutup (intraday: candle terakhir masih berjalan → dilewati).
+    const tanda = useMemo(() => {
+        if (!sinyal || !data || !hitung) return null;
+        const n0 = data.candles.length, sampai = data.harian ? n0 : n0 - 1;
+        const semua = deteksi(data.candles, hitung, sampai);
+        const rap = rapor(data.candles, semua, data.harian ? 5 : 12);
+        const dari0 = Math.max(0, n0 - data.tampil);
+        const titik = gabung(semua.filter((x) => x.i >= dari0));
+        return { titik, rap, naik: titik.filter((x) => x.arah > 0).length, turun: titik.filter((x) => x.arah < 0).length };
+    }, [sinyal, data, hitung]);
+    useEffect(() => { setPop(null); }, [tanda, simbol, rentang]);
 
     useEffect(() => {
         if (!box.current || !data || !data.candles.length || !hitung) return;
+        const ind = indT;
         const aksen = css('--accent', '#4d8dff'), teks = css('--muted', '#94a3b8'), naik = '#22c55e', turun = '#ef4444';
         const dasar = {
             autoSize: true,
@@ -134,16 +152,42 @@ export function GrafikSaham({ simbol }: { simbol: string }) {
             if (c) {
                 const h = c.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false });
                 h.setData(data.candles.map((k, i) => (hitung.macd.hist[i] == null ? { time: t(k.t) } : { time: t(k.t), value: hitung.macd.hist[i], color: hitung.macd.hist[i]! >= 0 ? 'rgba(34,197,94,0.55)' : 'rgba(239,68,68,0.55)' })) as any);
-                garis(hitung.macd.line, '#60a5fa', 1, c); garis(hitung.macd.sig, '#f59e0b', 1, c);
+                (semua as any)._macd = garis(hitung.macd.line, '#60a5fa', 1, c); garis(hitung.macd.sig, '#f59e0b', 1, c); (semua as any)._cMacd = c;
             }
         }
         if (ind.rsi) {
             const c = sub(boxRsi.current);
             if (c) {
-                const s = garis(hitung.rsi, '#c084fc', 1, c);
+                const s = garis(hitung.rsi, '#c084fc', 1, c); (semua as any)._rsi = s; (semua as any)._cRsi = c;
                 s.createPriceLine({ price: 70, color: 'rgba(239,68,68,0.5)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '' });
                 s.createPriceLine({ price: 30, color: 'rgba(34,197,94,0.5)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '' });
             }
+        }
+        // Auto Signal: titik di grafik harga, RSI, MACD; ketuk untuk penjelasan.
+        const seriPanel: Partial<Record<Panel, any>> = { harga: main };
+        if (tanda) {
+            const W = { 1: '#22c55e', [-1]: '#ef4444', 0: '#94a3b8' } as Record<number, string>;
+            const tandai = (panel: Panel, seri: any) => {
+                if (!seri) return;
+                const m = tanda.titik.filter((x) => x.panel === panel).map((x) => ({
+                    time: t(data.candles[x.i].t), id: `${panel}:${x.i}`, color: W[x.arah],
+                    position: panel === 'harga' ? (x.arah > 0 ? 'belowBar' : x.arah < 0 ? 'aboveBar' : 'aboveBar') : (x.arah > 0 ? 'belowBar' : 'aboveBar'),
+                    shape: 'circle', size: x.tanda[0].kuat >= 3 ? 1.3 : x.tanda[0].kuat >= 2 ? 1 : 0.7, text: x.tanda[0].kuat >= 3 || (panel !== 'harga' && x.tanda[0].kuat >= 2) ? x.tanda[0].pendek : undefined,
+                }));
+                seri.setMarkers(m as any);
+            };
+            seriPanel.rsi = (semua as any)._rsi; seriPanel.macd = (semua as any)._macd;
+            tandai('harga', main); tandai('rsi', seriPanel.rsi); tandai('macd', seriPanel.macd);
+            const klik = (panel: Panel, ch: IChartApi, el: HTMLElement | null) => ch.subscribeClick((p) => {
+                const id = p.hoveredObjectId as string | undefined;
+                if (!id || !String(id).startsWith(`${panel}:`) || !p.point || !el || !akar.current) { setPop(null); return; }
+                const idx = Number(String(id).split(':')[1]); const tt = tanda.titik.find((x) => x.panel === panel && x.i === idx); if (!tt) return;
+                const a = akar.current.getBoundingClientRect(), b = el.getBoundingClientRect();
+                setPop({ x: b.left - a.left + p.point.x, y: b.top - a.top + p.point.y, t: tt });
+            });
+            klik('harga', chart, box.current);
+            if ((semua as any)._cRsi) klik('rsi', (semua as any)._cRsi, boxRsi.current);
+            if ((semua as any)._cMacd) klik('macd', (semua as any)._cMacd, boxMacd.current);
         }
         const rangeAwal = { from: dari - 0.5, to: n - 0.5 + 2 };
         chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r) for (const c of semua.slice(1)) c.timeScale().setVisibleLogicalRange(r); });
@@ -154,7 +198,7 @@ export function GrafikSaham({ simbol }: { simbol: string }) {
             setHover(data.candles.find((x) => x.t === p.time) || null);
         });
         return () => { for (const c of semua) c.remove(); };
-    }, [data, hitung, tipe, ind, rentang]);
+    }, [data, hitung, tipe, indT, rentang, tanda]);
 
     const n = data?.candles.length || 0;
     const akhir = data?.candles[n - 1];
@@ -167,9 +211,9 @@ export function GrafikSaham({ simbol }: { simbol: string }) {
         const v = k === 'macd' ? hitung.macd.line[i] : k === 'rsi' ? hitung.rsi[i] : k === 'bb' ? null : (hitung as any)[k][i];
         return v == null ? '' : k === 'rsi' ? fmt(v, 1) : k === 'macd' ? fmt(v, 2) : `$${fmt(v)}`;
     };
-    const aktif = IND.filter((m) => ind[m.k]);
+    const aktif = IND.filter((m) => indT[m.k]);
     return (
-        <div className="gs">
+        <div className="gs" ref={akar}>
             <div className="gs-top">
                 <div className="gs-hover">
                     {tampil ? <>
@@ -181,12 +225,28 @@ export function GrafikSaham({ simbol }: { simbol: string }) {
                 {aktif.length > 0 && <div className="gs-chips">{aktif.map((m) => <span key={m.k} style={{ ['--c' as any]: m.warna }}>{m.chip}{chip(m.k) && <b className="mono"> {chip(m.k)}</b>}</span>)}</div>}
             </div>
             <div className={`gs-box ${loading ? 'muat' : ''}`} ref={box}>{err && <div className="error" style={{ margin: 12 }}>{err}</div>}</div>
-            {ind.macd && <div className="gs-sub"><small>MACD (12, 26, 9)</small><div ref={boxMacd} /></div>}
-            {ind.rsi && <div className="gs-sub"><small>RSI (14)</small><div ref={boxRsi} /></div>}
+            {indT.macd && <div className="gs-sub"><small>MACD (12, 26, 9)</small><div ref={boxMacd} /></div>}
+            {indT.rsi && <div className="gs-sub"><small>RSI (14)</small><div ref={boxRsi} /></div>}
+            {tanda && <div className="as-ringkas"><span>⚡ Auto Signal</span><b className="up">▲ {tanda.naik}</b><b className="down">▼ {tanda.turun}</b><small>tanda di rentang ini · ketuk titik untuk artinya</small></div>}
+            {pop && data && (
+                <div className="as-pop" style={{ left: Math.max(8, Math.min(pop.x - 140, (akar.current?.clientWidth || 600) - 288)), ...(pop.y > (akar.current?.clientHeight || 600) - 240 ? { bottom: (akar.current?.clientHeight || 600) - pop.y + 14 } : { top: pop.y + 14 }) }} role="dialog" aria-label="Penjelasan tanda">
+                    <header><span>{waktu(data.candles[pop.t.i].t, data.harian)}</span><b className={pop.t.arah > 0 ? 'up' : pop.t.arah < 0 ? 'down' : ''}>{pop.t.arah > 0 ? '▲ cenderung naik' : pop.t.arah < 0 ? '▼ cenderung turun' : '● netral'}</b><button onClick={() => setPop(null)} aria-label="Tutup">✕</button></header>
+                    {pop.t.tanda.map((x) => { const r = tanda?.rap[x.kode]; return (
+                        <div key={x.kode} className="as-item">
+                            <b className={x.arah > 0 ? 'up' : x.arah < 0 ? 'down' : ''}>{x.arah > 0 ? '▲' : x.arah < 0 ? '▼' : '●'} {x.nama}</b>
+                            <p>{x.arti}</p>
+                            {r && r.total >= 3 && <small>Di grafik ini: {r.benar} dari {r.total} kali harga bergerak sesuai arah dalam {data.harian ? 5 : 12} candle ({Math.round((r.benar / r.total) * 100)}%)</small>}
+                        </div>
+                    ); })}
+                </div>
+            )}
             <div className="gs-bar">
                 <div className="gs-ranges" role="tablist" aria-label="Rentang waktu">
                     {RENTANG.map((r) => <button key={r} role="tab" aria-selected={r === rentang} className={r === rentang ? 'on' : ''} onClick={() => setRentang(r)}>{r}</button>)}
                 </div>
+                <button className={`as-tombol ${sinyal ? 'on' : ''}`} role="switch" aria-checked={sinyal} onClick={() => setSinyal(!sinyal)} title="Auto Signal: tampilkan tanda teknikal otomatis (pola candle, MA, breakout, RSI, MACD)">
+                    <span aria-hidden>⚡</span> Auto Signal <i aria-hidden />
+                </button>
                 <div className="gs-atur-w" ref={aturRef}>
                     <button className={`gs-gear ${atur ? 'on' : ''}`} aria-label="Chart settings" aria-expanded={atur} onClick={() => setAtur(!atur)}>
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
