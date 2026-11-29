@@ -1,4 +1,5 @@
 import { LencanaKronos } from './Kronos';
+import { RiskXray } from './RiskXray';
 import { TandaLemah } from './SisiJual';
 import React, { useEffect, useRef, useState } from 'react';
 import { TanggalInput } from '../../components/Tanggal';
@@ -77,6 +78,8 @@ export function Portofolio({ onBuka }: { onBuka?: (s: string) => void }) {
                 <Grafik kurva={d.data.kurva} tampil={tampil} banding={banding} />
                 <p className="sb-note">{tampil === 'nilai' ? 'Garis hijau = nilai portofolio (kas + saham). Garis putus-putus abu = dana yang Bapak setor. ' : 'Untung/rugi = nilai portofolio dikurangi dana yang disetor (suntik dana tidak dihitung sebagai untung). '}{banding ? 'Garis biru = kalau dana yang sama (di tanggal yang sama) dibelikan S&P 500.' : ''}</p>
             </section>
+
+            <RiskXray />
 
             <section className="sb-card">
                 <div className="sd-h"><h3>Posisi terbuka <small>{d.data.posisi.length} saham · modal terpakai {usd(r!.modalTerpakai)}</small></h3></div>

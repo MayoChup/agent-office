@@ -4139,3 +4139,50 @@ body.no-office #phaser-container { visibility: hidden; }
 .al-sub { font-size: 12px; color: var(--muted); padding: 12px 0 2px; }
 .al-kosong { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 10px 0 0; }
 .al-riw .al-isi span { white-space: normal; }
+
+/* ── Risk X-Ray (Portofolio) ─────────────────────────────── */
+.xr { display: flex; flex-direction: column; gap: 20px; --xr-kas: color-mix(in srgb, var(--muted) 45%, transparent); }
+.xr-kepala { display: flex; flex-direction: column; gap: 2px; }
+.xr-judul { margin: 0; font-size: 17px; font-weight: 600; }
+.xr-kepala small { color: var(--muted); font-size: 12.5px; }
+.xr-angka { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.xr-angka > div { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; background: var(--sb-soft); min-width: 0; }
+.xr-angka small { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 4px; }
+.xr-angka b { font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.xr-angka em { font-style: normal; color: var(--muted); font-size: 12px; }
+.xr-catatan { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.xr-catatan li { display: flex; gap: 10px; align-items: baseline; font-size: 13.5px; line-height: 1.5; }
+.xr-catatan li i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transform: translateY(-1px); }
+.xr-catatan li.awas i { background: var(--down); } .xr-catatan li.baik i { background: var(--up); } .xr-catatan li.info i { background: var(--accent); }
+.xr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.xr-blok { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.xr-blok h4 { margin: 0; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 4px; }
+.xr-batang { display: flex; height: 14px; border-radius: 7px; overflow: hidden; gap: 2px; }
+.xr-batang span { min-width: 3px; }
+.xr-legenda { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.xr-legenda li { display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.xr-legenda li i { width: 10px; height: 10px; border-radius: 3px; }
+.xr-legenda span { display: flex; flex-direction: column; min-width: 0; } .xr-legenda small { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xr-seg { align-self: flex-start; }
+.xr-dampak { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.xr-dampak b { font-size: 26px; font-weight: 500; } .xr-dampak span { font-size: 15px; } .xr-dampak small { flex-basis: 100%; color: var(--muted); font-size: 12px; }
+.xr-seret { display: flex; flex-direction: column; gap: 6px; } .xr-seret > small { color: var(--muted); font-size: 12px; }
+.xr-seret-b, .xr-pasang-b { display: grid; grid-template-columns: 64px 1fr 72px; gap: 10px; align-items: center; font-size: 13px; }
+.xr-pasang-b { grid-template-columns: 120px 1fr 44px; }
+.xr-seret-b span, .xr-pasang-b span { height: 6px; border-radius: 3px; background: var(--sb-soft); overflow: hidden; }
+.xr-seret-b span i { display: block; height: 100%; background: color-mix(in srgb, var(--down) 70%, transparent); border-radius: 3px; }
+.xr-pasang-b span i { display: block; height: 100%; background: color-mix(in srgb, var(--muted) 55%, transparent); border-radius: 3px; }
+.xr-pasang-b.tinggi span i { background: var(--accent); }
+.xr-seret-b em, .xr-pasang-b em { font-style: normal; text-align: right; color: var(--muted); }
+.xr-pasang { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; }
+.xr-rinci summary { cursor: pointer; font-size: 13.5px; color: var(--muted); }
+.xr-rinci table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+.xr-rinci th { text-align: right; font-weight: 500; color: var(--muted); font-size: 12px; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.xr-rinci th:first-child, .xr-rinci td:first-child { text-align: left; }
+.xr-rinci td { text-align: right; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.xr-rinci td small { display: block; color: var(--muted); font-size: 11.5px; }
+@media (max-width: 760px) {
+  .xr-angka { grid-template-columns: 1fr 1fr; }
+  .xr-grid, .xr-pasang { grid-template-columns: 1fr; }
+  .xr-angka b { font-size: 20px; }
+}

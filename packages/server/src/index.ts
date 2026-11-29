@@ -65,6 +65,7 @@ import { ujiMundur, rekomendasiUji, fileUji, statusPreset, StatusUji, saranDariU
 import { setAmbangBeliKuat } from './kantor/skor';
 import { cnbcChart, hargaHarian, yahooChart } from './kantor/harga';
 import { AlertStore } from './kantor/alert';
+import { hitungRisk } from './kantor/riskXray';
 import { HistorySinyal, type StatusH, type Profil } from './kantor/historySinyal';
 import { telegramKirim } from './kantor/telegram';
 import { HermesBridge } from './kantor/hermes';
@@ -1790,6 +1791,16 @@ app.get('/api/kantor/portofolio', requireToken, async (req, res) => {
     try {
         const r = String(req.query.res || 'harian');
         res.json({ ok: true, ...(await porto.laporan(tradingDesk, config.dataDir, hargaKiniPorto, (['harian', 'mingguan', 'bulanan'].includes(r) ? r : 'harian') as porto.Resolusi)) });
+    } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
+});
+app.get('/api/kantor/risk-xray', requireToken, async (_req, res) => {
+    try {
+        const lap: any = await porto.laporan(tradingDesk, config.dataDir, hargaKiniPorto, 'harian');
+        const dir = path.join(config.dataDir, 'portofolio-harga');
+        const pos = (lap.posisi || []) as Array<{ symbol: string; nilai: number | null; harga: number | null; shares: number }>;
+        const [spy, ...seri] = await Promise.all([porto.harian(dir, 'SPY'), ...pos.map((p) => porto.harian(dir, p.symbol))]);
+        const sektor = (s: string) => { try { return (screener.detail(s) as any)?.baris?.sektor || ''; } catch { return ''; } };
+        res.json({ ok: true, xray: hitungRisk(pos, lap.ringkasan?.kas || 0, sektor, new Map(pos.map((p, i) => [p.symbol, seri[i]])), spy) });
     } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
 });
 app.post('/api/kantor/portofolio/:aksi', requireToken, (req, res) => {
