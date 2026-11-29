@@ -33,8 +33,8 @@ export interface ScreenerData { diskonUji?: { at: number; H: Record<string, Reco
 export const LABELS: Label[] = ['Beli kuat', 'Beli', 'Tahan', 'Jual', 'Jual kuat'];
 export const FAKTOR: Array<{ k: FaktorKey; label: string; ico: string; info: string }> = [
     { k: 'semua', label: 'Semua', ico: '◎', info: 'Gabungan semua faktor — bobotnya mengikuti rencana pegang posisi di atas.' },
-    { k: 'teknikal', label: 'Teknikal', ico: '📈', info: 'Tren, MA50/MA200, golden/death cross, MACD, RSI, double top/bottom, breakout.' },
     { k: 'fundamental', label: 'Fundamental', ico: '🏦', info: 'ROE, PER, PBV, utang, margin, pertumbuhan pendapatan (laporan SEC).' },
+    { k: 'teknikal', label: 'Teknikal', ico: '📈', info: 'Tren, MA50/MA200, golden/death cross, MACD, RSI, double top/bottom, breakout.' },
     { k: 'berita', label: 'Berita', ico: '📰', info: 'Sentimen judul berita 7 hari terakhir.' },
     { k: 'whales', label: 'Whales', ico: '🐋', info: 'Aliran dana besar (CMF, OBV, volume), pembelian orang dalam (Form 4), laporan Smart Money Sari.' }
 ];

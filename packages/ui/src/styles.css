@@ -4065,3 +4065,9 @@ body.no-office #phaser-container { visibility: hidden; }
 .rk-jenis.j-fundamental { background: color-mix(in srgb, #22c55e 14%, transparent); color: #15803d; }
 .rk-jenis.j-teknikal { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .rk-isi { font-size: 17.5px; line-height: 1.8; } .rk-bag p { margin-bottom: 18px; }
+
+/* Desktop: navigasi bagian Trading tetap di atas saat menggulir (pita ticker tidak ikut) */
+@media (min-width: 768px) {
+  :root:root .pg-trading .sb-nav.tr-grup { position: sticky; top: 0; z-index: 30; background: var(--bg); margin: 0 -4px; padding: 0 4px; }
+  :root:root .pg-trading .sb-nav.tr-grup + .tr-sub { position: sticky; top: 46px; z-index: 29; }
+}
