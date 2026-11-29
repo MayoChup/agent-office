@@ -68,6 +68,7 @@ import { AlertStore } from './kantor/alert';
 import { hitungRisk } from './kantor/riskXray';
 import { ambilEarningsPulse } from './kantor/earningsPulse';
 import { hitungHeadToHead } from './kantor/headToHead';
+import { ambilShort, bacaSqueeze, simpanSqueeze } from './kantor/shortPressure';
 import { HistorySinyal, type StatusH, type Profil } from './kantor/historySinyal';
 import { telegramKirim } from './kantor/telegram';
 import { HermesBridge } from './kantor/hermes';
@@ -878,6 +879,7 @@ app.post('/api/kantor/insight/:s', requireToken, (req, res) => {
             tahunan: kas0.tahunan.map((x: any) => ({ tahun: x.label, operasi: jt(x.ocf), investasi: jt(x.inv), pendanaan: jt(x.fin), arusKasBebas: jt(x.fcf), labaBersih: jt(x.ni) }))
         } : null;
         const labaBerikut = ((v(ak) as any)?.akanDatang || []).find((x: any) => x.jenis === 'laba')?.tgl || '';
+        const sp = await ambilShortUntuk(s).catch(() => null);
         const fakta = JSON.stringify({
             saham: `${b.nama} (${s})`, sektor: b.sektor, industri: b.industri, tanggalData: new Date().toISOString().slice(0, 10),
             harga_usd: b.harga,
@@ -891,7 +893,7 @@ app.post('/api/kantor/insight/:s', requireToken, (req, res) => {
                 tertinggi52minggu_usd: b.sinyal?.hi52, terendah52minggu_usd: b.sinyal?.lo52, dariPuncak52_persen: pct(b.harga, b.sinyal?.hi52)
             },
             pembandingIndustri: pembanding, arusKas,
-            whales: { cmf20: b.x?.cmf ?? null, obv20_relatif: b.x?.obv ?? null, volumeVsRata2: b.volX },
+            whales: { cmf20: b.x?.cmf ?? null, obv20_relatif: b.x?.obv ?? null, volumeVsRata2: b.volX, shortInterest: sp && sp.short ? { persenDariSahamBeredar: sp.persen, hariUntukMenutup: sp.hariTutup, tingkat: sp.tingkat, berubahDariLaporanSebelumnya_persen: sp.ubah, tanggalLaporan: sp.tgl, potensiShortSqueeze: sp.squeeze } : null },
             fundamental: { per: f.per, forwardPer: v(ek)?.fwdPe, peg: v(ek)?.peg, pbv: f.pbv, roe_persen: f.roe, marginBersih_persen: f.npm, marginKotor_persen: f.gm, pertumbuhanPendapatan_persen: f.revGrowth, pertumbuhanLaba3th_persen: f.epsCagr3, der: f.der, eps_usd: v(ek)?.eps, dividendYield_persen: v(ek)?.yieldDiv, beta: v(ek)?.beta, kapitalisasi_jutaUsd: b.mcap ?? f.mcap },
             sinyalKantor4Faktor: Object.fromEntries(Object.entries(sk).filter(([, x]) => x).map(([k, x]: any) => [k, { label: x.asli || x.label, skor: x.skorAsli ?? x.skor, alasan: (x.alasan || []).slice(0, 4) }])),
             pantul: d.diskon ? { tahap: d.diskon.tahap === 'balik' ? 'Mulai berbalik' : d.diskon.tahap === 'zona' ? 'Zona beli' : 'Pantau', jenis: d.diskon.jenis === 'koreksi' ? 'koreksi di tren naik' : 'diskon dalam', alasan: d.diskon.alasan } : null,
@@ -1803,6 +1805,34 @@ app.get('/api/kantor/head-to-head/:s', requireToken, (req, res) => {
     try { res.json({ ok: true, h2h: hitungHeadToHead(String(req.params.s).toUpperCase(), (screener.data(20) as any).baris || []) }); }
     catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
 });
+// Short Pressure: short interest (FINRA via Nasdaq) + tanda potensi short squeeze.
+function konteksShort(sym: string) {
+    try { const d: any = screener.detail(sym); const b = d?.baris; const mcapJ = b?.mcap ?? (b?.f?.mcap ? b.f.mcap / 1e6 : null);
+        return { beredar: mcapJ && b?.harga ? (mcapJ * 1e6) / b.harga : null, skorBerita: d?.skor?.berita?.skor ?? null, chg1m: b?.chg1m ?? null }; } catch { return { beredar: null, skorBerita: null, chg1m: null }; }
+}
+async function ambilShortUntuk(sym: string, paksa = false) {
+    const k = konteksShort(sym);
+    const r = await ambilShort(config.dataDir, sym, k.beredar, { skorBerita: k.skorBerita, chg1m: k.chg1m }, paksa);
+    const peta = bacaSqueeze(config.dataDir);
+    if (r.squeeze) peta[sym] = r.alasanSqueeze; else delete peta[sym];
+    simpanSqueeze(config.dataDir, peta);
+    return r;
+}
+app.get('/api/kantor/short/:s', requireToken, async (req, res) => {
+    try { res.json({ ok: true, short: await ambilShortUntuk(String(req.params.s).toUpperCase().replace(/[^A-Z0-9.\-]/g, '')) }); }
+    catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
+});
+app.get('/api/kantor/short-squeeze', requireToken, (_req, res) => res.json({ ok: true, saham: bacaSqueeze(config.dataDir) }));
+// Tiap 6 jam: perbarui short interest watchlist, posisi, dan 30 sinyal teratas (cache 12 jam, jadi ±2 putaran/hari benar-benar mengambil).
+let shortJalan = false;
+setInterval(async () => {
+    if (shortJalan) return; shortJalan = true;
+    try {
+        const top = ((screener.data(20) as any).baris || []).filter((x: any) => x.skor?.semua).sort((a: any, b: any) => (b.skor.semua.skor || 0) - (a.skor.semua.skor || 0)).slice(0, 30).map((x: any) => x.s);
+        const st = tradingDesk.load(); let fol: string[] = []; try { fol = watchFolder.list().flatMap((f) => f.simbol); } catch { /* */ }
+        for (const sym of Array.from(new Set([...st.positions.map((p) => p.symbol), ...st.watchlist, ...fol, ...top])).slice(0, 120)) { await ambilShortUntuk(sym).catch(() => {}); await new Promise((r) => setTimeout(r, 1500)); }
+    } catch (e: any) { console.warn('[Short]', e?.message || e); } finally { shortJalan = false; }
+}, 6 * 3600_000);
 app.get('/api/kantor/risk-xray', requireToken, async (_req, res) => {
     try {
         const lap: any = await porto.laporan(tradingDesk, config.dataDir, hargaKiniPorto, 'harian');

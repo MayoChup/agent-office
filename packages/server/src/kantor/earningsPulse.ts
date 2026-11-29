@@ -39,7 +39,7 @@ async function tanggalSec(s: string): Promise<string[]> {
 async function kejutanNasdaq(s: string): Promise<Array<{ tgl: string; eps: number | null; perkiraan: number | null; kejutan: number | null }>> {
     try {
         const d = await nasdaq(`https://api.nasdaq.com/api/company/${sym(s)}/earnings-surprise`);
-        const rows: any[] = d?.data?.earningsSurpriseTable?.rows || [];
+        const rows: any[] = (d?.earningsSurpriseTable ?? d?.data?.earningsSurpriseTable)?.rows || [];
         return rows.map((r) => ({ tgl: iso(String(r.dateReported || '')), eps: angka(r.eps), perkiraan: angka(r.consensusForecast), kejutan: angka(r.percentageSurprise) })).filter((r) => r.tgl);
     } catch { return []; }
 }

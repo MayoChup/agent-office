@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ShortPressure } from './ShortPressure';
 import { HeadToHead } from './HeadToHead';
 import { EarningsPulse } from './EarningsPulse';
 import { TombolAlert } from './AlertSaham';
@@ -228,6 +229,7 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
                                     <div><small>Orang dalam jual <Info judul="Penjualan orang dalam" teks={`${K.ORANG_DALAM.apa}\n\n${K.ORANG_DALAM.baca}`} /></small><b className="mono">{d.orang ? usd(d.orang.jual, 0) : '–'}</b></div>
                                 </div>
                             )}
+                            {tab === 'whales' && <ShortPressure key={`sp-${b.s}`} s={b.s} />}
                             {tab === 'fundamental' && <FundLengkap b={b} e={ek.data?.ekstra} />}
                             {tab === 'fundamental' && <ArusKasPerusahaan key={b.s} s={b.s} />}
                             {tab === 'fundamental' && <EarningsPulse key={`ep-${b.s}`} s={b.s} />}

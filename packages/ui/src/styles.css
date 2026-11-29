@@ -4246,3 +4246,35 @@ body.no-office #phaser-container { visibility: hidden; }
 .h2h td.terbaik i { background: var(--up); } .h2h td.terburuk i { background: var(--down); }
 .h2h td.terbaik { font-weight: 600; }
 .h2h tr.median td { color: var(--muted); border-bottom: none; font-size: 12px; }
+
+/* ── Short Pressure (tab Whales) ─────────────────────────── */
+.sp { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
+.sp-kepala { display: flex; flex-direction: column; gap: 2px; }
+.sp-judul { margin: 0; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.sp-kepala small { color: var(--muted); font-size: 12px; }
+.sp-utama { display: grid; grid-template-columns: auto 1fr; gap: 24px; align-items: center; }
+.sp-besar { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.sp-besar b { font-size: 34px; font-weight: 500; line-height: 1; }
+.sp-besar span { color: var(--muted); font-size: 13px; }
+.sp-tingkat { font-style: normal; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 8px; background: var(--sb-soft); }
+.sp-tingkat.t-sedang { color: #b45309; background: rgba(245,158,11,.15); }
+.sp-tingkat.t-tinggi, .sp-tingkat.t-sangat-tinggi { color: var(--down); background: color-mix(in srgb, var(--down) 13%, transparent); }
+.sp-gauge { display: flex; flex-direction: column; gap: 6px; }
+.sp-gauge-bar { position: relative; display: grid; grid-template-columns: 16.7fr 16.7fr 33.3fr 33.3fr; height: 8px; border-radius: 4px; overflow: visible; gap: 2px; }
+.sp-gauge-bar span { border-radius: 3px; } .sp-gauge-bar .z1 { background: color-mix(in srgb, var(--muted) 35%, transparent); } .sp-gauge-bar .z2 { background: rgba(245,158,11,.45); } .sp-gauge-bar .z3 { background: color-mix(in srgb, var(--down) 55%, transparent); } .sp-gauge-bar .z4 { background: var(--down); }
+.sp-gauge-bar i { position: absolute; top: -5px; width: 3px; height: 18px; border-radius: 2px; background: var(--text); transform: translateX(-50%); }
+.sp-gauge-l { display: grid; grid-template-columns: 16.7fr 16.7fr 33.3fr 33.3fr 0fr; font-size: 10.5px; color: var(--muted); }
+.sp-angka { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.sp-angka > div { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; background: var(--sb-soft); min-width: 0; }
+.sp-angka small, .sp-angka em { color: var(--muted); font-size: 12px; font-style: normal; } .sp-angka b { font-size: 20px; font-weight: 500; }
+.sp-squeeze { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(245,158,11,.4); background: rgba(245,158,11,.08); font-size: 13px; line-height: 1.5; }
+.sp-squeeze b { color: #d97706; font-weight: 600; }
+.sp-tren { display: flex; flex-direction: column; gap: 6px; } .sp-tren > small { color: var(--muted); font-size: 12px; }
+.sp-tren-bar { display: flex; gap: 4px; height: 90px; align-items: stretch; }
+.sp-tren-bar > div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+.sp-tren-bar i { display: block; width: 100%; max-width: 30px; border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--muted) 40%, transparent); }
+.sp-tren-bar i.kini { background: var(--accent); }
+.sp-tren-bar span { font-size: 10px; color: var(--muted); height: 12px; white-space: nowrap; }
+.sp-kalimat { margin: 0; font-size: 13.5px; line-height: 1.55; } .sp-kosong { color: var(--muted); font-size: 13px; margin: 0; }
+.sp-tanda { display: inline-block; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 6px; color: #b45309; background: rgba(245,158,11,.15); white-space: nowrap; cursor: help; margin-left: 4px; }
+@media (max-width: 760px) { .sp-utama { grid-template-columns: 1fr; gap: 14px; } .sp-angka { grid-template-columns: 1fr 1fr; } .sp-angka > div:last-child { grid-column: 1 / -1; } }

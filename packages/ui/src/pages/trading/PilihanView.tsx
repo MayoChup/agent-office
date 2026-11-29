@@ -1,4 +1,5 @@
 import { Bintang } from './Bintang';
+import { TandaSqueeze } from './ShortPressure';
 import { LencanaAlert } from './AlertSaham';
 import { LencanaKronos, PanelKronos } from './Kronos';
 import React, { useMemo, useState } from 'react';
@@ -193,7 +194,7 @@ export function Kartu({ b, faktor, onOpen, kronos = 'lencana', posisi }: { b: Ba
     return (
         <article className="sb-cardx" onClick={() => onOpen(b.s)}>
             <header>
-                <div className="kc-l"><b className="mono">{b.s}</b><small>{b.nama}{b.luar ? <em className="kc-luar" title={b.luar === 'ADR' ? 'Perusahaan asing yang sahamnya diperdagangkan di bursa AS (ADR). Data fundamental bisa kurang lengkap.' : 'Di luar S&P 500'}> · {b.luar}</em> : null}</small>{kronos === 'lencana' && <LencanaKronos s={b.s} />}<TandaLemah s={b.s} /><TandaUntung b={b} /><TandaLaba s={b.s} /></div>
+                <div className="kc-l"><b className="mono">{b.s}</b><small>{b.nama}{b.luar ? <em className="kc-luar" title={b.luar === 'ADR' ? 'Perusahaan asing yang sahamnya diperdagangkan di bursa AS (ADR). Data fundamental bisa kurang lengkap.' : 'Di luar S&P 500'}> · {b.luar}</em> : null}</small>{kronos === 'lencana' && <LencanaKronos s={b.s} />}<TandaLemah s={b.s} /><TandaUntung b={b} /><TandaLaba s={b.s} /><TandaSqueeze s={b.s} /></div>
                 <div className="kc-r"><LabelSkor sk={sk} /><LencanaAlert s={b.s} /><Bintang s={b.s} /></div>
             </header>
             {posisi && <div className="sb-posisi" title="Posisi saham ini menurut urutan yang dipilih">{posisi}</div>}
