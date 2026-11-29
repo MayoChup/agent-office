@@ -4186,3 +4186,40 @@ body.no-office #phaser-container { visibility: hidden; }
   .xr-grid, .xr-pasang { grid-template-columns: 1fr; }
   .xr-angka b { font-size: 20px; }
 }
+
+/* ── Earnings Pulse (halaman saham) ──────────────────────── */
+.ep { display: flex; flex-direction: column; gap: 16px; }
+.ep-kepala { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.ep-kepala > div:first-child { display: flex; flex-direction: column; gap: 2px; }
+.ep-judul { margin: 0; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.ep-kepala small { color: var(--muted); font-size: 12.5px; }
+.ep-mundur { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; padding: 8px 12px; border-radius: 12px; background: var(--sb-soft); }
+.ep-mundur b { font-size: 16px; font-weight: 500; }
+.ep-mundur.dekat { background: color-mix(in srgb, #f59e0b 14%, transparent); } .ep-mundur.dekat b { color: #d97706; }
+.ep-angka { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.ep-angka > div { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; background: var(--sb-soft); min-width: 0; }
+.ep-angka small { color: var(--muted); font-size: 12px; }
+.ep-angka b { font-size: 22px; font-weight: 500; } .ep-angka b span { font-size: 14px; color: var(--muted); }
+.ep-angka em { font-style: normal; color: var(--muted); font-size: 12px; }
+.ep-kalimat { margin: 0; font-size: 13.5px; line-height: 1.55; }
+.ep-grafik { display: flex; gap: 4px; height: 220px; padding: 4px 0; }
+.ep-kol { flex: 1; min-width: 0; display: grid; grid-template-rows: 1fr 1fr 34px 20px; justify-items: center; gap: 0; position: relative; }
+.ep-atas, .ep-bawah { width: 100%; display: flex; flex-direction: column; align-items: center; }
+.ep-atas { justify-content: flex-end; border-bottom: 1px solid var(--line-strong); }
+.ep-bawah { justify-content: flex-start; }
+.ep-kol i { display: block; width: min(28px, 70%); border-radius: 4px 4px 0 0; }
+.ep-bawah i { border-radius: 0 0 4px 4px; }
+.ep-kol i.up { background: var(--up); } .ep-kol i.down { background: var(--down); }
+.ep-kol span { font-size: 11px; padding: 2px 0; }
+.ep-kol small { font-size: 10.5px; color: var(--muted); padding-top: 4px; white-space: nowrap; text-align: center; line-height: 1.3; }
+.ep-kol em { font-style: normal; font-size: 10px; padding: 1px 6px; border-radius: 8px; margin-top: 3px; }
+.ep-kol em.beat { color: var(--up); background: color-mix(in srgb, var(--up) 12%, transparent); }
+.ep-kol em.miss { color: var(--down); background: color-mix(in srgb, var(--down) 12%, transparent); }
+.ep-rinci summary { cursor: pointer; font-size: 13.5px; color: var(--muted); }
+.ep-rinci table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12.5px; }
+.ep-rinci th { text-align: right; font-weight: 500; color: var(--muted); font-size: 11.5px; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.ep-rinci td { text-align: right; padding: 7px 4px; border-bottom: 1px solid var(--line); }
+.ep-rinci th:first-child, .ep-rinci td:first-child { text-align: left; }
+.ep-sumber { color: var(--muted); font-size: 11.5px; }
+.ep-kosong { color: var(--muted); font-size: 13px; margin: 0; }
+@media (max-width: 760px) { .ep-angka { grid-template-columns: 1fr 1fr; } .ep-angka b { font-size: 20px; } .ep-mundur { align-items: flex-start; } .ep-rinci table { font-size: 11.5px; } }

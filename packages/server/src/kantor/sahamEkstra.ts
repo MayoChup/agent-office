@@ -443,7 +443,7 @@ const ITEM_8K: Record<string, [Aksi['jenis'], string]> = {
     '5.02': ['direksi', 'Pergantian direksi / eksekutif'], '5.03': ['lain', 'Perubahan anggaran dasar'], '5.07': ['rups', 'Hasil rapat pemegang saham (RUPS)']
 };
 let cikCache: { at: number; m: Map<string, number> } | null = null;
-async function cikDari(s: string): Promise<number | null> {
+export async function cikDari(s: string): Promise<number | null> {
     if (!cikCache || Date.now() - cikCache.at > 7 * 86400_000) {
         const map = await secJson('https://www.sec.gov/files/company_tickers.json');
         if (map) { const m = new Map<string, number>(); for (const k of Object.keys(map)) m.set(String(map[k].ticker).toUpperCase().replace('.', '-'), Number(map[k].cik_str)); cikCache = { at: Date.now(), m }; }
@@ -453,7 +453,7 @@ async function cikDari(s: string): Promise<number | null> {
 let labaCache: { at: number; m: Map<string, { tgl: string; waktu: string }> } | null = null;
 let labaJalan: Promise<void> | null = null;
 /** Kalender laba 3 minggu (±15 permintaan) diambil di latar; halaman menunggu paling lama 3 detik. */
-async function labaUntuk(s: string) {
+export async function labaUntuk(s: string) {
     if ((!labaCache || Date.now() - labaCache.at > 12 * 3600_000) && !labaJalan) {
         labaJalan = kalenderLaba(21).then((m) => { labaCache = { at: Date.now(), m }; }).catch(() => { /* coba lagi lain kali */ }).finally(() => { labaJalan = null; });
     }
