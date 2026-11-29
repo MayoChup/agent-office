@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { SupplyEgo } from './NewsRadar';
+import { Splc } from './Splc';
 import { eventBus } from '../../events';
 import { ShortPressure } from './ShortPressure';
 import { HeadToHead } from './HeadToHead';
@@ -128,7 +128,7 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
             )}
 
                 <MarketStats b={b} e={ek.data?.ekstra} />
-                <SupplyEgo key={`se-${b.s}`} s={b.s} ringkas onOpen={(x) => eventBus.dispatchEvent(new CustomEvent('buka-saham', { detail: { s: x } }))} />
+                <Splc key={`se-${b.s}`} s={b.s} ringkas onOpen={(x) => eventBus.dispatchEvent(new CustomEvent('buka-saham', { detail: { s: x } }))} />
             {pr && (
                 <section className="sb-card sd-proj">
                     <div className="sd-h"><h3>Eksekusi & proyeksi <small>posisi ≤{pr.horizon} hari bursa · peluang dari pola harga 1 tahun terakhir</small></h3></div>

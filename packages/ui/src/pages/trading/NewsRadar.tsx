@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Splc } from './Splc';
 import { useApi } from '../../kantor/api';
 import { useInterval } from '../../kantor/aktif';
 import { PetaBerita } from './PetaBerita';
@@ -12,7 +13,7 @@ const LANGKAH: Array<{ k: Langkah; n: number; nama: string; tanya: string }> = [
     { k: 'pulse', n: 1, nama: 'Pulse', tanya: 'Ada kejadian apa?' },
     { k: 'orbit', n: 2, nama: 'Orbit', tanya: 'Saham mana yang kena?' },
     { k: 'domino', n: 3, nama: 'Domino', tanya: 'Merambat ke sektor mana?' },
-    { k: 'supply', n: 4, nama: 'Supply Web', tanya: 'Mitra bisnisnya ikut kena?' },
+    { k: 'supply', n: 4, nama: 'SPLC', tanya: 'Mitra bisnisnya ikut kena?' },
 ];
 const LS = (k: string, awal: string) => { try { return localStorage.getItem(k) || awal; } catch { return awal; } };
 const simpan = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } };
@@ -41,7 +42,7 @@ export function NewsRadar({ onOpen, onUbah }: { onOpen: (s: string) => void; onU
                     <ol>
                         <li><b>Mulai dari Pulse</b> — ringkasan kejadian terpenting dalam bahasa biasa.</li>
                         <li><b>Ketuk sebuah saham</b> di langkah mana pun — saham itu “diikuti” dan jadi pusat di langkah lain.</li>
-                        <li><b>Lanjut ke langkah berikutnya</b> untuk melihat dampaknya makin luas: Orbit → Domino → Supply Web.</li>
+                        <li><b>Lanjut ke langkah berikutnya</b> untuk melihat dampaknya makin luas: Orbit → Domino → SPLC (Supply Chain).</li>
                     </ol>
                     <button className="btn small" onClick={() => { setPanduan(false); simpan('kantor:radar-panduan', 'selesai'); }}>Mengerti</button>
                 </section>
@@ -131,14 +132,14 @@ function Pulse({ rentang, sent, saham, ikuti }: { rentang: number; sent: Sent; s
     );
 }
 
-/* ── Langkah 4: Supply Web ────────────────────────────────── */
+/* ── Langkah 4: SPLC (Supply Chain) ────────────────────────────────── */
 interface Simpul { s: string; nama?: string; jenis: 'kena' | 'mitra'; net: number; dari: Array<{ s: string; hubungan: 'pemasok' | 'pelanggan'; apa: string; arah: number }> }
 interface Web { hit: Array<{ s: string; pos: number; neg: number; n: number }>; simpul: Simpul[]; sisi: Array<{ dari: string; ke: string; hubungan: 'pemasok' | 'pelanggan'; apa: string; arah: number }>; nama: Record<string, string>; menyusun: string[]; tanpaData: string[] }
 function SupplyWebView({ rentang, sent, saham, ikuti, onOpen }: { rentang: number; sent: Sent; saham: string | null; ikuti: (s: string | null, ke?: Langkah) => void; onOpen: (s: string) => void }) {
     const q = useApi<Web>(`/api/kantor/supply-web?hari=${rentang}`, 0);
     useInterval(() => q.reload(), q.data && q.data.tanpaData.length && q.data.menyusun.length ? 8000 : null);
     const d = q.data;
-    if (saham) return <SupplyEgo s={saham} sorot={d ? new Map(d.hit.map((h) => [h.s, Math.sign(h.pos - h.neg)])) : undefined} onPilih={(s) => ikuti(s)} onOpen={onOpen} />;
+    if (saham) return <Splc s={saham} sorot={d ? new Map(d.hit.map((h) => [h.s, Math.sign(h.pos - h.neg)])) : undefined} onPilih={(s) => ikuti(s)} onOpen={onOpen} />;
     if (q.error) return <div className="error">Gagal memuat: {q.error}</div>;
     if (!d) return <div className="pg-skel" style={{ height: 320 }} />;
     const lolos = (a: number) => sent === 'semua' || (sent === 'pos' ? a > 0 : a < 0);
@@ -148,7 +149,7 @@ function SupplyWebView({ rentang, sent, saham, ikuti, onOpen }: { rentang: numbe
     return (
         <section className="sb-card sw">
             <header className="sw-kepala">
-                <h3>Supply Web <Info teks="Kiri: saham yang paling banyak diberitakan dalam rentang ini. Kanan: pemasok & pelanggan utamanya — perusahaan yang bisa ikut terseret walau tidak disebut di berita. Warna mengikuti nada berita saham sumbernya.\n\nPeta pemasok & pelanggan disusun AI dari pengetahuan umum laporan tahunan perusahaan (perkiraan, bukan data resmi). Ketuk saham untuk melihat rantai lengkapnya." /></h3>
+                <h3>SPLC <small className="nr-sub">Supply Chain</small> <Info teks="SPLC = Supply Chain (kode fungsi Bloomberg untuk analisis rantai pasok).\n\nKiri: saham yang paling banyak diberitakan dalam rentang ini. Kanan: pemasok & pelanggan utamanya — perusahaan yang bisa ikut terseret walau tidak disebut di berita. Warna mengikuti nada berita saham sumbernya.\n\nPeta pemasok & pelanggan disusun AI dari pengetahuan umum laporan tahunan perusahaan (perkiraan, bukan data resmi). Ketuk saham untuk melihat bagan SPLC lengkapnya." /></h3>
                 <small>{kena.length} saham diberitakan → {mitra.length} mitra bisnis yang bisa ikut terseret · perkiraan AI</small>
             </header>
             {d.tanpaData.length > 0 && <div className="sw-susun">AI sedang menyusun peta pemasok & pelanggan untuk {d.tanpaData.slice(0, 6).join(', ')}{d.tanpaData.length > 6 ? ` +${d.tanpaData.length - 6}` : ''}… halaman ini memperbarui sendiri.</div>}
@@ -204,40 +205,5 @@ function GrafBipartit({ kena, mitra, sisi, nama, onPilih }: { kena: Simpul[]; mi
                 {mitra.length === 0 && <p className="pl-kosong">Belum ada peta mitra untuk saham-saham ini.</p>}
             </div>
         </div>
-    );
-}
-
-/* ── Rantai satu saham: pemasok | saham | pelanggan (dipakai juga di halaman saham) ── */
-interface MitraD { kode: string | null; nama: string; apa: string; dikenal?: boolean }
-export function SupplyEgo({ s, sorot, onPilih, onOpen, ringkas = false }: { s: string; sorot?: Map<string, number>; onPilih?: (s: string) => void; onOpen?: (s: string) => void; ringkas?: boolean }) {
-    const q = useApi<{ rantai: { at: number; pemasok: MitraD[]; pelanggan: MitraD[] } | null; menyusun: boolean; nama: string }>(`/api/kantor/supply/${encodeURIComponent(s)}`, 0);
-    useInterval(() => q.reload(), q.data && !q.data.rantai && q.data.menyusun ? 6000 : null);
-    const r = q.data?.rantai;
-    const kartu = (m: MitraD, jenis: string) => {
-        const arah = m.kode ? sorot?.get(m.kode) : undefined;
-        const bisa = !!m.kode && !!m.dikenal;
-        return (
-            <button key={`${jenis}-${m.nama}`} className={`se-mitra ${arah != null ? (arah > 0 ? 'pos' : arah < 0 ? 'neg' : 'net') : ''} ${bisa ? '' : 'asing'}`} disabled={!bisa} onClick={() => bisa && (onPilih ? onPilih(m.kode!) : onOpen?.(m.kode!))}>
-                <b className={m.kode ? 'mono' : ''}>{m.kode || m.nama}</b>
-                <small>{m.kode ? `${m.nama} · ` : ''}{m.apa}</small>
-                {arah != null && <em>{arah > 0 ? 'berita positif' : arah < 0 ? 'berita negatif' : 'diberitakan'}</em>}
-            </button>
-        );
-    };
-    return (
-        <section className={`sb-card se ${ringkas ? 'ringkas' : ''}`}>
-            <header className="sw-kepala">
-                <h3>{ringkas ? 'Pemasok & pelanggan' : `Rantai pasok ${s}`} <Info teks="Pemasok = perusahaan yang menjual bahan/komponen/jasa ke perusahaan ini. Pelanggan = yang membeli produknya. Kalau pemasok atau pelanggan utama kena masalah, perusahaan ini sering ikut terdampak.\n\nDisusun AI dari pengetahuan umum laporan tahunan (10-K) — perkiraan, bukan data resmi. Diperbarui tiap 30 hari." /></h3>
-                <small>{q.data?.nama || s} · perkiraan AI{r ? ` · ${new Date(r.at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}` : ''}</small>
-            </header>
-            {!r && <div className="sw-susun">{q.error ? `Gagal memuat: ${q.error}` : 'AI sedang menyusun peta pemasok & pelanggan… (±1 menit)'}</div>}
-            {r && (
-                <div className="se-tiga">
-                    <div className="se-kol"><small>Pemasok · {r.pemasok.length}</small>{r.pemasok.map((m) => kartu(m, 'p'))}{!r.pemasok.length && <p className="pl-kosong">Tidak ada pemasok utama yang dikenal.</p>}</div>
-                    <div className="se-pusat"><b className="mono">{s}</b><small>{q.data?.nama}</small>{onOpen && !ringkas && <button className="btn small" onClick={() => onOpen(s)}>Buka halaman</button>}</div>
-                    <div className="se-kol"><small>Pelanggan · {r.pelanggan.length}</small>{r.pelanggan.map((m) => kartu(m, 'c'))}{!r.pelanggan.length && <p className="pl-kosong">Menjual langsung ke konsumen / tidak ada pelanggan besar yang dikenal.</p>}</div>
-                </div>
-            )}
-        </section>
     );
 }

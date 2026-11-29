@@ -6,19 +6,21 @@ import path from 'path';
  * Selalu ditandai "perkiraan AI". Dipakai di halaman saham dan langkah ke-4 News Radar (rambatan berita ke mitra bisnis).
  */
 type Llm = { complete(system: string, user: string, maxTokens?: number, attempts?: number, race?: boolean, cek?: (t: string) => boolean): Promise<string | null> } | null | undefined;
-export interface Mitra { kode: string | null; nama: string; apa: string }
+export interface Mitra { kode: string | null; nama: string; apa: string; penting?: 'tinggi' | 'sedang' | 'kecil' | null; persen?: number | null }
 export interface Rantai { s: string; at: number; pemasok: Mitra[]; pelanggan: Mitra[]; oleh: string }
 
 const UMUR = 30 * 86400_000;
 const SISTEM = [
     'Kamu analis rantai pasok. Tugas: untuk tiap perusahaan AS yang diberikan, sebutkan PEMASOK utama dan PELANGGAN utama yang memang dikenal publik (dari laporan tahunan 10-K, berita besar, atau pengetahuan industri yang mapan).',
     'Aturan:',
-    '- Maks 6 pemasok & 6 pelanggan per perusahaan, urut dari yang paling penting. Lebih baik sedikit tapi benar daripada banyak tapi menebak.',
+    '- Maks 8 pemasok & 8 pelanggan per perusahaan, urut dari yang paling penting. Lebih baik sedikit tapi benar daripada banyak tapi menebak.',
+    '- "penting" = seberapa besar ketergantungan: "tinggi" (sulit diganti / porsi besar), "sedang", atau "kecil".',
+    '- "persen" = HANYA kalau angkanya diungkap resmi (mis. pelanggan yang disebut di 10-K menyumbang ≥10% pendapatan). Selain itu null. JANGAN menebak persen.',
     '- "kode" = kode saham di bursa AS (termasuk ADR, mis. TSM, ASML) kalau perusahaannya tercatat; null kalau tidak tercatat di AS atau tidak yakin.',
     '- "apa" = apa yang dipasok/dibeli, maks 6 kata, bahasa Indonesia sederhana (mis. "pembuatan chip", "kartu grafis untuk pusat data").',
     '- Untuk perusahaan yang menjual ke konsumen umum (mis. ritel, makanan), pelanggan boleh kosong.',
     '- Jangan mengarang hubungan. Kalau tidak tahu, kosongkan.',
-    'Jawab HANYA JSON: {"KODE":{"pemasok":[{"kode":"TSM","nama":"TSMC","apa":"pembuatan chip"}],"pelanggan":[...]}, ...}',
+    'Jawab HANYA JSON: {"KODE":{"pemasok":[{"kode":"TSM","nama":"TSMC","apa":"pembuatan chip","penting":"tinggi","persen":null}],"pelanggan":[...]}, ...}',
 ].join('\n');
 
 export class SupplyWeb {
@@ -52,17 +54,15 @@ export class SupplyWeb {
         const teks = await llm.complete(SISTEM, `Perusahaan:\n${daftar}`, 1800, 2, false, cek);
         if (!teks) throw new Error('AI tidak menjawab');
         const j = JSON.parse(teks.slice(teks.indexOf('{'), teks.lastIndexOf('}') + 1));
-        const sah = this.kodeSah();
-        const bersih = (xs: any[]): Mitra[] => (Array.isArray(xs) ? xs : []).slice(0, 6).map((m) => {
+        const bersih = (xs: any[]): Mitra[] => (Array.isArray(xs) ? xs : []).slice(0, 8).map((m) => {
             const kode = typeof m?.kode === 'string' ? m.kode.toUpperCase().replace(/[^A-Z.\-]/g, '').replace('.', '-').slice(0, 6) : '';
-            return { kode: kode && /^[A-Z][A-Z\-]{0,5}$/.test(kode) ? kode : null, nama: String(m?.nama || kode || '').slice(0, 60), apa: String(m?.apa || '').slice(0, 60) };
+            return { kode: kode && /^[A-Z][A-Z\-]{0,5}$/.test(kode) ? kode : null, nama: String(m?.nama || kode || '').slice(0, 60), apa: String(m?.apa || '').slice(0, 60), penting: ['tinggi', 'sedang', 'kecil'].includes(m?.penting) ? m.penting : null, persen: typeof m?.persen === 'number' && m.persen > 0 && m.persen <= 100 ? Math.round(m.persen * 10) / 10 : null };
         }).filter((m) => m.nama);
         for (const s of simbol) {
             const x = j[s]; if (!x) continue;
             const pem = bersih(x.pemasok).filter((m) => m.kode !== s), pel = bersih(x.pelanggan).filter((m) => m.kode !== s);
             // Tandai: kode yang dikenal kantor tetap, kode asing (bukan di daftar) tetap disimpan tapi tidak bisa dibuka.
             this.data[s] = { s, at: Date.now(), pemasok: pem, pelanggan: pel, oleh: 'AI' };
-            void sah;
         }
         this.simpan();
     }

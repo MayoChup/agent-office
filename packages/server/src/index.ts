@@ -1853,8 +1853,12 @@ app.get('/api/kantor/supply/:s', requireToken, async (req, res) => {
         if (!r) supplyWeb.minta([sym]);
         const kode = kodeKantor();
         const isi = r || supplyWeb.lama(sym);
-        const info = (m: any) => ({ ...m, dikenal: !!m.kode && kode.has(m.kode), nama: m.nama || (m.kode ? namaSaham(m.kode) : '') });
-        res.json({ ok: true, rantai: isi ? { ...isi, pemasok: isi.pemasok.map(info), pelanggan: isi.pelanggan.map(info) } : null, menyusun: !r, nama: namaSaham(sym) });
+        // Ukuran untuk mewarnai kotak (gaya Bloomberg "Analyze"): gerak harga, nada berita, skor sinyal.
+        const metrik = (k: string | null) => { if (!k || !kode.has(k)) return null; try { const d: any = screener.detail(k); const b = d?.baris; return b ? { chg1d: b.chg1d ?? null, chg1m: b.chg1m ?? null, berita: d?.skor?.berita?.skor ?? null, sinyal: d?.skor?.semua?.skor ?? null, label: d?.skor?.semua?.label ?? null } : null; } catch { return null; } };
+        const info = (m: any) => ({ ...m, dikenal: !!m.kode && kode.has(m.kode), nama: m.nama || (m.kode ? namaSaham(m.kode) : ''), m: metrik(m.kode) });
+        let pesaing: any[] = [];
+        try { const h = hitungHeadToHead(sym, (screener.data(20) as any).baris || []); pesaing = (h?.baris || []).filter((x: any) => !x.utama).map((x: any) => ({ kode: x.s, nama: x.nama, apa: '', dikenal: true, m: metrik(x.s) })); } catch { /* */ }
+        res.json({ ok: true, rantai: isi ? { ...isi, pemasok: isi.pemasok.map(info), pelanggan: isi.pelanggan.map(info) } : null, pesaing, pusat: metrik(sym), menyusun: !r, nama: namaSaham(sym) });
     } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
 });
 app.get('/api/kantor/supply-web', requireToken, (req, res) => {
