@@ -1,4 +1,6 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { simpanApi } from '../../kantor/api';
+import { kodeDari, cocokCari } from './aliasSaham';
 import { useApi } from '../../kantor/api';
 import { useInterval } from '../../kantor/aktif';
 import { Info } from './InfoI';
@@ -29,7 +31,12 @@ const nilaiDari = (m: Metrik | null | undefined, k: Ukuran) => (m ? m[k] : null)
 const teksNilai = (v: number | null | undefined, u: (typeof UKURAN)[number]) => (v == null ? '—' : u.satuan === '%' ? `${v > 0 ? '+' : v < 0 ? '−' : ''}${id(Math.abs(v))}%` : `${v > 0 ? '+' : v < 0 ? '−' : ''}${id(Math.abs(v), 2)}`);
 
 /** SPLC: bagan rantai pasok satu saham ala Bloomberg — pemasok | perusahaan | pelanggan, pesaing di bawah. */
-export function Splc({ s, sorot, onPilih, onOpen, ringkas = false }: { s: string; sorot?: Map<string, number>; onPilih?: (s: string) => void; onOpen?: (s: string) => void; ringkas?: boolean }) {
+export function Splc({ s: akar, sorot, onPilih, onOpen, ringkas = false }: { s: string; sorot?: Map<string, number>; onPilih?: (s: string) => void; onOpen?: (s: string) => void; ringkas?: boolean }) {
+    // Saham yang sedang ditampilkan bisa diganti di tempat (ketik / ketuk kotak); jejak = riwayat penelusuran.
+    const [jejak, setJejak] = useState<string[]>([akar]);
+    const s = jejak[jejak.length - 1];
+    useEffect(() => { if (akar !== s) setJejak([akar]); }, [akar]); // eslint-disable-line react-hooks/exhaustive-deps
+    const ganti = (k: string) => { if (!k || k === s) return; setJejak((j) => { const i = j.indexOf(k); return i >= 0 ? j.slice(0, i + 1) : [...j, k].slice(-8); }); onPilih?.(k); };
     const q = useApi<Data>(`/api/kantor/supply/${encodeURIComponent(s)}`, 0);
     useInterval(() => q.reload(), q.data && !q.data.rantai && q.data.menyusun ? 6000 : null);
     const [uk, setUkS] = useState<Ukuran>(() => { try { return (localStorage.getItem('kantor:splc-ukuran') as Ukuran) || 'chg1m'; } catch { return 'chg1m'; } });
@@ -37,19 +44,26 @@ export function Splc({ s, sorot, onPilih, onOpen, ringkas = false }: { s: string
     const [mode, setMode] = useState<'bagan' | 'tabel'>('bagan');
     const u = UKURAN.find((x) => x.k === uk)!;
     const d = q.data, r = d?.rantai;
-    const pilih = (m: MitraD) => { if (!m.kode || !m.dikenal) return; if (onPilih) onPilih(m.kode); else onOpen?.(m.kode); };
+    const pilih = (m: MitraD) => { if (!m.kode || !m.dikenal) return; ganti(m.kode); };
     return (
         <section className={`sb-card splc ${ringkas ? 'ringkas' : ''}`}>
             <header className="splc-kepala">
                 <div><h3>SPLC <small>Supply Chain</small> <Info judul="SPLC · Supply Chain" teks={INFO} /></h3><span>{d?.nama || s} · pemasok, pelanggan & pesaing · perkiraan AI{r ? ` · ${new Date(r.at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}` : ''}</span></div>
                 <div className="splc-alat">
+                    <GantiSaham onPilih={ganti} />
                     <label><span>Analyze</span><select value={uk} onChange={(e) => setUk(e.target.value as Ukuran)}>{UKURAN.map((x) => <option key={x.k} value={x.k}>{x.label}</option>)}</select></label>
                     <div className="seg"><button className={mode === 'bagan' ? 'on' : ''} onClick={() => setMode('bagan')}>Bagan</button><button className={mode === 'tabel' ? 'on' : ''} onClick={() => setMode('tabel')}>Tabel</button></div>
                 </div>
             </header>
+            {jejak.length > 1 && (
+                <nav className="splc-jejak" aria-label="Jejak penelusuran">
+                    {jejak.map((k, i) => <React.Fragment key={k}>{i > 0 && <span aria-hidden>›</span>}<button className={`mono ${i === jejak.length - 1 ? 'on' : ''}`} onClick={() => setJejak(jejak.slice(0, i + 1))} disabled={i === jejak.length - 1}>{k}</button></React.Fragment>)}
+                    <small>ketuk untuk kembali</small>
+                </nav>
+            )}
             {!r && <div className="sw-susun">{q.error ? `Gagal memuat: ${q.error}` : 'AI sedang menyusun peta pemasok & pelanggan… (±1 menit)'}</div>}
             {r && d && (mode === 'bagan'
-                ? <Bagan s={s} d={d} u={u} sorot={sorot} pilih={pilih} onOpen={onOpen} ringkas={ringkas} />
+                ? <Bagan s={s} d={d} u={u} sorot={sorot} pilih={pilih} onOpen={onOpen && (s !== akar || !ringkas) ? onOpen : undefined} ringkas={ringkas} />
                 : <Tabel d={d} u={u} pilih={pilih} />)}
             {r && (
                 <div className="splc-legenda" aria-hidden>
@@ -126,7 +140,7 @@ function Bagan({ s, d, u, sorot, pilih, onOpen, ringkas }: { s: string; d: Data;
                         {pz?.label && <div><dt>Sinyal</dt><dd>{pz.label}</dd></div>}
                         <div><dt>Mitra</dt><dd className="mono">{r.pemasok.length} + {r.pelanggan.length}</dd></div>
                     </dl>
-                    {onOpen && !ringkas && <button className="btn small" onClick={() => onOpen(s)}>Buka halaman</button>}
+                    {onOpen && <button className="btn small" onClick={() => onOpen(s)}>Buka {s} ›</button>}
                 </div>
                 <span className="splc-hub ka">{r.pelanggan.length} pelanggan</span>
                 {pes.length > 0 && <span className="splc-hub bw">{pes.length} pesaing</span>}
@@ -171,5 +185,52 @@ function Tabel({ d, u, pilih }: { d: Data; u: (typeof UKURAN)[number]; pilih: (m
                 </tbody>
             </table>
         </div>
+    );
+}
+
+/** Kolom "Ganti saham": ketik kode / nama → pilih → bagan langsung berganti. */
+function GantiSaham({ onPilih }: { onPilih: (s: string) => void }) {
+    const [q, setQ] = useState(''), [buka, setBuka] = useState(false), [sorot, setSorot] = useState(0);
+    const semua = useMemo(() => {
+        const m = new Map<string, string>();
+        try { for (const k of Object.keys(localStorage)) if (k.startsWith('kantor:api:/api/kantor/screener')) { const d: any = simpanApi(k.slice('kantor:api:'.length)); for (const b of d?.baris || []) m.set(b.s, b.nama || b.s); } } catch { /* */ }
+        return [...m.entries()].map(([s, nama]) => ({ s, nama }));
+    }, []);
+    const hasil = useMemo(() => {
+        const t = q.trim(); if (!t) return [] as Array<{ s: string; nama: string }>;
+        const T = t.toUpperCase();
+        const out = semua.filter((b) => cocokCari(b, t)).sort((a, b) => Number(b.s.startsWith(T)) - Number(a.s.startsWith(T)) || a.s.length - b.s.length).slice(0, 6);
+        const k = kodeDari(t); if (k && !out.some((x) => x.s === k)) out.unshift({ s: k, nama: 'kode saham' });
+        return out;
+    }, [q, semua]);
+    const pilih = (s: string) => { onPilih(s); setQ(''); setBuka(false); };
+    return (
+        <div className="splc-ganti">
+            <input value={q} placeholder="Ganti saham…" aria-label="Ganti saham di bagan SPLC" onChange={(e) => { setQ(e.target.value); setBuka(true); setSorot(0); }} onFocus={() => setBuka(true)} onBlur={() => setTimeout(() => setBuka(false), 150)}
+                onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setSorot((x) => Math.min(hasil.length - 1, x + 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setSorot((x) => Math.max(0, x - 1)); } else if (e.key === 'Enter' && hasil[sorot]) { e.preventDefault(); pilih(hasil[sorot].s); } else if (e.key === 'Escape') setBuka(false); }} />
+            {buka && hasil.length > 0 && (
+                <ul role="listbox">{hasil.map((b, i) => <li key={b.s} role="option" aria-selected={i === sorot}><button onMouseDown={(e) => { e.preventDefault(); pilih(b.s); }} className={i === sorot ? 'on' : ''}><b className="mono">{b.s}</b><span>{b.nama}</span></button></li>)}</ul>
+            )}
+        </div>
+    );
+}
+
+/** Kartu ringkas SPLC di Overview: jumlah mitra + yang paling bergerak hari ini; ketuk untuk membuka tab SPLC. */
+export function SplcRingkas({ s, onBuka }: { s: string; onBuka: () => void }) {
+    const q = useApi<Data>(`/api/kantor/supply/${encodeURIComponent(s)}`, 0);
+    const d = q.data, r = d?.rantai;
+    const semua = r ? [...r.pemasok.map((m) => ({ ...m, j: 'pemasok' })), ...r.pelanggan.map((m) => ({ ...m, j: 'pelanggan' })), ...d!.pesaing.map((m) => ({ ...m, j: 'pesaing' }))] : [];
+    const gerak = semua.filter((m) => m.m?.chg1d != null && m.kode).sort((a, b) => Math.abs(b.m!.chg1d!) - Math.abs(a.m!.chg1d!)).slice(0, 4);
+    return (
+        <button className="sb-card splc-ringkas" onClick={onBuka}>
+            <span className="splc-ringkas-k"><b>SPLC <small>Supply Chain</small></b><span>{r ? `${r.pemasok.length} pemasok · ${r.pelanggan.length} pelanggan · ${d!.pesaing.length} pesaing` : d?.menyusun ? 'AI sedang menyusun peta rantai pasok…' : 'Peta rantai pasok'}</span></span>
+            {gerak.length > 0 && (
+                <span className="splc-ringkas-g">
+                    <small>Paling bergerak hari ini</small>
+                    {gerak.map((m) => <em key={`${m.j}-${m.kode}`} style={{ background: warna(m.m!.chg1d, 3) }}><b className="mono">{m.kode}</b> {m.j} {teksNilai(m.m!.chg1d, UKURAN[1])}</em>)}
+                </span>
+            )}
+            <i aria-hidden>Lihat bagan →</i>
+        </button>
     );
 }
