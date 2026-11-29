@@ -30,7 +30,7 @@ export function bagian(r: Related, pantau: string[]) {
 type Pilih = { jenis: 'artikel' | 'info' | 'dampak'; id: string } | null;
 
 /** Funnel horizontal bertema luar angkasa: semua berita dipindai → info unik → dampak. Tidak bisa digeser; titik bisa diklik. */
-export function FunnelBerita({ r, fokus }: { r: Related; fokus?: Fokus | null }) {
+export function FunnelBerita({ r, fokus, kepala }: { r: Related; fokus?: Fokus | null; kepala?: React.ReactNode }) {
     const [pilih, setPilih] = useState<Pilih>(null);
     const susun = useMemo(() => {
         const infoRel = r.info.filter((i) => !fokus || i.dampak.some((d) => cocok(d, fokus)));
@@ -45,19 +45,19 @@ export function FunnelBerita({ r, fokus }: { r: Related; fokus?: Fokus | null })
             if (fokus && cocok(d, fokus)) e.utama = true;
             dm.set(k, e);
         }
-        const dampak = [...dm.values()].sort((a, b) => Number(b.utama) - Number(a.utama) || b.info.length - a.info.length).slice(0, fokus ? 10 : 16);
+        const dampak = [...dm.values()].sort((a, b) => Number(b.utama) - Number(a.utama) || b.info.length - a.info.length).slice(0, 60); // semua dampak tampil (tinggi funnel menyesuaikan) supaya tiap info punya garis sampai tahap 3
         const lebih = dm.size - dampak.length;
         return { infoRel, relInfo, relArt, dampak, lebih };
     }, [r, fokus]);
 
-    // Tata letak (viewBox 1000 × 360)
-    const H = 360, art = r.artikel, kol = 9, baris = Math.ceil(art.length / kol) || 1;
-    const posArt = new Map<string, { x: number; y: number }>(art.map((a, i) => { const c = i % kol, b = Math.floor(i / kol); return [a.id, { x: 40 + c * 30 + (b % 2) * 12, y: H / 2 - ((baris - 1) * 24) / 2 + b * 24 }] as [string, { x: number; y: number }]; }));
-    const info = r.info;
-    const posInfo = new Map<string, { x: number; y: number }>(info.map((x, i): [string, { x: number; y: number }] => [x.id, { x: 500, y: H / 2 - ((info.length - 1) * Math.min(26, 260 / Math.max(1, info.length))) / 2 + i * Math.min(26, 260 / Math.max(1, info.length)) }]));
-    const dmp = susun.dampak, langkah = Math.min(30, 290 / Math.max(1, dmp.length));
+    // Tata letak: lebar 1000, TINGGI menyesuaikan jumlah titik supaya tidak berdesakan.
+    const art = r.artikel, kol = art.length > 160 ? 11 : 9, info = r.info, dmp = susun.dampak;
+    const baris = Math.ceil(art.length / kol) || 1, jarakArt = 22, jarakInfo = 24, langkah = 22;
+    const H = Math.max(360, 60 + Math.max(baris * jarakArt, info.length * jarakInfo, dmp.length * langkah));
+    const posArt = new Map<string, { x: number; y: number }>(art.map((a, i) => { const c = i % kol, b = Math.floor(i / kol); return [a.id, { x: 40 + c * (kol > 9 ? 25 : 30) + (b % 2) * 12, y: H / 2 - ((baris - 1) * jarakArt) / 2 + b * jarakArt }] as [string, { x: number; y: number }]; }));
+    const posInfo = new Map<string, { x: number; y: number }>(info.map((x, i): [string, { x: number; y: number }] => [x.id, { x: 500, y: H / 2 - ((info.length - 1) * jarakInfo) / 2 + i * jarakInfo }]));
     const posDmp = new Map<string, { x: number; y: number }>(dmp.map((d, i): [string, { x: number; y: number }] => [d.id, { x: 760, y: H / 2 - ((dmp.length - 1) * langkah) / 2 + i * langkah }]));
-    const bintang = useMemo(() => Array.from({ length: 70 }, (_, i) => ({ x: (i * 137.5) % 1000, y: (i * 89.3) % H, r: (i % 5) * 0.25 + 0.4 })), []);
+    const bintang = useMemo(() => Array.from({ length: Math.round(70 * H / 360) }, (_, i) => ({ x: (i * 137.5) % 1000, y: (i * 89.3) % H, r: (i % 5) * 0.25 + 0.4 })), [H]);
     const fokusPilih = pilih?.jenis === 'artikel' ? new Set(info.filter((i) => i.bukti.includes(pilih.id)).map((i) => i.id)) : pilih?.jenis === 'info' ? new Set([pilih.id]) : pilih?.jenis === 'dampak' ? new Set(dmp.find((d) => d.id === pilih.id)?.info || []) : null;
     const terang = (infoId: string) => susun.relInfo.has(infoId) && (!fokusPilih || fokusPilih.has(infoId));
     const kurva = (a: { x: number; y: number }, b: { x: number; y: number }) => `M${a.x},${a.y} C${(a.x + b.x) / 2},${a.y} ${(a.x + b.x) / 2},${b.y} ${b.x},${b.y}`;
@@ -70,7 +70,7 @@ export function FunnelBerita({ r, fokus }: { r: Related; fokus?: Fokus | null })
 
     return (
         <div className="fb">
-            <div className="fb-judul"><b>News Related Funnel</b><small>dari berita ±3 hari terakhir · diperbarui sekitar sekali sehari</small></div>
+            <div className="fb-judul"><b>News Related Funnel</b>{kepala}</div>
             <div className="fb-tahap">
                 <span><b>{art.length}</b> berita dipindai</span>
                 <span><b>{susun.infoRel.length}</b> info unik{fokus ? ` soal ${fokus.nama}` : ''} <small>(dari {susun.relArt.size} berita)</small></span>
@@ -83,7 +83,7 @@ export function FunnelBerita({ r, fokus }: { r: Related; fokus?: Fokus | null })
                 </defs>
                 <rect width="1000" height={H} fill="#070a14" />
                 {bintang.map((b, i) => <circle key={i} cx={b.x} cy={b.y} r={b.r} fill="#fff" opacity={0.35} />)}
-                <path d={`M0,8 C250,20 380,70 560,110 C700,140 820,150 1000,152 L1000,${H - 152} C820,${H - 150} 700,${H - 140} 560,${H - 110} C380,${H - 70} 250,${H - 20} 0,${H - 8} Z`} fill="url(#fb-neb)" />
+                <path d={`M0,8 C250,20 380,${H * 0.19} 560,${H * 0.32} C700,${H * 0.3} 820,${H * 0.08} 1000,${H * 0.04} L1000,${H * 0.96} C820,${H * 0.92} 700,${H * 0.7} 560,${H * 0.68} C380,${H * 0.81} 250,${H - 20} 0,${H - 8} Z`} fill="url(#fb-neb)" />
                 {/* Garis artikel → info */}
                 {info.map((i) => i.bukti.map((b) => { const a = posArt.get(b), z = posInfo.get(i.id); if (!a || !z) return null; const on = terang(i.id);
                     return <path key={`${b}-${i.id}`} d={kurva(a, z)} fill="none" stroke={on ? '#facc15' : '#64748b'} strokeOpacity={on ? 0.55 : 0.08} strokeWidth={on ? 1.1 : 0.6} />; }))}

@@ -778,6 +778,11 @@ app.post('/api/kantor/watchlist-folder', requireToken, (req, res) => {
     try { res.json({ ok: true, folders: watchFolder.aksi(req.body), utama: tradingDesk.load().watchlist }); }
     catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
 });
+app.get('/api/kantor/peta-related', requireToken, (req, res) => {
+    const hari = Math.min(90, Math.max(1, +(req.query.hari as string) || 7));
+    const st = tradingDesk.load(); const pantau = Array.from(new Set([...st.positions.map((p) => p.symbol), ...st.watchlist]));
+    res.json({ ok: true, related: beritaTerkait.atur.aktif ? screener.petaRelated(pantau, hari) : null, pantau, hari });
+});
 app.get('/api/kantor/peta-berita', requireToken, (_req, res) => {
     const st = tradingDesk.load(); const pantau = Array.from(new Set([...st.positions.map((p) => p.symbol), ...st.watchlist]));
     res.json({ ok: true, ...screener.petaBerita(), related: beritaTerkait.atur.aktif ? screener.petaRelated(pantau) : null, pantau });

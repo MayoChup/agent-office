@@ -487,8 +487,17 @@ export class Screener {
     }
     /** News related untuk peta & funnel: artikel dunia yang dipindai → info unik (tema) → dampak (sektor/industri/saham),
      *  dampak sektor/industri diturunkan ke saham: semua watchlist/posisi di kelompok itu + 5 saham terbesar. */
-    petaRelated(pantau: string[]) {
-        const d = this.terkait?.data;
+    petaRelated(pantau: string[], hari = 0) {
+        const d0 = this.terkait?.data;
+        // hari > 0: susun dari arsip info (mingguan/bulanan) — info dengan berita terbanyak, maks 40 info & 6 berita per info.
+        const d = hari > 0 ? (() => {
+            const batas = new Date(Date.now() + 7 * 3600_000 - hari * 86400_000).toISOString().slice(0, 10);
+            const riw = ((this.terkait as any)?.riwayat?.() || []).filter((x: any) => x.tgl >= batas).sort((a: any, b: any) => b.artikel.length - a.artikel.length).slice(0, 40);
+            if (!riw.length) return null;
+            const berita: any[] = [], idUrl = new Map<string, string>();
+            const tema = riw.map((x: any) => ({ judul: x.judul, ringkas: x.ringkas, dampak: x.dampak, bukti: x.artikel.slice(0, 6).map((a: any) => { let id = idUrl.get(a.url || a.t); if (!id) { id = `A${berita.length + 1}`; idUrl.set(a.url || a.t, id); berita.push({ id, ...a }); } return id; }) }));
+            return { at: Math.max(...riw.map((x: any) => x.at)), oleh: riw[0].oleh, tema, berita };
+        })() : d0;
         if (!d) return null;
         const pan = new Set(pantau);
         const besar = (k: 'sektor' | 'industri', nama: string) => {
