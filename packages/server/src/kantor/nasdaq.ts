@@ -120,3 +120,36 @@ export async function kalenderLaba(hari = 8): Promise<Map<string, { tgl: string;
     }
     return out;
 }
+
+/** Arus kas dari Nasdaq (cadangan saat SEC memblokir server): tahunan (±4 th) & kuartalan (±4 kw), dalam USD. */
+export async function arusKasNasdaq(s: string) {
+    const [th, kw] = await Promise.all([
+        j(`https://api.nasdaq.com/api/company/${sym(s)}/financials?frequency=1`),
+        j(`https://api.nasdaq.com/api/company/${sym(s)}/financials?frequency=2`).catch(() => null),
+    ]);
+    const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const iso = (t: string) => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(t || '').trim()); return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : ''; };
+    const susun = (fin: any, tahunan: boolean) => {
+        if (!fin?.cashFlowTable) return [];
+        const h = fin.cashFlowTable.headers || {};
+        const kunci = Object.keys(h).filter((k) => /^value\d+$/.test(k)).sort((a, b) => +a.slice(5) - +b.slice(5)).slice(1);
+        const tgl = kunci.map((k) => iso(h[k]));
+        const cf = tabel(fin.cashFlowTable), is = tabel(fin.incomeStatementTable);
+        const ocf = cari(cf, /^net cash flow.?operating/, /operating activities/);
+        const inv = cari(cf, /^net cash flows?.?investing/, /investing activities/);
+        const fnc = cari(cf, /^net cash flows?.?financing/, /financing activities/);
+        const capex = cari(cf, /^capital expenditures?/);
+        const rev = cari(is, /^total revenue/, /^revenue/);
+        const ni = cari(is, /^net income$/, /^net income applicable to common/, /^net income/);
+        const X = 1000; // Nasdaq: ribuan USD
+        const v = (a: Array<number | null>, i: number) => (a[i] != null ? a[i]! * X : null);
+        const out = tgl.map((t, i) => {
+            const o = v(ocf, i), c = capex[i] != null ? Math.abs(capex[i]!) * X : null;
+            return { label: tahunan ? `FY${t.slice(2, 4)}` : `${BLN[Number(t.slice(5, 7)) - 1]} '${t.slice(2, 4)}`, akhir: t, ocf: o, inv: v(inv, i), fin: v(fnc, i), capex: c, fcf: o != null && c != null ? o - c : o, rev: v(rev, i), ni: v(ni, i) };
+        }).filter((x) => x.akhir && x.ocf != null);
+        return out.reverse();
+    };
+    const tahunan = susun(th, true), kuartal = susun(kw, false);
+    if (!tahunan.length && !kuartal.length) throw new Error('Nasdaq: laporan arus kas kosong');
+    return { tahunan, kuartal };
+}

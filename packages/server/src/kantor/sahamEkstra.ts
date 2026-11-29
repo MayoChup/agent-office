@@ -5,8 +5,8 @@ import path from 'node:path';
 import { j as nasdaq, sym, tabel, cari, nilai } from './nasdaq';
 import { yahooChart, hargaPanjang } from './harga';
 import { sentimen, UA_BROWSER } from './skor';
-import { secJson } from './screener';
-import { kalenderLaba } from './nasdaq';
+import { secJson, galatSec } from './screener';
+import { kalenderLaba, arusKasNasdaq } from './nasdaq';
 
 /**
  * Data tambahan halaman saham (tab Overview / Fundamentals / News / Seasonality):
@@ -542,10 +542,25 @@ type Fakta = { start?: string; end: string; val: number; form?: string; filed?: 
 const hariAntara = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400_000);
 export async function ambilArusKas(s: string): Promise<ArusKas> {
     return simpan(`kas:${s}`, 12 * 3600_000, async () => {
+        // Utama: SEC (paling lengkap). Kalau SEC memblokir server / perusahaan tidak melapor ke SEC → cadangan Nasdaq.
+        try { return await arusKasSec(s); } catch (eSec: any) {
+            try {
+                const n = await arusKasNasdaq(s);
+                const empat = n.kuartal.slice(-4), th = n.tahunan[n.tahunan.length - 1];
+                const jml = (k: keyof PeriodeKas) => (empat.length === 4 && empat.every((x) => x[k] != null) ? empat.reduce((a2, x) => a2 + (x[k] as number), 0) : null);
+                const ttm = jml('ocf') != null ? { ocf: jml('ocf')!, capex: jml('capex'), fcf: jml('fcf'), rev: jml('rev'), ni: jml('ni'), dari: `4 kuartal s/d ${empat[3].akhir}` }
+                    : th?.ocf != null ? { ocf: th.ocf, capex: th.capex, fcf: th.fcf, rev: th.rev, ni: th.ni, dari: `tahun buku s/d ${th.akhir}` } : null;
+                return { tahunan: n.tahunan, kuartal: n.kuartal, ttm, sumber: 'Nasdaq (laporan keuangan)' };
+            } catch (eN: any) { throw new Error(`Data arus kas belum bisa diambil — SEC: ${eSec?.message || eSec}; Nasdaq: ${eN?.message || eN}`); }
+        }
+    });
+}
+async function arusKasSec(s: string): Promise<ArusKas> {
+    {
         const cik = await cikDari(s.toUpperCase());
-        if (!cik) throw new Error('Perusahaan ini tidak melapor ke SEC (mis. saham asing/ADR), jadi data arus kas tidak tersedia.');
+        if (!cik) throw new Error(galatSec() || 'kode tidak ditemukan di daftar SEC (mis. saham asing/ADR)');
         const j = await secJson(`https://data.sec.gov/api/xbrl/companyfacts/CIK${String(cik).padStart(10, '0')}.json`);
-        if (!j) throw new Error('Laporan SEC belum bisa diambil. Coba lagi nanti.');
+        if (!j) throw new Error(galatSec() || 'laporan SEC belum bisa diambil');
         const g = j.facts?.['us-gaap'] || {};
         const seri = (...konsep: string[]): Fakta[] => {
             for (const k of konsep) { const u = g[k]?.units?.USD; if (Array.isArray(u) && u.length) return u.filter((x: any) => x.start && x.end && Number.isFinite(x.val) && /^10-[KQ]/.test(x.form || '')); }
@@ -600,5 +615,5 @@ export async function ambilArusKas(s: string): Promise<ArusKas> {
         const ttm = ttmOcf != null ? { ocf: ttmOcf, capex: jml('capex'), fcf: jml('fcf'), rev: jml('rev'), ni: jml('ni'), dari: `4 kuartal s/d ${empat[3].akhir}` }
             : terakhirTh?.ocf != null ? { ocf: terakhirTh.ocf, capex: terakhirTh.capex, fcf: terakhirTh.fcf, rev: terakhirTh.rev, ni: terakhirTh.ni, dari: `tahun buku s/d ${terakhirTh.akhir}` } : null;
         return { tahunan: thn, kuartal: kw, ttm, sumber: 'SEC (10-K / 10-Q)' };
-    });
+    }
 }

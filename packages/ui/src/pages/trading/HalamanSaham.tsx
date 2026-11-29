@@ -179,7 +179,7 @@ export function ArusKasPerusahaan({ s }: { s: string }) {
     return (
         <div className="hs-kas">
             <div className="hs-kas-h">
-                <h4>Arus kas perusahaan <Info judul="Arus kas perusahaan" teks={'Dari laporan resmi ke SEC (10-K tahunan, 10-Q kuartalan).\n\nOperasi: kas dari bisnis inti. Sehat kalau positif dan tumbuh.\nInvestasi: belanja aset/akuisisi (biasanya negatif).\nPendanaan: utang, dividen, pembelian kembali saham (negatif = membayar ke pemegang saham/kreditur).\nArus kas bebas = operasi − belanja modal: uang yang benar-benar tersisa.\n\nArus kas operasi ÷ laba bersih ≥ 1 artinya laba didukung kas nyata (kualitas laba baik).'} /></h4>
+                <h4>Arus kas perusahaan <Info judul="Arus kas perusahaan" teks={'Dari laporan resmi ke SEC (10-K tahunan, 10-Q kuartalan); kalau SEC sedang tidak bisa diakses, dari laporan keuangan di Nasdaq.\n\nOperasi: kas dari bisnis inti. Sehat kalau positif dan tumbuh.\nInvestasi: belanja aset/akuisisi (biasanya negatif).\nPendanaan: utang, dividen, pembelian kembali saham (negatif = membayar ke pemegang saham/kreditur).\nArus kas bebas = operasi − belanja modal: uang yang benar-benar tersisa.\n\nArus kas operasi ÷ laba bersih ≥ 1 artinya laba didukung kas nyata (kualitas laba baik).'} /></h4>
                 <div className="sb-seg"><button className={mode === 'tahunan' ? 'on' : ''} onClick={() => setMode('tahunan')}>Tahunan</button><button className={mode === 'kuartal' ? 'on' : ''} onClick={() => setMode('kuartal')}>Kuartalan</button></div>
             </div>
             {q.error && <p className="sb-note">{q.error}</p>}
