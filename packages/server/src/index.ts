@@ -746,10 +746,11 @@ const alertSaham = new AlertStore(config.dataDir, {
     kabar: (t) => kabarDari('trading')(t),
 });
 alertSaham.start();
-const alertJawab = (res: express.Response, f: () => any) => { try { res.json({ ok: true, ...(f() || {}), ...alertSaham.daftar() }); } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); } };
+const posisiAlert = () => { try { return tradingDesk.load().positions.map((p) => ({ s: p.symbol, target: p.target, stop: p.stop })); } catch { return []; } };
+const alertJawab = (res: express.Response, f: () => any) => { try { res.json({ ok: true, ...(f() || {}), ...alertSaham.daftar(), posisi: posisiAlert() }); } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); } };
 app.get('/api/kantor/alert', requireToken, (_req, res) => alertJawab(res, () => ({})));
 app.post('/api/kantor/alert', requireToken, (req, res) => alertJawab(res, () => ({ baru: alertSaham.buat(req.body || {}) })));
-app.post('/api/kantor/alert/cek', requireToken, async (_req, res) => { try { const n = await alertSaham.cek(true); res.json({ ok: true, terkirim: n, ...alertSaham.daftar() }); } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); } });
+app.post('/api/kantor/alert/cek', requireToken, async (_req, res) => { try { const n = await alertSaham.cek(true); res.json({ ok: true, terkirim: n, ...alertSaham.daftar(), posisi: posisiAlert() }); } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); } });
 app.post('/api/kantor/alert/:id', requireToken, (req, res) => alertJawab(res, () => { alertSaham.ubah(String(req.params.id), req.body || {}); }));
 app.post('/api/kantor/alert/:id/hapus', requireToken, (req, res) => alertJawab(res, () => { alertSaham.hapus(String(req.params.id)); }));
 const qH = (req: express.Request) => [Math.max(1, Math.min(120, Number(req.query.h) || 20)), String(req.query.m || ''), String(req.query.pt || ''), String(req.query.pf || '')] as const;
@@ -1031,6 +1032,26 @@ app.get('/api/kantor/history-sinyal', requireToken, (req, res) => {
     const status = (['target', 'stop', 'berjalan', 'durasi'] as StatusH[]).find((x) => x === q.status) || null;
     const urut = q.urut === 'cuan' || q.urut === 'rugi' ? q.urut : 'terbaru';
     res.json({ ok: true, jalan: historyJalan, arsip: arsipSinyal.info(), ...historyS.daftar({ hal: +q.hal || 1, n: +q.n || 20, H, profil: (['K', 'M', 'A'] as Profil[]).find((x) => x === q.profil) || 'M', dari: tgl(q.dari), sampai: tgl(q.sampai), status, urut, q: String(q.q || '').replace(/[^A-Za-z0-9.-]/g, '').slice(0, 10) }) });
+});
+// Rekor sinyal: hasil nyata strategi Beli kantor (History sinyal, profil Moderat) dibanding S&P 500 di periode yang sama.
+app.get('/api/kantor/rekor-sinyal', requireToken, async (req, res) => {
+    try {
+        const hari = [30, 90, 180].includes(+String(req.query.hari)) ? +String(req.query.hari) : 90;
+        const batas = new Date(Date.now() - hari * 86400_000).toISOString().slice(0, 10);
+        const spy = await porto.harian(path.join(config.dataDir, 'portofolio-harga'), 'SPY').catch(() => []);
+        const tutup = (t: string) => { let v: number | null = null; for (const b of spy) { if (b.t <= t) v = b.c; else break; } return v; };
+        const semua = historyS.data.item.filter((x) => (x.profil || 'M') === 'M' && x.tgl >= batas);
+        const ringkas = (xs: typeof semua) => {
+            const sel = xs.filter((x) => x.status !== 'berjalan');
+            const spyPct = sel.map((x) => { const a = tutup(x.tgl), b = tutup(x.tglSelesai || x.tgl); return a && b ? (b / a - 1) * 100 : null; }).filter((v): v is number => v != null);
+            const rata = (v: number[]) => (v.length ? Math.round((v.reduce((p, q) => p + q, 0) / v.length) * 100) / 100 : null);
+            const urut = [...sel].sort((p, q) => q.pct - p.pct);
+            return { n: sel.length, berjalan: xs.length - sel.length, menang: sel.length ? Math.round((sel.filter((x) => x.pct > 0).length / sel.length) * 100) : null, rata: rata(sel.map((x) => x.pct)), rataSpy: rata(spyPct),
+                target: sel.filter((x) => x.status === 'target').length, stop: sel.filter((x) => x.status === 'stop').length, durasi: sel.filter((x) => x.status === 'durasi').length,
+                terbaik: urut[0] ? { s: urut[0].s, pct: urut[0].pct, tgl: urut[0].tgl } : null, terburuk: urut[urut.length - 1] ? { s: urut[urut.length - 1].s, pct: urut[urut.length - 1].pct, tgl: urut[urut.length - 1].tgl } : null };
+        };
+        res.json({ ok: true, hari, semua: ringkas(semua), kuat: ringkas(semua.filter((x) => /kuat/i.test(x.label))), perGaya: [1, 5, 20, 60].map((H) => ({ H, ...ringkas(semua.filter((x) => x.H === H)) })), at: historyS.data.at });
+    } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
 });
 app.post('/api/kantor/history-sinyal/periksa', requireToken, (_req, res) => { void periksaHistory(true); res.json({ ok: true, jalan: true }); });
 const fileSimArsip = path.join(config.dataDir, 'simulasi-arsip.json');
@@ -1875,6 +1896,34 @@ app.get('/api/kantor/supply-web', requireToken, (req, res) => {
         const nama: Record<string, string> = {};
         for (const n of g.simpul) if (!n.s.startsWith('~')) nama[n.s] = namaSaham(n.s);
         res.json({ ok: true, hit, ...g, nama, menyusun: supplyWeb.sedangDisusun(), tanpaData: hit.filter((h) => !supplyWeb.lama(h.s)).map((h) => h.s) });
+    } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
+});
+// Cek risiko sebelum membuka posisi: total portofolio, porsi sektor saham ini, & korelasi dengan posisi yang ada.
+app.get('/api/kantor/risk-cek/:s', requireToken, async (req, res) => {
+    try {
+        const sym = String(req.params.s).toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
+        const lap: any = await porto.laporan(tradingDesk, config.dataDir, hargaKiniPorto, 'harian');
+        const pos = ((lap.posisi || []) as Array<{ symbol: string; nilai: number | null }>).filter((p) => (p.nilai || 0) > 0);
+        const kas = Math.max(0, lap.ringkasan?.kas || 0);
+        const total = pos.reduce((a, p) => a + (p.nilai || 0), 0) + kas;
+        const sektorDari = (x: string) => { try { return (screener.detail(x) as any)?.baris?.sektor || ''; } catch { return ''; } };
+        const sek = sektorDari(sym);
+        const dir = path.join(config.dataDir, 'portofolio-harga');
+        const lain = pos.filter((p) => p.symbol !== sym);
+        const [ini, ...seri] = await Promise.all([porto.harian(dir, sym), ...lain.map((p) => porto.harian(dir, p.symbol))]);
+        const ret = (rows: Array<{ t: string; c: number }>) => { const m = new Map<string, number>(); for (let i = 1; i < rows.length; i++) if (rows[i - 1].c > 0) m.set(rows[i].t, rows[i].c / rows[i - 1].c - 1); return m; };
+        const rIni = ret(ini);
+        const korelasi = lain.map((p, i) => {
+            const r = ret(seri[i]); const tgl = [...rIni.keys()].filter((t) => r.has(t)).sort().slice(-126);
+            if (tgl.length < 40) return null;
+            const a = tgl.map((t) => rIni.get(t)!), b = tgl.map((t) => r.get(t)!);
+            const ma = a.reduce((x, y) => x + y, 0) / a.length, mb = b.reduce((x, y) => x + y, 0) / b.length;
+            let sab = 0, saa = 0, sbb = 0; for (let k = 0; k < a.length; k++) { sab += (a[k] - ma) * (b[k] - mb); saa += (a[k] - ma) ** 2; sbb += (b[k] - mb) ** 2; }
+            return { s: p.symbol, kor: Math.round((sab / Math.sqrt(saa * sbb || 1)) * 100) / 100 };
+        }).filter((x): x is { s: string; kor: number } => !!x).sort((x, y) => y.kor - x.kor);
+        res.json({ ok: true, total: Math.round(total * 100) / 100, kas: Math.round(kas * 100) / 100, sektor: sek || null,
+            nilaiSektor: Math.round(pos.filter((p) => sek && sektorDari(p.symbol) === sek).reduce((a, p) => a + (p.nilai || 0), 0) * 100) / 100,
+            nilaiSaham: Math.round((pos.find((p) => p.symbol === sym)?.nilai || 0) * 100) / 100, korelasi: korelasi.slice(0, 5) });
     } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
 });
 app.get('/api/kantor/risk-xray', requireToken, async (_req, res) => {

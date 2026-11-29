@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { PitaRekor, RekorGaya } from './PitaRekor';
 import { useApi } from '../../kantor/api';
 import { apiPost } from '../../kantor/connection';
 import { Ikon } from '../../components/Ikon';
@@ -148,12 +149,13 @@ function TopLima({ e, kini, ctx, lama }: { e: Edisi; kini: Record<string, number
         <section className="rk-top">
             <div className="rk-top-h"><span>Top 3</span><h2>Sinyal terbaik per gaya posisi</h2></div>
             <p className="rk-top-ket">Tiap gaya pegang posisi (scalping ±1 hari, swing pendek ±5, swing ±20, posisi ±60 hari bursa) dapat 3 saham terbaiknya: skor 4 faktor, harapan & R:R historis, bukti uji mundur, tanda pantul, aliran dana besar, dan berita. Saham yang laporan labanya ≤5 hari lagi dilewati. Satu saham hanya muncul sekali; maks. 2 per sektor per gaya.</p>
+            <PitaRekor />
             {e.catatanTop && <p className="rk-top-cat">{e.catatanTop}</p>}
             {[...new Set(e.top.map((c) => c.H))].map((H) => {
                 const grup = e.top.filter((c) => c.H === H);
                 return (
                 <div key={H} className="rk-gaya">
-                <h3 className="rk-gaya-h">{grup[0].gaya}</h3>
+                <h3 className="rk-gaya-h">{grup[0].gaya} <RekorGaya H={H} /></h3>
             <ol className="rk-kartu-list">
                 {grup.map((c, i) => {
                     const h = kini[c.s]; const gerak = lama && h != null ? (h / c.harga - 1) * 100 : null;

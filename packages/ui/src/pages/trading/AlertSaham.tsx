@@ -8,12 +8,13 @@ import { konfirmasi } from '../../components/Konfirmasi';
 export type JenisAlert = 'harga_atas' | 'harga_bawah' | 'gerak' | 'sinyal' | 'berita';
 export interface AlertS { id: string; s: string; jenis: JenisAlert; nilai?: number; arah?: 'beli' | 'jual'; ulang: boolean; catatan?: string; aktif: boolean; dibuat: string; terakhir?: string; kirim: number }
 export interface RiwayatAlert { id: string; s: string; jenis: JenisAlert; teks: string; at: string }
-interface Jawab { alert: AlertS[]; riwayat: RiwayatAlert[] }
+interface PosisiA { s: string; target: number; stop: number }
+interface Jawab { alert: AlertS[]; riwayat: RiwayatAlert[]; posisi?: PosisiA[] }
 
-let isi: Jawab = { alert: [], riwayat: [] };
+let isi: Jawab = { alert: [], riwayat: [], posisi: [] };
 let dimuat: Promise<void> | null = null;
 const pendengar = new Set<() => void>();
-const pakai = (r: Jawab) => { isi = { alert: r.alert || [], riwayat: r.riwayat || [] }; pendengar.forEach((f) => f()); };
+const pakai = (r: Jawab) => { isi = { alert: r.alert || [], riwayat: r.riwayat || [], posisi: r.posisi || [] }; pendengar.forEach((f) => f()); };
 export function muatAlert(paksa = false) {
     if (!dimuat || paksa) dimuat = apiGet<Jawab>('/api/kantor/alert').then(pakai).catch(() => { dimuat = null; });
     return dimuat;
@@ -146,7 +147,7 @@ function BarisAlert({ a, tanpaKode = false, onOpen }: { a: AlertS; tanpaKode?: b
 
 /** Bagian "Alert" di tab Watchlist: alert aktif, nonaktif, dan riwayat kabar. */
 export function DaftarAlert({ onOpen }: { onOpen: (s: string) => void }) {
-    const { alert, riwayat } = useAlert();
+    const { alert, riwayat, posisi = [] } = useAlert();
     const [lihat, setLihat] = useState<'aktif' | 'riwayat'>('aktif');
     const [buka, setBuka] = useState(() => { try { return localStorage.getItem('kantor:alert-buka') !== '0'; } catch { return true; } });
     const atur = (v: boolean) => { setBuka(v); try { localStorage.setItem('kantor:alert-buka', v ? '1' : '0'); } catch { /* */ } };
@@ -159,7 +160,7 @@ export function DaftarAlert({ onOpen }: { onOpen: (s: string) => void }) {
             </button>
             {buka && (
                 <>
-                    {alert.length === 0 && riwayat.length === 0 ? (
+                    {alert.length === 0 && riwayat.length === 0 && posisi.length === 0 ? (
                         <p className="al-kosong">Belum ada alert. Buka halaman saham mana pun lalu ketuk tombol <b><Ikon n="bell" /> Alert</b> untuk dikabari saat harga tembus level tertentu, bergerak tajam, sinyalnya berubah, atau ada berita penting.</p>
                     ) : (
                         <>
@@ -167,6 +168,13 @@ export function DaftarAlert({ onOpen }: { onOpen: (s: string) => void }) {
                             {lihat === 'aktif' && (
                                 <div className="al-list">
                                     {aktif.map((a) => <BarisAlert key={a.id} a={a} onOpen={onOpen} />)}
+                                    {posisi.length > 0 && <div className="al-sub">Target & stop posisi Portofolio · dikabari otomatis</div>}
+                                    {posisi.map((p) => (
+                                        <div key={`pos-${p.s}`} className="al-baris">
+                                            <button className="al-kode mono" onClick={() => onOpen(p.s)}>{p.s}</button>
+                                            <div className="al-isi"><span>Target {usd(p.target)} · Stop {usd(p.stop)}</span><small>dari posisi yang Bapak pegang · ubah lewat Portofolio</small></div>
+                                        </div>
+                                    ))}
                                     {mati.length > 0 && <div className="al-sub">Nonaktif · ketuk lonceng untuk mengaktifkan lagi</div>}
                                     {mati.map((a) => <BarisAlert key={a.id} a={a} onOpen={onOpen} />)}
                                 </div>

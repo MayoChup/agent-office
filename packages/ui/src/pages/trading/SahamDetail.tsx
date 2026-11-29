@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Putusan } from './Putusan';
 import { Splc, SplcRingkas } from './Splc';
 import { eventBus } from '../../events';
 import { ShortPressure } from './ShortPressure';
@@ -109,6 +110,7 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
                 )}
             </section>
 
+            <Putusan s={b.s} harga={b.harga} horizon={(d as any).horizon || pr?.horizon || 20} skor={d.skor as any} rsi={b.rsi} proyeksi={pr as any} dipegang={!!dipegang} onPegang={() => setPegang(true)} />
             {pegang && <PegangPosisi simbol={b.s} harga={b.harga} proyeksi={pr as any} kas={null}
                 ai={{ label: all?.label, skor: all?.skor, mode, H, pt: preset?.t || '', pf: preset?.f || '' }}
                 onTutup={() => setPegang(false)} onSelesai={(m) => { setPegang(false); setMsg(m); td.reload(); }} />}

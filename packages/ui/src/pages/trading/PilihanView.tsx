@@ -1,4 +1,5 @@
 import { Bintang } from './Bintang';
+import { PitaRekor } from './PitaRekor';
 import { TandaSqueeze } from './ShortPressure';
 import { LencanaAlert } from './AlertSaham';
 import { LencanaKronos, PanelKronos } from './Kronos';
@@ -74,6 +75,7 @@ export function PilihanView({ data, faktor, setFaktor, onOpen, watchlist }: { da
                 </div>
                 <div className="sb-counts">{ringkas.map((r) => <button key={r.l} className={`sb-count ${kelas(r.l)} ${label === r.l ? 'on' : ''}`} onClick={() => setLabel(label === r.l ? 'Semua' : r.l)}><b>{r.n}</b><span>{r.l}</span></button>)}</div>
             </section>
+            <PitaRekor />
             <PitaAcara />
 
             <div className="sb-layout">
