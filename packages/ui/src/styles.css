@@ -971,6 +971,13 @@ body.no-office #phaser-container { visibility: hidden; }
 .hm-t b { font-size: 1em; } .hm-t span { font-size: 0.72em; opacity: 0.95; }
 .hm-tip { position: absolute; z-index: 5; pointer-events: none; background: rgba(15, 17, 21, 0.95); color: #f3f4f6; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 10px; padding: 8px 10px; font-size: 12px; min-width: 170px; }
 .hm-tip small { color: #9ca3af; }
+.hm { touch-action: pan-y; user-select: none; }
+.hm.zoom { touch-action: none; cursor: grab; }
+.hm.zoom:active { cursor: grabbing; }
+.hm-zoom { position: absolute; left: 10px; bottom: 10px; z-index: 6; display: flex; align-items: center; gap: 4px; }
+.hm-zoom span { font-size: 11px; color: #f3f4f6; background: rgba(15, 17, 21, 0.8); padding: 4px 8px; border-radius: 8px; }
+.hm-zoom button { width: 32px; height: 32px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(15, 17, 21, 0.82); color: #f3f4f6; font-size: 15px; cursor: pointer; }
+.hm-zoom button:disabled { opacity: 0.35; cursor: default; }
 .hm-legend { display: flex; gap: 2px; font-size: 10.5px; }
 .hm-legend span { flex: 1; text-align: center; color: #fff; padding: 3px 0; border-radius: 4px; }
 .hm-lists { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }

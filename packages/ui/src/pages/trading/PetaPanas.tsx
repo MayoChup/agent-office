@@ -57,6 +57,42 @@ export function PetaPanas({ data, onOpen, watch }: { data: ScreenerData; onOpen:
     const [hover, setHover] = useState<{ b: Baris; x: number; y: number } | null>(null);
     const box = useRef<HTMLDivElement>(null);
     const [dim, setDim] = useState({ w: 800, h: 560 });
+    // Zoom & geser: z = perbesaran (1–6×), px/py = geseran layar. Label dihitung dari ukuran kotak DI LAYAR.
+    const [vw, setVw] = useState({ z: 1, px: 0, py: 0 });
+    const vwRef = useRef(vw); vwRef.current = vw;
+    const geser = useRef({ ptr: new Map<number, { x: number; y: number }>(), moved: 0, jarak: 0 });
+    const ZMAX = 6;
+    const batas = (z: number, px: number, py: number) => ({ z, px: Math.min(0, Math.max(dim.w - dim.w * z, px)), py: Math.min(0, Math.max(dim.h - dim.h * z, py)) });
+    const zoomDi = (f: number, cx = dim.w / 2, cy = dim.h / 2) => setVw((v) => { const z = Math.max(1, Math.min(ZMAX, v.z * f)); const k = z / v.z; return batas(z, cx - (cx - v.px) * k, cy - (cy - v.py) * k); });
+    useEffect(() => { setVw({ z: 1, px: 0, py: 0 }); }, [sektor, industri, periode, ukuran, lingkup, dim.w, dim.h]);
+    useEffect(() => {
+        const el = box.current; if (!el) return;
+        const roda = (e: WheelEvent) => {
+            if (vwRef.current.z === 1 && e.deltaY > 0) return; // belum di-zoom & scroll ke bawah: biarkan halaman bergulir
+            e.preventDefault();
+            const r = el.getBoundingClientRect();
+            zoomDi(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top);
+        };
+        el.addEventListener('wheel', roda, { passive: false });
+        return () => el.removeEventListener('wheel', roda);
+    });
+    const posLokal = (e: { clientX: number; clientY: number }) => { const r = box.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const pDown = (e: React.PointerEvent) => {
+        const g = geser.current; g.ptr.set(e.pointerId, posLokal(e)); if (g.ptr.size === 1) g.moved = 0;
+        if (g.ptr.size === 2) { const [a, b] = [...g.ptr.values()]; g.jarak = Math.hypot(a.x - b.x, a.y - b.y); }
+    };
+    const pMove = (e: React.PointerEvent) => {
+        const g = geser.current; const lama = g.ptr.get(e.pointerId); if (!lama) return;
+        const baru = posLokal(e); g.ptr.set(e.pointerId, baru);
+        if (g.ptr.size === 2) {
+            const [a, b] = [...g.ptr.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+            if (g.jarak > 0) zoomDi(d / g.jarak, (a.x + b.x) / 2, (a.y + b.y) / 2);
+            g.jarak = d; g.moved += 10; return;
+        }
+        const dx = baru.x - lama.x, dy = baru.y - lama.y; g.moved += Math.abs(dx) + Math.abs(dy);
+        if (vwRef.current.z > 1) setVw((v) => batas(v.z, v.px + dx, v.py + dy));
+    };
+    const pUp = (e: React.PointerEvent) => { const g = geser.current; g.ptr.delete(e.pointerId); if (g.ptr.size < 2) g.jarak = 0; };
     useEffect(() => {
         const el = box.current; if (!el) return;
         const ro = new ResizeObserver(() => setDim({ w: el.clientWidth, h: el.clientWidth < 600 ? 640 : Math.max(520, Math.round(el.clientWidth * 0.56)) }));
@@ -76,12 +112,14 @@ export function PetaPanas({ data, onOpen, watch }: { data: ScreenerData; onOpen:
         const grup = Array.from(sek.entries()).map(([nama, list]) => ({ nama, list, v: list.reduce((a, b) => a + size(b), 0) }));
         const sektorBox = squarify(grup, { x: 0, y: 0, w: dim.w, h: dim.h });
         return sektorBox.map((g) => {
-            const head = g.h > 40 && g.w > 60 ? 18 : 0;
+            const head = g.h * vw.z > 40 && g.w * vw.z > 60 ? 18 / vw.z : 0;
             const tiles = squarify(g.list.map((b) => ({ b, v: size(b) })), { x: g.x + 1, y: g.y + head + 1, w: g.w - 2, h: g.h - head - 2 });
             const avg = g.list.reduce((a, b) => a + nilai(b, periode) * size(b), 0) / Math.max(1, g.list.reduce((a, b) => a + size(b), 0));
             return { ...g, head, tiles, avg };
         });
-    }, [baris, dim, ukuran, periode, sektor]);
+    }, [baris, dim, ukuran, periode, sektor, vw.z]);
+    const L = (k: Kotak) => ({ x: k.x * vw.z + vw.px, y: k.y * vw.z + vw.py, w: k.w * vw.z, h: k.h * vw.z });
+    const diLayar = (k: { x: number; y: number; w: number; h: number }) => k.x + k.w > 0 && k.y + k.h > 0 && k.x < dim.w && k.y < dim.h;
 
     const urut = [...baris].sort((a, b) => nilai(b, periode) - nilai(a, periode));
     const naik = urut.slice(0, 10), turun = urut.slice(-10).reverse();
@@ -109,23 +147,30 @@ export function PetaPanas({ data, onOpen, watch }: { data: ScreenerData; onOpen:
             {ukuran === 'kap' && !adaKap && <div className="hint">Data kapitalisasi belum ada (diambil bersama <Ikon e="↻" /> data pasar), jadi sementara semua kotak sama besar.</div>}
             {!baris.length && <div className="sb-card fin-empty">Tidak ada saham untuk filter ini.</div>}
             <div className="hm-legend mono">{[-1, -0.66, -0.33, 0, 0.33, 0.66, 1].map((t) => <span key={t} style={{ background: warna(t * max, max) }}>{t > 0 ? '+' : t < 0 ? '−' : ''}{Math.abs(Math.round(t * max))}%</span>)}</div>
-            <div className="hm" ref={box} style={{ height: dim.h }} onMouseLeave={() => setHover(null)}>
-                {layout.map((g) => (
-                    <div key={g.nama} className="hm-sek" style={{ left: g.x, top: g.y, width: g.w, height: g.h }}>
-                        {g.head > 0 && <div className="hm-sek-h" onClick={() => { if (!sektor) setSektor(g.nama); else if (!industri) setIndustri(g.nama); }} title="Ketuk untuk memperbesar kelompok ini"><b>{g.nama}</b><span className="mono">{g.avg >= 0 ? '+' : ''}{g.avg.toFixed(2)}%</span></div>}
+            <div className={`hm${vw.z > 1 ? ' zoom' : ''}`} ref={box} style={{ height: dim.h }} onMouseLeave={() => setHover(null)} onPointerDown={pDown} onPointerMove={pMove} onPointerUp={pUp} onPointerCancel={pUp} onPointerLeave={pUp}>
+                {layout.map((g) => { const q = L(g); return !diLayar(q) ? null : (
+                    <div key={g.nama} className="hm-sek" style={{ left: q.x, top: q.y, width: q.w, height: q.h }}>
+                        {g.head > 0 && <div className="hm-sek-h" style={q.x < 0 ? { paddingLeft: 6 - q.x } : undefined} onClick={() => { if (!sektor) setSektor(g.nama); else if (!industri) setIndustri(g.nama); }} title="Ketuk untuk memperbesar kelompok ini"><b>{g.nama}</b><span className="mono">{g.avg >= 0 ? '+' : ''}{g.avg.toFixed(2)}%</span></div>}
                     </div>
-                ))}
-                {layout.flatMap((g) => g.tiles.map((t) => {
-                    const v = nilai(t.b, periode);
+                ); })}
+                {layout.flatMap((g) => g.tiles.map((t0) => {
+                    const t = L(t0); if (!diLayar(t)) return null;
+                    const v = nilai(t0.b, periode);
                     const big = t.w > 54 && t.h > 34, mid = t.w > 30 && t.h > 18;
                     return (
-                        <button key={t.b.s} className="hm-t" style={{ left: t.x, top: t.y, width: Math.max(0, t.w - 1), height: Math.max(0, t.h - 1), background: warna(v, max), fontSize: Math.max(9, Math.min(26, Math.sqrt(t.w * t.h) / 5)) }}
-                            onClick={() => onOpen(t.b.s)} onMouseMove={(e) => { const r = box.current!.getBoundingClientRect(); setHover({ b: t.b, x: e.clientX - r.left, y: e.clientY - r.top }); }}>
-                            {mid && <b className="mono">{t.b.s}</b>}
+                        <button key={t0.b.s} className="hm-t" style={{ left: t.x, top: t.y, width: Math.max(0, t.w - 1), height: Math.max(0, t.h - 1), background: warna(v, max), fontSize: Math.max(9, Math.min(26, Math.sqrt(t.w * t.h) / 5)) }}
+                            onClick={() => { if (geser.current.moved < 8) onOpen(t0.b.s); }} onMouseMove={(e) => { const r = box.current!.getBoundingClientRect(); setHover({ b: t0.b, x: e.clientX - r.left, y: e.clientY - r.top }); }}>
+                            {mid && <b className="mono">{t0.b.s}</b>}
                             {big && <span className="mono">{v >= 0 ? '+' : ''}{v.toFixed(2)}%</span>}
                         </button>
                     );
                 }))}
+                <div className="hm-zoom" onPointerDown={(e) => e.stopPropagation()}>
+                    {vw.z > 1 && <span className="mono">{vw.z.toFixed(1)}×</span>}
+                    <button onClick={() => zoomDi(1.5)} disabled={vw.z >= ZMAX} aria-label="Perbesar">＋</button>
+                    <button onClick={() => zoomDi(1 / 1.5)} disabled={vw.z <= 1} aria-label="Perkecil">－</button>
+                    <button onClick={() => setVw({ z: 1, px: 0, py: 0 })} disabled={vw.z <= 1} aria-label="Kembali ke tampilan penuh">⟲</button>
+                </div>
                 {hover && (
                     <div className="hm-tip" style={{ left: Math.min(hover.x + 12, dim.w - 200), top: Math.min(hover.y + 12, dim.h - 90) }}>
                         <b className="mono">{hover.b.s}</b> <small>{hover.b.nama}</small>
