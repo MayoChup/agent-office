@@ -20,7 +20,9 @@ const TEKS_RELATED = 'News related: kejadian dunia yang tidak menyebut sahamnya,
 
 /** "Tata surya" berita: matahari = semua berita, cincin dalam = berita/info, cincin luar = saham. Seret untuk memutar. */
 export function PetaBerita({ onOpen }: { onOpen: (s: string) => void }) {
-    const { data, error, loading } = useApi<Data>('/api/kantor/peta-berita', 600_000);
+    const [rentang, setRentangS] = useState<number>(() => { try { return +(localStorage.getItem('kantor:peta-rentang') || 7) || 7; } catch { return 7; } });
+    const setRentang = (v: number) => { setRentangS(v); try { localStorage.setItem('kantor:peta-rentang', String(v)); } catch { /* */ } };
+    const { data, error, loading } = useApi<Data>(`/api/kantor/peta-berita?hari=${rentang}`, 600_000);
     const [modeDipilih, setMode] = useState<Mode>(() => { try { return (localStorage.getItem('kantor:peta-mode') as Mode) || 'gabung'; } catch { return 'gabung'; } });
     const [sent, setSent] = useState<Sent>('semua');
     // Kalau News related belum ada, tampil sebagai News direct.
@@ -201,6 +203,10 @@ export function PetaBerita({ onOpen }: { onOpen: (s: string) => void }) {
                     <button role="radio" aria-checked={mode === 'gabung'} className={mode === 'gabung' ? 'on' : ''} onClick={() => gantiMode('gabung')} disabled={!adaRelated}>Direct + related</button>
                 </div>
                 <InfoI teks={`${TEKS_DIRECT}\n\n${TEKS_RELATED}`} />
+                <div className="seg" role="radiogroup" aria-label="Rentang waktu">
+                    {([[1, 'Hari ini'], [3, '3 hari'], [7, '7 hari'], [30, '30 hari']] as Array<[number, string]>).map(([k, l]) => <button key={k} role="radio" aria-checked={rentang === k} className={rentang === k ? 'on' : ''} onClick={() => setRentang(k)}>{l}</button>)}
+                </div>
+                {(data as any)?.arsipHari > 0 && rentang > (data as any).arsipHari && <small className="sb-note">Arsip news direct baru berisi ±{(data as any).arsipHari} hari, jadi rentang ini belum penuh.</small>}
                 <div className="seg" role="radiogroup" aria-label="Sentimen">
                     {([['semua', 'All'], ['pos', 'Positive'], ['neg', 'Negative']] as Array<[Sent, string]>).map(([k, l]) => <button key={k} role="radio" aria-checked={sent === k} className={`${sent === k ? 'on' : ''} ${k}`} onClick={() => { setSent(k); setPilih(null); }}>{l}</button>)}
                 </div>

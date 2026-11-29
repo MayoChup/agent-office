@@ -17,13 +17,13 @@ export function BeritaTerkaitKartu({ onUbah }: { onUbah?: () => void }) {
     const d = useApi<Data>('/api/kantor/berita-terkait', 0);
     const peta = useApi<{ related: Related | null; pantau: string[] }>('/api/kantor/peta-berita', 600_000);
     const [fokus, setFokus] = useState<Fokus | null>(null);
-    const [rentang, setRentangS] = useState<number>(() => { try { return +(localStorage.getItem('kantor:funnel-rentang') || 0); } catch { return 0; } });
+    const [rentang, setRentangS] = useState<number>(() => { try { const v = +(localStorage.getItem('kantor:funnel-rentang') || 7); return [1, 3, 7, 30].includes(v) ? v : 3; } catch { return 7; } });
     const setRentang = (v: number) => { setRentangS(v); setFokus(null); try { localStorage.setItem('kantor:funnel-rentang', String(v)); } catch { /* */ } };
-    const petaR = useApi<{ related: Related | null; pantau: string[] }>(rentang ? `/api/kantor/peta-related?hari=${rentang}` : '', 0);
+    const petaR = useApi<{ related: Related | null; pantau: string[] }>(rentang !== 3 ? `/api/kantor/peta-related?hari=${rentang}` : '', 0);
     const [semuaBagian, setSemuaBagian] = useState(false);
     const [msg, setMsg] = useState('');
     useInterval(() => { d.reload(); if (!d.data?.sibuk) peta.reload(); }, d.data?.sibuk ? 5000 : null);
-    const atur = d.data?.atur, x = d.data?.data, r = rentang ? petaR.data?.related : peta.data?.related;
+    const atur = d.data?.atur, x = d.data?.data, r = rentang !== 3 ? petaR.data?.related : peta.data?.related;
     const set = (v: Partial<{ aktif: boolean; porsi: number }>) => apiPost('/api/kantor/berita-terkait/atur', v).then(() => { d.reload(); peta.reload(); onUbah?.(); }).catch((e) => setMsg(String(e.message || e)));
     if (!d.data) return null;
     const sek = r ? bagian(r, peta.data?.pantau || []) : [];
@@ -64,7 +64,7 @@ export function BeritaTerkaitKartu({ onUbah }: { onUbah?: () => void }) {
                     <FunnelBerita key={`${rentang}|${fokus ? `${fokus.nama}|${fokus.arah}` : 'semua'}`} r={r} fokus={fokus} kepala={<RentangFunnel v={rentang} set={setRentang} />} />
                 </>
             )}
-            {atur?.aktif && !r && rentang > 0 && (
+            {atur?.aktif && !r && rentang !== 3 && (
                 <div className="fb"><div className="fb-judul"><b>News Related Funnel</b><RentangFunnel v={rentang} set={setRentang} /></div><p className="sb-note">{petaR.error ? `Gagal memuat: ${petaR.error}` : petaR.data ? 'Belum ada arsip news related untuk rentang ini.' : 'Memuat…'}</p></div>
             )}
             {atur?.aktif && <DaftarRelated />}
@@ -73,12 +73,12 @@ export function BeritaTerkaitKartu({ onUbah }: { onUbah?: () => void }) {
     );
 }
 
-/** Rentang funnel: Harian = peta terbaru (berita ±3 hari), Mingguan/Bulanan = dari arsip info 7/30 hari. */
+/** Rentang funnel: 3 hari = peta terbaru; Hari ini / 7 / 30 hari = dari arsip info. */
 function RentangFunnel({ v, set }: { v: number; set: (v: number) => void }) {
     return (
         <div className="fb-rentang">
-            <div className="seg">{([[0, 'Harian'], [7, 'Mingguan'], [30, 'Bulanan']] as Array<[number, string]>).map(([k, l]) => <button key={k} className={v === k ? 'on' : ''} onClick={() => set(k)}>{l}</button>)}</div>
-            <small>{v === 0 ? 'peta terbaru · berita ±3 hari terakhir' : `arsip ${v} hari · info dengan berita terbanyak (maks 40)`}</small>
+            <div className="seg">{([[1, 'Hari ini'], [3, '3 hari'], [7, '7 hari'], [30, '30 hari']] as Array<[number, string]>).map(([k, l]) => <button key={k} className={v === k ? 'on' : ''} onClick={() => set(k)}>{l}</button>)}</div>
+            <small>{v === 3 ? 'peta terbaru · berita ±3 hari terakhir' : `dari arsip ${v === 1 ? 'hari ini' : `${v} hari`} · info dengan berita terbanyak (maks 40)`}</small>
         </div>
     );
 }

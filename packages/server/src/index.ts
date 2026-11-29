@@ -778,14 +778,18 @@ app.post('/api/kantor/watchlist-folder', requireToken, (req, res) => {
     try { res.json({ ok: true, folders: watchFolder.aksi(req.body), utama: tradingDesk.load().watchlist }); }
     catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
 });
+// Arsip news direct terisi walau peta tidak dibuka.
+setInterval(() => { try { if (screener.daftarSimbol().length) screener.petaBerita(); } catch { /* */ } }, 3600_000);
 app.get('/api/kantor/peta-related', requireToken, (req, res) => {
     const hari = Math.min(90, Math.max(1, +(req.query.hari as string) || 7));
     const st = tradingDesk.load(); const pantau = Array.from(new Set([...st.positions.map((p) => p.symbol), ...st.watchlist]));
     res.json({ ok: true, related: beritaTerkait.atur.aktif ? screener.petaRelated(pantau, hari) : null, pantau, hari });
 });
-app.get('/api/kantor/peta-berita', requireToken, (_req, res) => {
+app.get('/api/kantor/peta-berita', requireToken, (req, res) => {
     const st = tradingDesk.load(); const pantau = Array.from(new Set([...st.positions.map((p) => p.symbol), ...st.watchlist]));
-    res.json({ ok: true, ...screener.petaBerita(), related: beritaTerkait.atur.aktif ? screener.petaRelated(pantau) : null, pantau });
+    // hari: 0 = terbaru (bawaan lama), 1/3/7/30 = rentang. News related: 3 hari = peta terbaru, lainnya dari arsip.
+    const hari = [1, 3, 7, 30].includes(+(req.query.hari as string)) ? +(req.query.hari as string) : 0;
+    res.json({ ok: true, ...screener.petaBerita(hari), related: beritaTerkait.atur.aktif ? screener.petaRelated(pantau, hari === 3 || hari === 0 ? 0 : hari) : null, pantau });
 });
 app.get('/api/kantor/saham-detail/:s', requireToken, (req, res) => {
     const d = screener.detail(String(req.params.s).toUpperCase(), ...qH(req));

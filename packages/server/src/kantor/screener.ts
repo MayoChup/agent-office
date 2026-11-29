@@ -450,8 +450,9 @@ export class Screener {
         return { horizon: H, buktiTeknikal: sk?.teknikal?.alasan ? buktiAlasan(path.join(path.dirname(this.fileBobot), 'ujimundur.json'), H, sk.teknikal.alasan) : null, teknikalBukti: this.teknikalTerbukti(H, mode), bobot: bobot(H, mode, this.teknikalTerbukti(H, mode).terbukti), baris: b, skor: sk, preset: this.presetSaham(b0), berita: this.st.berita?.[s] || null, orang: this.st.orang?.[s] || null, diskon: this.diskonDari(b0), ambilUntung: this.untungDari(b0) };
     }
 
-    /** Peta berita: berita (unik) ↔ saham yang terkait, untuk tampilan "tata surya". */
-    petaBerita() {
+    /** Peta berita: berita (unik) ↔ saham yang terkait, untuk tampilan "tata surya".
+     *  hari = 0: berita terbaru (±7 hari, cache per saham). hari 1/3/7/30: dari arsip news direct (dikumpulkan sejak 29 Nov 2026). */
+    petaBerita(hari = 0) {
         const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
         // Nama perusahaan → kode (kata pertama yang khas), untuk menangkap saham yang disebut di judul.
         const UMUM = new Set(['the', 'american', 'united', 'general', 'first', 'international', 'global', 'national', 'southern', 'american', 'news', 'corp', 'group', 'bank', 'energy', 'health', 'capital', 'financial', 'public', 'digital', 'west', 'east', 'north']);
@@ -473,14 +474,34 @@ export class Screener {
                 for (const m of j.t.match(/\b[A-Z]{2,5}\b/g) || []) if (kode.has(m) && !['CEO', 'AI', 'US', 'IPO', 'ETF', 'EPS', 'FDA', 'SEC'].includes(m)) n.saham.add(m);
             }
         }
-        const list = Array.from(berita.values()).sort((a, b) => b.saham.size - a.saham.size || b.tgl.localeCompare(a.tgl)).slice(0, 90);
+        // Arsip news direct: disimpan tiap kali data berita berganti, maks 45 hari.
+        const fileArsip = path.join(this.dataDirS, 'berita-direct-arsip.json');
+        type Ar = { t: string; tgl: string; url: string; sent: number; saham: string[] };
+        let arsip: Record<string, Ar> = {};
+        try { arsip = JSON.parse(fs.readFileSync(fileArsip, 'utf8')); } catch { arsip = {}; }
+        if ((this as any).arsipBeritaAt !== this.st.beritaAt) {
+            (this as any).arsipBeritaAt = this.st.beritaAt;
+            for (const [k, n] of berita) { const a = arsip[k]; arsip[k] = { t: n.t, tgl: n.tgl, url: n.url, sent: n.sent, saham: Array.from(new Set([...(a?.saham || []), ...n.saham])) }; }
+            const batas45 = new Date(Date.now() - 45 * 86400_000).toISOString().slice(0, 10);
+            arsip = Object.fromEntries(Object.entries(arsip).filter(([, a]) => (a.tgl || '') >= batas45).slice(-6000));
+            try { fs.writeFileSync(fileArsip, JSON.stringify(arsip)); } catch { /* disk penuh: lewati */ }
+        }
+        const tglArsip = Object.values(arsip).map((a) => a.tgl).filter(Boolean).sort();
+        const arsipHari = tglArsip.length ? Math.max(1, Math.round((Date.now() - Date.parse(tglArsip[0])) / 86400_000)) : 0;
+        if (hari > 0) {
+            const batas = new Date(Date.now() + 7 * 3600_000 - hari * 86400_000).toISOString().slice(0, 10);
+            berita.clear();
+            for (const [k, a] of Object.entries(arsip)) if ((a.tgl || '') >= batas) berita.set(k, { id: `b${berita.size}`, t: a.t, tgl: a.tgl, url: a.url, sent: a.sent, saham: new Set(a.saham) });
+        }
+        const maks = hari >= 30 ? 130 : hari >= 7 ? 110 : 90;
+        const list = Array.from(berita.values()).sort((a, b) => b.saham.size * (1 + Math.abs(b.sent || 0)) - a.saham.size * (1 + Math.abs(a.sent || 0)) || b.tgl.localeCompare(a.tgl)).slice(0, maks);
         const hitung = new Map<string, number>();
         for (const n of list) n.saham.forEach((s) => hitung.set(s, (hitung.get(s) || 0) + 1));
         const info = new Map(this.st.baris.map((b) => [b.s, b]));
         const saham = Array.from(hitung.entries()).sort((a, b) => b[1] - a[1]).slice(0, 80).map(([s, n]) => ({ s, n, nama: info.get(s)?.nama || s, chg: info.get(s)?.chg1d ?? 0, sektor: info.get(s)?.sektor || '' }));
         const ada = new Set(saham.map((x) => x.s));
         return {
-            total: berita.size, at: this.st.beritaAt || 0,
+            total: berita.size, at: this.st.beritaAt || 0, hari, arsipHari,
             berita: list.map((n) => ({ id: n.id, t: n.t, tgl: n.tgl, url: n.url, sent: n.sent, saham: Array.from(n.saham).filter((s) => ada.has(s)) })).filter((n) => n.saham.length),
             saham
         };
