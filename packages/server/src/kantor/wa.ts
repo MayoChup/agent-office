@@ -1,12 +1,15 @@
 import fs from 'fs';
 import path from 'path';
 import { extractJson } from './freeLlm';
+import { simpanPesan, prosesAntreKirim } from './crmWa';
 
 /**
- * WhatsApp HANYA-BACA → Google Calendar.
+ * WhatsApp → Google Calendar + CRM.
  *
- * Kantor tersambung sebagai "perangkat tertaut" di WhatsApp Pak Rico dan hanya MEMBACA pesan pribadi.
- * Tidak pernah: mengirim pesan, menandai dibaca (centang biru), tampil "online", atau membuka grup (bawaan).
+ * Kantor tersambung sebagai "perangkat tertaut" di WhatsApp Pak Rico dan membaca pesan pribadi baru.
+ * Mengirim HANYA isi antrean CRM (data/wa/kirim), yang diisi server saat Pak Rico menekan Kirim di halaman CRM
+ * (atau balasan otomatis yang Pak Rico nyalakan per nasabah). Tidak ada AI/agen yang bisa mengirim sendiri.
+ * Tidak pernah: menandai dibaca (centang biru), tampil "online", atau membuka grup (bawaan).
  * Pesan yang tidak mengandung kata waktu/janji dibuang tanpa diproses AI.
  *
  *   node kantor-server.js --wa-login 6281234567890   → kode tautan (WhatsApp > Perangkat tertaut > Tautkan dengan nomor telepon)
@@ -133,6 +136,10 @@ export const waLinked = (dataDir: string) => {
     } catch { return false; }
 };
 
+function jenisMedia(m: any): string {
+    const msg = m.message?.ephemeralMessage?.message || m.message?.viewOnceMessage?.message || m.message || {};
+    return msg.imageMessage ? '[foto]' : msg.videoMessage ? '[video]' : msg.audioMessage ? '[pesan suara]' : msg.documentMessage ? `[dokumen${msg.documentMessage.fileName ? `: ${msg.documentMessage.fileName}` : ''}]` : msg.stickerMessage ? '[stiker]' : msg.locationMessage ? `[lokasi ${msg.locationMessage.degreesLatitude},${msg.locationMessage.degreesLongitude}]` : msg.contactMessage ? '[kontak]' : '';
+}
 function teksDari(m: any): string {
     const msg = m.message?.ephemeralMessage?.message || m.message?.viewOnceMessage?.message || m.message || {};
     return msg.conversation || msg.extendedTextMessage?.text || msg.imageMessage?.caption || msg.videoMessage?.caption || '';
@@ -168,14 +175,16 @@ async function socket(dataDir: string, onOpen?: (sock: any) => void, onClose?: (
     return sock;
 }
 
-/** Pembaca WhatsApp untuk server kantor. Tidak punya kode untuk mengirim apa pun. */
+/** Pembaca WhatsApp untuk server kantor. Mengirim hanya isi antrean CRM (lihat crmWa.ts). */
 export class WaReader {
     private stopped = false;
     private names = new Map<string, string>();
     private retry = 0;
     status: 'mati' | 'menyambung' | 'tersambung' | 'keluar' = 'mati';
 
-    constructor(private dataDir: string, private janji: WaJanji, private notify: (t: string) => Promise<void>, private opts: { grup?: boolean } = {}) {}
+    constructor(private dataDir: string, private janji: WaJanji, private notify: (t: string) => Promise<void>, private opts: { grup?: boolean; abaikan?: string[] } = {}) {}
+    private sock: any = null;
+    private pollKirim: NodeJS.Timeout | null = null;
 
     private lastOk = Date.now();
     private alerted = false;
@@ -183,6 +192,8 @@ export class WaReader {
     start() {
         if (!waLinked(this.dataDir)) { console.log('[WA] Belum ditautkan (jalankan --wa-login). Pembaca WhatsApp mati.'); return; }
         this.connect();
+        // Status untuk halaman CRM (proses terpisah → lewat berkas).
+        setInterval(() => { try { fs.mkdirSync(path.join(this.dataDir, 'wa'), { recursive: true }); fs.writeFileSync(path.join(this.dataDir, 'wa', 'status.json'), JSON.stringify({ status: this.status, at: Date.now() })); } catch { /* */ } }, 30_000).unref();
         // Penjaga: kalau lebih dari 1 jam tidak tersambung, kabari Pak Rico sekali saja.
         setInterval(() => {
             if (this.status === 'tersambung') { this.lastOk = Date.now(); return; }
@@ -198,7 +209,11 @@ export class WaReader {
         this.status = 'menyambung';
         try {
             const sock = await socket(this.dataDir, () => {
-                this.status = 'tersambung'; this.retry = 0; this.lastOk = Date.now();
+                this.status = 'tersambung'; this.retry = 0; this.lastOk = Date.now(); this.sock = sock;
+                if (!this.pollKirim) this.pollKirim = setInterval(() => {
+                    if (this.status !== 'tersambung' || !this.sock) return;
+                    prosesAntreKirim(this.dataDir, async (jid, teks) => { const r = await this.sock.sendMessage(jid, { text: teks }); return r?.key?.id || null; }).catch((e) => console.warn('[WA] kirim:', e?.message || e));
+                }, 2000);
                 console.log('[WA] Tersambung (hanya-baca).');
                 if (this.alerted) { this.alerted = false; this.notify('✅ WhatsApp kantor tersambung lagi.').catch(() => undefined); }
             }, (code) => {
@@ -228,8 +243,13 @@ export class WaReader {
         const ts = Number(m.messageTimestamp?.low ?? m.messageTimestamp) * 1000;
         if (!ts || Date.now() - ts > 15 * 60_000) return; // hanya pesan baru, bukan riwayat
         const teks = teksDari(m);
-        if (!teks) return;
         if (!m.key.fromMe && m.pushName) this.names.set(jid, m.pushName);
+        // CRM: simpan pesan pribadi (bukan grup, bukan nomor yang diabaikan) supaya bisa dibaca & dibalas dari halaman CRM.
+        if (!jid.endsWith('@g.us') && !(this.opts.abaikan || []).some((n) => jid.startsWith(n))) {
+            const isi = teks || jenisMedia(m);
+            if (isi) simpanPesan(this.dataDir, { id: String(m.key.id || ''), jid, nama: m.key.fromMe ? '' : (this.names.get(jid) || m.pushName || ''), dariSaya: Boolean(m.key.fromMe), teks: isi, waktu: ts });
+        }
+        if (!teks) return;
         this.janji.feed({ chat: jid, nama: this.names.get(jid) || m.pushName || 'kontak', dariSaya: Boolean(m.key.fromMe), teks, waktu: ts });
     }
 }

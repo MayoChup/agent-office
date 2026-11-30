@@ -20,6 +20,7 @@ import { Toasts } from './components/Toasts';
 import { VersiBaru } from './components/VersiBaru';
 import { LoginScreen } from './components/LoginScreen';
 import { KeuanganApp } from './pages/keuangan/KeuanganApp';
+import { CrmApp } from './pages/crm/CrmApp';
 import { CatatanPage } from './pages/catatan/CatatanPage';
 import { BerkasPage } from './pages/BerkasPage';
 import { HomePage, StatusTim } from './pages/HomePage';
@@ -32,8 +33,8 @@ import { AktifCtx } from './kantor/aktif';
 
 const LS_PAGE = 'kantor:page';
 const MAKS_HIDUP = 4; // halaman yang tetap hidup di belakang layar (paling lama tidak dibuka ditutup otomatis)
-const JUDUL_HAL: Partial<Record<PageKey, string>> = { home: 'Beranda', keuangan: 'Keuangan', trading: 'Trading', sosmed: 'Konten', tugas: 'Tugas', jadwal: 'Jadwal', obrolan: 'Chat', catatan: 'Catatan', berkas: 'Berkas', kr: 'Knowledge Reels' };
-const PAGES: PageKey[] = ['home', 'kantor', 'keuangan', 'trading', 'sosmed', 'tugas', 'jadwal', 'obrolan', 'catatan', 'berkas', 'kr'];
+const JUDUL_HAL: Partial<Record<PageKey, string>> = { home: 'Beranda', crm: 'CRM', keuangan: 'Keuangan', trading: 'Trading', sosmed: 'Konten', tugas: 'Tugas', jadwal: 'Jadwal', obrolan: 'Chat', catatan: 'Catatan', berkas: 'Berkas', kr: 'Knowledge Reels' };
+const PAGES: PageKey[] = ['home', 'kantor', 'crm', 'keuangan', 'trading', 'sosmed', 'tugas', 'jadwal', 'obrolan', 'catatan', 'berkas', 'kr'];
 
 function initialPage(): PageKey {
     const h = location.hash.replace('#', '') as PageKey;
@@ -147,6 +148,7 @@ export function App() {
                     <AktifCtx.Provider value={k === page}>
                       <Pengaman nama={JUDUL_HAL[k] || k}>
                         {k === 'home' && <HomePage go={(p) => go(p)} />}
+                        {k === 'crm' && <CrmApp />}
                         {k === 'keuangan' && <KeuanganApp />}
                         {k === 'trading' && <TradingPage />}
                         {k === 'sosmed' && <SosmedPage />}

@@ -55,6 +55,8 @@ import { BeritaTerkait, ambilJudulDunia, TOPIK_ORANG } from './kantor/beritaTerk
 import ATUR_HR from './kantor/skrip/atur-hr.sh';
 import ATUR_SOSMED from './kantor/skrip/atur-sosmed.sh';
 import { pasangSosmed } from './kantor/sosmedRute';
+import { pasangCrm } from './kantor/crmRute';
+import { statusWa } from './kantor/crmWa';
 import { pasangKr } from './kantor/krRute';
 import { pasangRutin } from './kantor/rutin';
 import { gantiNamaPenasihat } from './kantor/migrasi';
@@ -198,7 +200,7 @@ if (process.argv.includes('--baca-mutasi')) {
     fs.mkdirSync(path.join(config.dataDir, 'wa'), { recursive: true });
     const kal = new Kalender(config.hermesHome, config.dataDir, notify);
     const janji = new WaJanji(config.dataDir, () => (llm.enabled || config.llmBackups.length ? llm : null), kal, notify, { abaikan: config.whatsapp.abaikan.map((n) => n.replace(/^0/, '62')) });
-    new WaReader(config.dataDir, janji, notify, { grup: config.whatsapp.grup }).start();
+    new WaReader(config.dataDir, janji, notify, { grup: config.whatsapp.grup, abaikan: config.whatsapp.abaikan.map((n) => n.replace(/^0/, '62')) }).start();
 } else if (process.argv.includes('--wa-logout')) {
     console.log(waLogoutCli(config.dataDir));
     process.exit(0);
@@ -272,6 +274,7 @@ app.set('trust proxy', true);
 app.use(['/api/kantor/catatan', '/api/kantor/berkas'], express.json({ limit: '12mb' }));
 app.use('/api/kantor/keuangan/mutasi/terapkan', express.json({ limit: '2mb' }));
 app.use(['/api/kantor/keuangan/mutasi-json', '/api/kantor/keuangan/mutasi-antre-json'], express.json({ limit: '30mb' }));
+app.use('/api/kantor/crm', express.json({ limit: '3mb' }));
 app.use(express.json({ limit: '32kb' }));
 // Kompres jawaban JSON besar (mis. data 500 saham ±1 MB → ±150 KB): jauh lebih cepat di jaringan HP.
 app.use('/api', (req, res, next) => {
@@ -1391,6 +1394,8 @@ app.post('/api/kantor/hr/usulan/:id', requireToken, async (req, res) => {
     } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
 });
 
+// ── CRM (nasabah, chat WA + usulan AI, pipeline, proses, jadwal): lihat kantor/crmRute.ts. AI hanya jalur privat (Hermes). ──
+pasangCrm({ app, requireToken, dataDir: config.dataDir, tanya: (p) => percakapan.sekali(roster().some((a) => a.id === 'crm') ? 'crm' : 'default', p), kabari: kabarDari(() => 'default'), waStatus: () => statusWa(config.dataDir) });
 // ── Divisi Social Media (banyak akun & platform): lihat kantor/sosmedRute.ts ──
 const sosmedTim = pasangSosmed({
     app, requireToken, dataDir: config.dataDir, hermesHome: config.hermesHome, skillDir: path.join(__dirname, 'hermes-skills'),

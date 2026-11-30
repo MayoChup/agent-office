@@ -1,0 +1,221 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { apiGet, apiPost } from '../../kantor/connection';
+import { useApi } from '../../kantor/api';
+import { useInterval } from '../../kantor/aktif';
+import { Ikon } from '../../components/Ikon';
+import { DataCrm, Nasabah, Usulan, Avatar, Kosong, waktuChat, sejak, SEGMEN, tglPendek, jamDari, Lembar } from './data';
+
+interface ItemChat { jid: string; nama: string; terakhir: { teks: string; waktu: number; dariSaya: boolean }; belumDibalas: boolean; nasabahId: string | null; namaNasabah: string | null; foto: string | null; segmen: string | null }
+interface Pesan { id: string; dariSaya: boolean; teks: string; waktu: number; otomatis?: boolean; kantor?: boolean }
+interface Analisis { usulan: Array<{ teks: string; tujuan: string }>; tangkap: Array<{ jenis: string; ringkas: string }>; ringan: boolean; otomatis?: string; alasanTidakOtomatis?: string }
+interface Menunggu { id: string; jid: string; teks: string; otomatis?: boolean; tunggu?: number }
+
+export function ChatCrm({ d, muat, bukaNasabah, jidAwal }: { d: DataCrm; muat: () => void; bukaNasabah: (id: string) => void; jidAwal?: string | null }) {
+    const daftar = useApi<{ chat: ItemChat[]; waTersambung: boolean; menunggu: Menunggu[] }>('/api/kantor/crm/chat', 15_000);
+    const [jid, setJid] = useState<string | null>(jidAwal || null);
+    useEffect(() => { if (jidAwal) setJid(jidAwal); }, [jidAwal]);
+    const [q, setQ] = useState(''); const [saring, setSaring] = useState<'semua' | 'nasabah' | 'belum'>('nasabah');
+    const xs = useMemo(() => (daftar.data?.chat || []).filter((c) => (saring === 'semua' || (saring === 'nasabah' ? !!c.nasabahId : c.belumDibalas)) && (!q.trim() || `${c.namaNasabah || ''} ${c.nama}`.toLowerCase().includes(q.trim().toLowerCase()))), [daftar.data, saring, q]);
+    // Nasabah yang belum pernah chat sejak CRM aktif tetap bisa dibuka dari profil (jid dari nomor).
+    const aktif = (daftar.data?.chat || []).find((c) => c.jid === jid);
+    const nasabahAktif = jid ? d.nasabah.find((n) => n.jid === jid) || null : null;
+    return (
+        <section className={`cr-chat ${jid ? 'buka' : ''}`}>
+            <aside className="cr-chat-list">
+                {daftar.data && !daftar.data.waTersambung && <div className="cr-wa-mati"><Ikon n="triangle-exclamation-point" /> WhatsApp kantor sedang tidak tersambung. Pesan baru belum masuk & kiriman menunggu.</div>}
+                <label className="cr-cari"><Ikon n="search" /><input placeholder="Cari chat" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+                <div className="cr-chip kecil">{([['nasabah', 'Nasabah'], ['belum', 'Belum dibalas'], ['semua', 'Semua']] as const).map(([k, l]) => <button key={k} className={saring === k ? 'on' : ''} onClick={() => setSaring(k)}>{l}</button>)}</div>
+                <div className="cr-chat-item-wrap">
+                    {!xs.length && <Kosong ikon="message-circle" judul={saring === 'nasabah' ? 'Belum ada chat nasabah' : 'Belum ada chat'} teks={saring === 'nasabah' ? 'Chat WhatsApp baru akan muncul di sini. Buka "Semua" untuk menautkan chat ke nasabah.' : 'Pesan WhatsApp baru (sejak CRM aktif) akan muncul di sini.'} />}
+                    {xs.map((c) => (
+                        <button key={c.jid} className={`cr-chat-item ${jid === c.jid ? 'on' : ''}`} onClick={() => setJid(c.jid)}>
+                            <Avatar n={{ nama: c.namaNasabah || c.nama, foto: c.foto, segmen: c.segmen as any }} size={42} />
+                            <span><b>{c.namaNasabah || c.nama}{!c.nasabahId && <em> · belum ditautkan</em>}</b><small>{c.terakhir.dariSaya ? 'Anda: ' : ''}{c.terakhir.teks}</small></span>
+                            <span className="cr-chat-jam"><small>{waktuChat(c.terakhir.waktu)}</small>{c.belumDibalas && <i />}</span>
+                        </button>
+                    ))}
+                </div>
+            </aside>
+            {jid ? <Percakapan key={jid} jid={jid} nama={aktif?.nama || nasabahAktif?.nama || jid.split('@')[0]} d={d} muat={() => { muat(); daftar.reload(); }} kembali={() => setJid(null)} bukaNasabah={bukaNasabah} menunggu={(daftar.data?.menunggu || []).filter((m) => m.jid === jid)} />
+                : <div className="cr-chat-kosong"><Kosong ikon="message-circle" judul="Pilih chat" teks="AI menyiapkan usulan balasan dengan gaya Bapak. Bapak yang menekan Kirim." /></div>}
+        </section>
+    );
+}
+
+function Percakapan({ jid, nama, d, muat, kembali, bukaNasabah, menunggu }: { jid: string; nama: string; d: DataCrm; muat: () => void; kembali: () => void; bukaNasabah: (id: string) => void; menunggu: Menunggu[] }) {
+    const [isi, setIsi] = useState<{ pesan: Pesan[]; nasabah: Nasabah | null; analisis: { at: number; untuk: string; hasil: Analisis } | null; usulan: Usulan[] } | null>(null);
+    const [teks, setTeks] = useState(''); const [dariUsul, setDariUsul] = useState<string | undefined>();
+    const [mikir, setMikir] = useState(false); const [err, setErr] = useState('');
+    const [kirimStatus, setKirimStatus] = useState<Record<string, 'tunggu' | 'ok' | string>>({});
+    const [panel, setPanel] = useState(false); const [tautkan, setTautkan] = useState(false); const [niatBuka, setNiatBuka] = useState(false);
+    const bawah = useRef<HTMLDivElement>(null);
+    const muatIsi = () => apiGet<any>(`/api/kantor/crm/chat/${encodeURIComponent(jid)}`).then(setIsi).catch((e) => setErr(String(e.message || e)));
+    useEffect(() => { void muatIsi(); }, [jid]); // eslint-disable-line react-hooks/exhaustive-deps
+    useInterval(() => void muatIsi(), 5000);
+    useEffect(() => { bawah.current?.scrollIntoView({ block: 'end' }); }, [isi?.pesan.length]);
+    const n = isi?.nasabah;
+    const terakhir = isi?.pesan[isi.pesan.length - 1];
+    const segar = !!isi?.analisis && !!terakhir && isi.analisis.untuk === terakhir.id;
+    const analisis = isi?.analisis?.hasil;
+    const mintaUsulan = async (niat?: string) => {
+        if (!n) return setTautkan(true);
+        setMikir(true); setErr('');
+        try { const r = await apiPost<any>(`/api/kantor/crm/chat/${encodeURIComponent(jid)}/analisis`, { niat }); setIsi((x) => (x ? { ...x, analisis: r.analisis, usulan: r.usulan } : x)); } catch (e: any) { setErr(String(e.message || e)); }
+        setMikir(false);
+    };
+    // Buka chat yang pesan terakhirnya dari nasabah & belum dianalisis → minta usulan otomatis.
+    const sudahMinta = useRef(false);
+    useEffect(() => { if (isi && n && terakhir && !terakhir.dariSaya && !segar && !sudahMinta.current) { sudahMinta.current = true; void mintaUsulan(); } }, [isi?.pesan.length, n?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    const kirim = async () => {
+        const t = teks.trim(); if (!t) return;
+        setErr('');
+        try {
+            const r = await apiPost<{ id: string }>(`/api/kantor/crm/chat/${encodeURIComponent(jid)}/kirim`, { teks: t, usul: dariUsul });
+            setTeks(''); setDariUsul(undefined); setKirimStatus((s) => ({ ...s, [r.id]: 'tunggu' }));
+            for (let i = 0; i < 20; i++) {
+                await new Promise((ok) => setTimeout(ok, 1500));
+                const h = await apiGet<{ hasil: { ok: boolean; error?: string } | null }>(`/api/kantor/crm/kirim/${r.id}`);
+                if (h.hasil) { setKirimStatus((s) => ({ ...s, [r.id]: h.hasil!.ok ? 'ok' : h.hasil!.error || 'gagal' })); if (h.hasil.ok) void muatIsi(); break; }
+            }
+        } catch (e: any) { setErr(String(e.message || e)); }
+    };
+    const gagal = Object.values(kirimStatus).filter((v) => v !== 'tunggu' && v !== 'ok');
+    const sedang = Object.values(kirimStatus).filter((v) => v === 'tunggu').length;
+    return (
+        <>
+            <div className="cr-percakapan">
+                <header className="cr-pc-h">
+                    <button className="cr-kembali" onClick={kembali} aria-label="Kembali"><Ikon n="chevron-left" /></button>
+                    <Avatar n={{ nama: n?.nama || nama, foto: n?.foto, segmen: n?.segmen }} size={38} />
+                    <span className="cr-pc-nama">
+                        <b>{n?.nama || nama}</b>
+                        <small>{n ? `${SEGMEN[n.segmen]} · chat ${sejak(n.terakhirChat)}` : 'Belum ditautkan ke nasabah'}</small>
+                    </span>
+                    {n ? <button className="btn" onClick={() => setPanel(!panel)}><Ikon n="user" /> <span className="cr-hp-sembunyi">Profil</span></button> : <button className="btn primary" onClick={() => setTautkan(true)}><Ikon n="link" /> Tautkan</button>}
+                </header>
+                <div className="cr-pc-isi">
+                    {!isi && <p className="cr-redup">Memuat…</p>}
+                    {isi && !isi.pesan.length && <Kosong ikon="message-circle" judul="Belum ada pesan" teks="Pesan baru sejak CRM aktif akan tampil di sini. Bapak bisa mulai chat duluan." />}
+                    {isi?.pesan.map((m, i) => {
+                        const tglBaru = i === 0 || new Date(isi.pesan[i - 1].waktu).toDateString() !== new Date(m.waktu).toDateString();
+                        return (
+                            <React.Fragment key={m.id || i}>
+                                {tglBaru && <div className="cr-pc-tgl">{new Date(m.waktu).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })}</div>}
+                                <div className={`cr-bubble ${m.dariSaya ? 'saya' : ''}`}><span>{m.teks}</span><small>{m.otomatis ? 'otomatis · ' : ''}{new Date(m.waktu).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</small></div>
+                            </React.Fragment>
+                        );
+                    })}
+                    {menunggu.map((m) => <TungguKirim key={m.id} m={m} onBatal={muat} />)}
+                    <div ref={bawah} />
+                </div>
+                <div className="cr-pc-kaki">
+                    {(sedang > 0 || gagal.length > 0) && <div className={`cr-kirim-st ${gagal.length ? 'gagal' : ''}`}>{gagal.length ? <><Ikon n="triangle-exclamation-point" /> {gagal[gagal.length - 1]}</> : <><Ikon n="hourglass" /> Mengirim lewat WhatsApp…</>}</div>}
+                    {n && (
+                        <div className="cr-usulan">
+                            <div className="cr-usulan-h">
+                                <span><Ikon n="wand-sparkles" /> Usulan balasan {analisis && !segar && <em>(ada pesan baru)</em>}</span>
+                                <button className="cr-link" disabled={mikir} onClick={() => setNiatBuka(true)}>Mau bilang apa?</button>
+                                <button className="cr-link" disabled={mikir} onClick={() => void mintaUsulan()}>{mikir ? 'Menyusun…' : analisis ? 'Susun ulang' : 'Minta usulan'}</button>
+                            </div>
+                            {mikir && <div className="cr-usulan-skel"><i /><i /><i /></div>}
+                            {!mikir && analisis?.usulan.length ? (
+                                <div className="cr-usulan-list">{analisis.usulan.map((u, i) => <button key={i} onClick={() => { setTeks(u.teks); setDariUsul(u.teks); }}><small>{u.tujuan}</small>{u.teks}</button>)}</div>
+                            ) : null}
+                        </div>
+                    )}
+                    <form className="cr-tulis" onSubmit={(e) => { e.preventDefault(); void kirim(); }}>
+                        <textarea rows={Math.min(5, Math.max(1, teks.split('\n').length))} placeholder="Tulis pesan… (ketuk usulan di atas untuk mengisi)" value={teks} onChange={(e) => setTeks(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(min-width: 768px)').matches) { e.preventDefault(); void kirim(); } }} />
+                        <button className="btn primary" type="submit" disabled={!teks.trim()} aria-label="Kirim"><Ikon n="arrow-right" /> <span className="cr-hp-sembunyi">Kirim</span></button>
+                    </form>
+                    {err && <div className="error">{err}</div>}
+                </div>
+            </div>
+            {n && <PanelProfil n={n} d={d} usulan={isi?.usulan || []} analisis={analisis} terbuka={panel} tutup={() => setPanel(false)} muat={() => { void muatIsi(); muat(); }} bukaNasabah={bukaNasabah} isiTeks={(t) => setTeks(t)} />}
+            {tautkan && <Tautkan jid={jid} nama={nama} d={d} onTutup={() => setTautkan(false)} onSelesai={() => { setTautkan(false); void muatIsi(); muat(); }} />}
+            {niatBuka && <NiatLembar d={d} n={n!} onTutup={() => setNiatBuka(false)} pilih={(niat) => { setNiatBuka(false); void mintaUsulan(niat); }} />}
+        </>
+    );
+}
+
+function TungguKirim({ m, onBatal }: { m: Menunggu; onBatal: () => void }) {
+    const [, ulang] = useState(0);
+    useInterval(() => ulang((x) => x + 1), 1000);
+    const sisa = m.tunggu ? Math.max(0, Math.round((m.tunggu - Date.now()) / 1000)) : 0;
+    return (
+        <div className="cr-bubble saya tunggu">
+            <span>{m.teks}</span>
+            <small>{m.otomatis ? `Balasan otomatis · terkirim ${sisa ? `${sisa} dtk lagi` : 'sebentar lagi'}` : 'Menunggu dikirim'}</small>
+            <button className="cr-link bahaya" onClick={async () => { await apiPost(`/api/kantor/crm/kirim/${m.id}/batal`, {}); onBatal(); }}>Batalkan</button>
+        </div>
+    );
+}
+
+function PanelProfil({ n, d, usulan, analisis, terbuka, tutup, muat, bukaNasabah, isiTeks }: { n: Nasabah; d: DataCrm; usulan: Usulan[]; analisis?: Analisis; terbuka: boolean; tutup: () => void; muat: () => void; bukaNasabah: (id: string) => void; isiTeks: (t: string) => void }) {
+    const [slot, setSlot] = useState<Array<{ mulai: string; alasan: string }> | null>(null);
+    const pro = d.proses.filter((p) => p.nasabahId === n.id && !p.selesai);
+    const jan = d.janji.filter((j) => j.nasabahId === n.id && j.status === 'rencana').sort((a, b) => a.mulai.localeCompare(b.mulai));
+    const terima = async (u: Usulan, ya: boolean) => { await apiPost(`/api/kantor/crm/usulan/${u.id}`, { terima: ya }); muat(); };
+    const LABEL: Record<string, string> = { janji: 'Janji ketemu', hobi: 'Hobi', keluarga: 'Keluarga', minat: 'Minat produk', keluhan: 'Keluhan', proses: 'Proses', catatan: 'Catatan', produk: 'Produk' };
+    return (
+        <aside className={`cr-panel ${terbuka ? 'buka' : ''}`}>
+            <div className="cr-panel-h"><b>Yang AI tangkap</b><button className="cr-kembali" onClick={tutup} aria-label="Tutup"><Ikon n="circle-x" /></button></div>
+            {usulan.length ? usulan.map((u) => (
+                <div key={u.id} className={`cr-tangkap ${u.jenis}`}>
+                    <small>{LABEL[u.jenis] || u.jenis}</small><p>{u.ringkas}</p>
+                    {u.jenis === 'janji' && u.isi?.mulai && <p className="cr-redup">{tglPendek(u.isi.mulai)} {jamDari(u.isi.mulai)}{u.isi.tempat ? ` · ${u.isi.tempat}` : ''}</p>}
+                    <div><button className="btn" onClick={() => void terima(u, false)}>Abaikan</button><button className="btn primary" onClick={() => void terima(u, true)}>{u.jenis === 'janji' ? 'Masukkan jadwal' : 'Catat'}</button></div>
+                </div>
+            )) : <p className="cr-redup">Belum ada hal baru dari chat ini.</p>}
+            {analisis && !analisis.ringan && analisis.alasanTidakOtomatis && n.otomatis && <p className="cr-catatan-kecil"><Ikon n="hand" /> Tidak dibalas otomatis: {analisis.alasanTidakOtomatis}</p>}
+
+            <div className="cr-panel-sec">
+                <h5>Atur janji</h5>
+                {jan.map((j) => <div key={j.id} className="cr-mini"><b>{tglPendek(j.mulai)} {jamDari(j.mulai)}</b><span>{j.judul}</span></div>)}
+                {slot ? slot.map((s) => <button key={s.mulai} className="cr-slot" onClick={() => isiTeks(`${n.panggilan || (n.jenis === 'perorangan' ? 'Pak/Bu' : '')} ${n.nama.split(' ')[0]}, kalau ${tglPendek(s.mulai)} jam ${jamDari(s.mulai)} saya mampir, bisa?`.trim())}><b>{tglPendek(s.mulai)} · {jamDari(s.mulai)}</b><small>{s.alasan.split(' — ')[1]}</small></button>)
+                    : <button className="btn" onClick={async () => { const r = await apiGet<{ slot: any[] }>(`/api/kantor/crm/usul-slot/${n.id}?menit=60`); setSlot(r.slot); }}><Ikon n="calendar" /> Usulkan jam (cek jarak tempuh)</button>}
+                {slot && !slot.length && <p className="cr-redup">Tidak ada slot kosong 6 hari ke depan.</p>}
+            </div>
+            <div className="cr-panel-sec">
+                <h5>Profil singkat <button className="cr-link" onClick={() => bukaNasabah(n.id)}>Buka</button></h5>
+                <dl className="cr-dl kecil">
+                    {n.hobi.length > 0 && <><dt>Hobi</dt><dd>{n.hobi.join(', ')}</dd></>}
+                    {n.keluarga.length > 0 && <><dt>Keluarga</dt><dd>{n.keluarga.map((k) => `${k.nama} (${k.hubungan})`).join(', ')}</dd></>}
+                    <dt>Produk</dt><dd>{n.produk.join(', ') || 'belum ada'}</dd>
+                    {!!n.minat?.length && <><dt>Minat</dt><dd>{n.minat.join(', ')}</dd></>}
+                </dl>
+                {pro.map((p) => <div key={p.id} className={`cr-mini ${p.status.lewat ? 'telat' : ''}`}><b>{p.produk}</b><span>{p.tahapList[p.tahap]} · {p.status.hari} hari</span><button className="cr-link" onClick={() => isiTeks(`Update ya ${n.panggilan || ''}, ${p.produk} sekarang sudah tahap ${p.tahapList[p.tahap].toLowerCase()}. Nanti saya kabari lagi begitu lanjut 🙏`.replace(/\s+,/, ','))}>Kabari status</button></div>)}
+            </div>
+        </aside>
+    );
+}
+
+function Tautkan({ jid, nama, d, onTutup, onSelesai }: { jid: string; nama: string; d: DataCrm; onTutup: () => void; onSelesai: () => void }) {
+    const [q, setQ] = useState(''); const [namaBaru, setNamaBaru] = useState(nama);
+    const xs = d.nasabah.filter((n) => !q.trim() || n.nama.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 30);
+    const tautkan = async (nasabahId?: string) => { await apiPost('/api/kantor/crm/tautkan', { jid, nasabahId, nama: namaBaru }); onSelesai(); };
+    return (
+        <Lembar judul="Tautkan chat ke nasabah" onTutup={onTutup}>
+            <div className="cr-form">
+                <label className="cr-f lebar"><span>Nasabah baru</span><div className="cr-baris-input"><input className="input" value={namaBaru} onChange={(e) => setNamaBaru(e.target.value)} /><button className="btn primary" onClick={() => void tautkan()}>Buat &amp; tautkan</button></div></label>
+                <label className="cr-f lebar"><span>Atau pilih nasabah yang sudah ada</span><input className="input" placeholder="Cari nama" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+                <div className="cr-list lebar">{xs.map((n) => <button key={n.id} className="cr-baris" onClick={() => void tautkan(n.id)}><Avatar n={n} size={36} /><span className="cr-baris-isi"><b>{n.nama}</b><small>{n.wa || 'tanpa nomor'}</small></span></button>)}</div>
+            </div>
+        </Lembar>
+    );
+}
+
+function NiatLembar({ d, n, onTutup, pilih }: { d: DataCrm; n: Nasabah; onTutup: () => void; pilih: (niat: string) => void }) {
+    const [bebas, setBebas] = useState('');
+    const cepat = ['Tanya kabar & basa-basi personal', 'Minta waktu untuk ketemu minggu ini', 'Ucapkan terima kasih sudah jadi nasabah', 'Follow up proses yang sedang berjalan'];
+    const belum = d.produk.filter((p) => !n.produk.includes(p.nama));
+    return (
+        <Lembar judul="Mau bilang apa?" onTutup={onTutup}>
+            <div className="cr-niat">
+                {cepat.map((c) => <button key={c} onClick={() => pilih(c)}>{c}</button>)}
+                <h5>Tawarkan produk (halus, sesuai profil)</h5>
+                <div className="cr-produk">{belum.map((p) => <button key={p.id} onClick={() => pilih(`Tawarkan ${p.nama} secara halus, kaitkan dengan profil/obrolan`)}>{p.nama}</button>)}</div>
+                <form className="cr-baris-input" onSubmit={(e) => { e.preventDefault(); if (bebas.trim()) pilih(bebas.trim()); }}><input className="input" placeholder="Atau tulis sendiri, mis. ajak ke event padel Sabtu" value={bebas} onChange={(e) => setBebas(e.target.value)} /><button className="btn primary">Susun</button></form>
+            </div>
+        </Lembar>
+    );
+}
