@@ -8,10 +8,15 @@ import crypto from 'crypto';
  */
 export type Segmen = 'prioritas' | 'aktif' | 'prospek';
 export type Jenis = 'perorangan' | 'usaha' | 'perusahaan';
+export type Kategori = 'pebisnis' | 'payroll' | 'individu';
+/** Segmen jadwal sapa diturunkan dari kategori + prioritas. */
+export const segmenDari = (n: { prioritas?: boolean; kategori?: Kategori }): Segmen => (n.prioritas ? 'prioritas' : n.kategori === 'individu' ? 'prospek' : 'aktif');
 export interface Keluarga { nama: string; hubungan: string; ultah?: string; catatan?: string }
 export interface Relasi { ke: string; jenis: string }   // ke = id nasabah lain, atau nama bebas (diawali "~")
 export interface Nasabah {
     id: string; nama: string; panggilan?: string; jenis: Jenis; segmen: Segmen;
+    kategori: Kategori; prioritas: boolean; bidangUsaha?: string; kenalDari?: string; kenalLewat?: string;
+    ringkasan?: { teks: string; at: number; sampai: string };
     wa?: string; jid?: string; pekerjaan?: string; kantor?: string; ultah?: string;
     alamat?: string; lat?: number; lng?: number; foto?: string;
     hobi: string[]; keluarga: Keluarga[]; relasi: Relasi[]; produk: string[];
@@ -62,6 +67,12 @@ export class CrmStore {
         fs.mkdirSync(path.dirname(this.file), { recursive: true });
         try { this.d = { ...BAWAAN, ...JSON.parse(fs.readFileSync(this.file, 'utf8')) }; } catch { this.d = JSON.parse(JSON.stringify(BAWAAN)); }
         if (!this.d.produk?.length) this.d.produk = PRODUK_AWAL;
+        // Migrasi: segmen lama → kategori + prioritas.
+        for (const n of this.d.nasabah) {
+            if (!n.kategori) n.kategori = n.jenis === 'perorangan' ? 'individu' : 'pebisnis';
+            if (n.prioritas === undefined) n.prioritas = n.segmen === 'prioritas';
+            n.segmen = segmenDari(n);
+        }
     }
     get data() { return this.d; }
     simpan() { const tmp = `${this.file}.tmp`; fs.writeFileSync(tmp, JSON.stringify(this.d)); fs.renameSync(tmp, this.file); }
@@ -79,7 +90,11 @@ export class CrmStore {
             nama: str(x.nama, 80) || lama?.nama || 'Tanpa nama',
             panggilan: pakai('panggilan', () => str(x.panggilan, 40), undefined),
             jenis: ['perorangan', 'usaha', 'perusahaan'].includes(x.jenis) ? x.jenis : lama?.jenis || 'perorangan',
-            segmen: ['prioritas', 'aktif', 'prospek'].includes(x.segmen) ? x.segmen : lama?.segmen || 'prospek',
+            segmen: 'prospek',
+            kategori: (['pebisnis', 'payroll', 'individu'].includes(x.kategori) ? x.kategori : lama?.kategori || (x.segmen === 'prioritas' || !x.jenis || x.jenis === 'perorangan' ? 'individu' : 'pebisnis')),
+            prioritas: ada('prioritas') ? !!x.prioritas : lama ? !!lama.prioritas : x.segmen === 'prioritas',
+            bidangUsaha: pakai('bidangUsaha', () => str(x.bidangUsaha, 80), undefined), kenalDari: pakai('kenalDari', () => str(x.kenalDari, 160), undefined), kenalLewat: pakai('kenalLewat', () => str(x.kenalLewat, 40), undefined),
+            ringkasan: lama?.ringkasan,
             wa: pakai('wa', () => wa, undefined),
             jid: str(x.jid, 60) || (ada('wa') && wa ? `${wa.replace(/^\+/, '').replace(/^0/, '62')}@s.whatsapp.net` : lama?.jid || (wa ? `${wa.replace(/^\+/, '').replace(/^0/, '62')}@s.whatsapp.net` : undefined)),
             pekerjaan: pakai('pekerjaan', () => str(x.pekerjaan, 80), undefined), kantor: pakai('kantor', () => str(x.kantor, 80), undefined),
@@ -97,6 +112,9 @@ export class CrmStore {
             terakhirChat: lama?.terakhirChat, terakhirKunjungan: lama?.terakhirKunjungan,
             diubah: now,
         };
+        n.segmen = segmenDari(n);
+        // Kenal lewat nasabah lain → otomatis tercatat sebagai relasi "direferensikan oleh".
+        if (n.kenalLewat && this.nasabah(n.kenalLewat) && !n.relasi.some((r) => r.ke === n.kenalLewat)) n.relasi.push({ ke: n.kenalLewat, jenis: 'direferensikan oleh' });
         if (lama) Object.assign(lama, n); else this.d.nasabah.push(n);
         this.simpan();
         return n;

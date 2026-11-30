@@ -3,10 +3,17 @@ import { apiBlob, apiPost } from '../../kantor/connection';
 import { Ikon } from '../../components/Ikon';
 
 export type Segmen = 'prioritas' | 'aktif' | 'prospek';
+export type Kategori = 'pebisnis' | 'payroll' | 'individu';
+export const KATEGORI: Record<Kategori, string> = { pebisnis: 'Pebisnis', payroll: 'Payroll', individu: 'Individu' };
+/** Kelompok untuk saringan: Prioritas bisa bersamaan dengan kategori lain. */
+export type Kelompok = Kategori | 'prioritas';
+export const KELOMPOK: Array<{ k: Kelompok; label: string }> = [{ k: 'prioritas', label: 'Prioritas' }, { k: 'pebisnis', label: 'Pebisnis' }, { k: 'payroll', label: 'Payroll' }, { k: 'individu', label: 'Individu' }];
+export const masukKelompok = (n: { kategori: Kategori; prioritas: boolean }, k: Kelompok) => (k === 'prioritas' ? n.prioritas : n.kategori === k);
 export interface Keluarga { nama: string; hubungan: string; ultah?: string; catatan?: string }
 export interface Kontak { hChat: number | null; hKunjung: number | null; chat: 'hijau' | 'kuning' | 'merah'; kunjung: 'hijau' | 'kuning' | 'merah'; batas: number }
 export interface Nasabah {
     id: string; nama: string; panggilan?: string; jenis: 'perorangan' | 'usaha' | 'perusahaan'; segmen: Segmen; wa?: string; jid?: string;
+    kategori: Kategori; prioritas: boolean; bidangUsaha?: string; kenalDari?: string; kenalLewat?: string; ringkasan?: { teks: string; at: number; sampai: string };
     pekerjaan?: string; kantor?: string; ultah?: string; alamat?: string; lat?: number; lng?: number; foto?: string;
     hobi: string[]; keluarga: Keluarga[]; relasi: Array<{ ke: string; jenis: string }>; produk: string[]; catatan?: string; minat?: string[]; sensitif?: string;
     gayaSapa?: string; otomatis?: boolean; jamKunjung?: string; terakhirChat?: number; terakhirKunjungan?: number; kontak: Kontak;
@@ -18,12 +25,15 @@ export interface Proses { id: string; nasabahId: string; produk: string; tahap: 
 export interface Kunjungan { id: string; nasabahId: string; at: number; catatan?: string; foto: string[]; hasil?: string }
 export interface Janji { id: string; nasabahId?: string; judul: string; mulai: string; menit: number; tempat?: string; lat?: number; lng?: number; status: 'rencana' | 'selesai' | 'batal'; catatan?: string; dariChat?: boolean }
 export interface Produk { id: string; nama: string; kelompok: string; untuk: string; poin: string[]; tahap: string[]; batasHari: number[]; dokumen: string[]; larangan?: string[]; faq?: Array<{ q: string; a: string; otomatis?: boolean }> }
-export interface EventCrm { id: string; judul: string; tanggal: string; tempat?: string; kuota?: number; saring: { hobi?: string[]; segmen?: Segmen[] }; undangan: Record<string, 'diundang' | 'ikut' | 'tidak' | 'hadir'>; catatan?: string }
+export interface EventCrm { id: string; judul: string; tanggal: string; tempat?: string; kuota?: number; saring: { hobi?: string[]; segmen?: string[] }; undangan: Record<string, 'diundang' | 'ikut' | 'tidak' | 'hadir'>; catatan?: string }
 export interface Usulan { id: string; nasabahId: string; jenis: string; isi: any; ringkas: string; dari: string; at: number }
 export interface DataCrm { nasabah: Nasabah[]; peluang: Peluang[]; proses: Proses[]; kunjungan: Kunjungan[]; janji: Janji[]; produk: Produk[]; event: EventCrm[]; usulan: Usulan[]; jarak: Record<Segmen, number>; gaya: { catatan: string; jumlahContoh: number }; waTersambung: boolean; pinBrankas: boolean }
 
 export const TAHAP: Array<{ k: TahapPeluang; label: string }> = [{ k: 'prospek', label: 'Prospek' }, { k: 'dihubungi', label: 'Dihubungi' }, { k: 'presentasi', label: 'Presentasi' }, { k: 'negosiasi', label: 'Negosiasi' }, { k: 'closing', label: 'Closing' }];
-export const SEGMEN: Record<Segmen, string> = { prioritas: 'Prioritas', aktif: 'Aktif', prospek: 'Prospek' };
+export const SEGMEN: Record<Segmen, string> = { prioritas: 'Prioritas', aktif: 'Pebisnis & payroll', prospek: 'Individu' };
+export function LabelKelompok({ n }: { n: { kategori: Kategori; prioritas: boolean } }) {
+    return <>{n.prioritas && <em className="cr-seg prio">Prioritas</em>}<em className={`cr-seg ${n.kategori}`}>{KATEGORI[n.kategori] || 'Individu'}</em></>;
+}
 export const JENIS: Record<Nasabah['jenis'], string> = { perorangan: 'Perorangan', usaha: 'Usaha / merchant', perusahaan: 'Perusahaan' };
 export const rp = (n?: number) => (n == null ? '–' : `Rp${Math.round(n).toLocaleString('id-ID')}`);
 export const rpRingkas = (n?: number) => (n == null ? '' : n >= 1e9 ? `Rp${(n / 1e9).toLocaleString('id-ID', { maximumFractionDigits: 1 })} M` : n >= 1e6 ? `Rp${(n / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt` : rp(n));

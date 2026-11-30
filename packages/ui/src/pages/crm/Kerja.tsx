@@ -251,32 +251,20 @@ export function FormCheckin({ n, onTutup, onSimpan }: { n: Nasabah; onTutup: () 
 }
 
 /* ── Peta relasi (tata surya) ───────────────────────────── */
-export function Relasi({ d, muat, buka, pusatAwal }: { d: DataCrm; muat: () => void; buka: (id: string) => void; pusatAwal?: string | null }) {
-    const [pusat, setPusat] = useState<string>(pusatAwal || d.nasabah[0]?.id || '');
-    const [tambah, setTambah] = useState(false);
-    const n = d.nasabah.find((x) => x.id === pusat);
+/** Peta tata surya satu nasabah (dipakai di tab Relasi & profil di chat). */
+export function PetaSurya({ d, n, onPilih }: { d: DataCrm; n: Nasabah; onPilih?: (id: string) => void }) {
+    const setPusat = (id: string) => onPilih?.(id);
     const orbit = useMemo(() => {
-        if (!n) return { dalam: [] as any[], luar: [] as any[] };
         const dalam = n.keluarga.map((k) => ({ label: k.nama, sub: k.hubungan, jenis: 'keluarga' }));
         const luar: any[] = [];
         for (const r of n.relasi) { const o = d.nasabah.find((x) => x.id === r.ke); luar.push({ label: o?.nama || r.ke.replace(/^~/, ''), sub: r.jenis, id: o?.id, foto: o?.foto, segmen: o?.segmen }); }
         for (const o of d.nasabah) if (o.id !== n.id && o.relasi.some((r) => r.ke === n.id) && !luar.some((x) => x.id === o.id)) luar.push({ label: o.nama, sub: o.relasi.find((r) => r.ke === n.id)!.jenis, id: o.id, foto: o.foto, segmen: o.segmen });
         return { dalam, luar };
     }, [n, d.nasabah]);
-    // Simpul: nasabah dengan relasi terbanyak (pembawa referensi).
-    const simpul = useMemo(() => d.nasabah.map((x) => ({ x, k: x.relasi.length + d.nasabah.filter((o) => o.relasi.some((r) => r.ke === x.id)).length })).filter((o) => o.k > 0).sort((a, b) => b.k - a.k).slice(0, 6), [d.nasabah]);
-    if (!d.nasabah.length) return <Kosong ikon="orbit" judul="Belum ada nasabah" teks="Tambah nasabah dulu, lalu hubungkan siapa kenal siapa." />;
     const W = 640, H = 520, cx = W / 2, cy = H / 2;
     const titik = (i: number, nTot: number, r: number, geser = 0) => { const a = (i / Math.max(1, nTot)) * Math.PI * 2 - Math.PI / 2 + geser; return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r }; };
     return (
-        <section className="cr-sec">
-            <div className="cr-alat">
-                <select className="select cr-pilih-besar" value={pusat} onChange={(e) => setPusat(e.target.value)}>{d.nasabah.map((x) => <option key={x.id} value={x.id}>{x.nama}</option>)}</select>
-                <button className="btn primary" disabled={!n} onClick={() => setTambah(true)}><Ikon n="link" /> Hubungkan</button>
-            </div>
-            <div className="cr-relasi">
-                <div className="sb-card cr-surya">
-                    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Peta relasi ${n?.nama}`}>
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Peta relasi ${n?.nama}`}>
                         <circle cx={cx} cy={cy} r={120} className="orbit" /><circle cx={cx} cy={cy} r={215} className="orbit" />
                         {orbit.dalam.map((o, i) => { const p = titik(i, orbit.dalam.length, 120); return <line key={`ld${i}`} x1={cx} y1={cy} x2={p.x} y2={p.y} className="benang keluarga" />; })}
                         {orbit.luar.map((o, i) => { const p = titik(i, orbit.luar.length, 215, 0.3); return <line key={`ll${i}`} x1={cx} y1={cy} x2={p.x} y2={p.y} className="benang" />; })}
@@ -292,6 +280,25 @@ export function Relasi({ d, muat, buka, pusatAwal }: { d: DataCrm; muat: () => v
                         {orbit.dalam.map((o, i) => { const p = titik(i, orbit.dalam.length, 120); return <g key={`d${i}`} className="planet keluarga"><circle cx={p.x} cy={p.y} r={24} /><text x={p.x} y={p.y + 4} textAnchor="middle">{o.label.split(' ')[0].slice(0, 9)}</text><text x={p.x} y={p.y + 40} textAnchor="middle" className="sub">{o.sub}</text></g>; })}
                         {orbit.luar.map((o, i) => { const p = titik(i, orbit.luar.length, 215, 0.3); return <g key={`l${i}`} className={`planet ${o.id ? 'nasabah' : ''} ${o.segmen === 'prioritas' ? 'prio' : ''}`} onClick={() => o.id && setPusat(o.id)} style={{ cursor: o.id ? 'pointer' : 'default' }}><circle cx={p.x} cy={p.y} r={28} /><text x={p.x} y={p.y + 4} textAnchor="middle">{(o.id ? o.label.split(' ')[0] : o.label.replace(/\s*\(.*\)/, '')).slice(0, 11)}</text><text x={p.x} y={p.y + 44} textAnchor="middle" className="sub">{o.sub}</text></g>; })}
                     </svg>
+    );
+}
+
+export function Relasi({ d, muat, buka, pusatAwal }: { d: DataCrm; muat: () => void; buka: (id: string) => void; pusatAwal?: string | null }) {
+    const [pusat, setPusat] = useState<string>(pusatAwal || d.nasabah[0]?.id || '');
+    const [tambah, setTambah] = useState(false);
+    const n = d.nasabah.find((x) => x.id === pusat);
+    // Simpul: nasabah dengan relasi terbanyak (pembawa referensi).
+    const simpul = useMemo(() => d.nasabah.map((x) => ({ x, k: x.relasi.length + d.nasabah.filter((o) => o.relasi.some((r) => r.ke === x.id)).length })).filter((o) => o.k > 0).sort((a, b) => b.k - a.k).slice(0, 6), [d.nasabah]);
+    if (!d.nasabah.length) return <Kosong ikon="orbit" judul="Belum ada nasabah" teks="Tambah nasabah dulu, lalu hubungkan siapa kenal siapa." />;
+    return (
+        <section className="cr-sec">
+            <div className="cr-alat">
+                <select className="select cr-pilih-besar" value={pusat} onChange={(e) => setPusat(e.target.value)}>{d.nasabah.map((x) => <option key={x.id} value={x.id}>{x.nama}</option>)}</select>
+                <button className="btn primary" disabled={!n} onClick={() => setTambah(true)}><Ikon n="link" /> Hubungkan</button>
+            </div>
+            <div className="cr-relasi">
+                <div className="sb-card cr-surya">
+                    {n && <PetaSurya d={d} n={n} onPilih={setPusat} />}
                     <p className="cr-redup">Orbit dalam = keluarga · orbit luar = relasi · garis merah = mereka juga saling kenal. Ketuk planet nasabah untuk pindah ke tengah.</p>
                 </div>
                 <aside className="sb-card">

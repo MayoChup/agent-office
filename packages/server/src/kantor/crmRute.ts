@@ -8,7 +8,7 @@ import crypto from 'crypto';
 import type { Express, RequestHandler, Request, Response } from 'express';
 import { CrmStore, jarakKm, menitTempuh, type Nasabah } from './crm';
 import { Brankas } from './crmBrankas';
-import { analisisChat, usulSlot, statusKontak, type Analisis } from './crmAi';
+import { analisisChat, usulSlot, statusKontak, ringkasChat, type Analisis } from './crmAi';
 import { daftarChat, ambilChat, antreKirim, batalKirim, hasilKirim, antreanKirim } from './crmWa';
 
 export interface DepsCrm { app: Express; requireToken: RequestHandler; dataDir: string; tanya: (prompt: string) => Promise<string>; kabari: (t: string) => Promise<any>; waStatus: () => boolean }
@@ -98,6 +98,16 @@ export function pasangCrm(d: DepsCrm) {
         analisis[n.id] = { at: Date.now(), untuk: last?.id || '', hasil }; simpanAnalisis();
         for (const t of hasil.tangkap) crm.tambahUsulan({ nasabahId: n.id, jenis: t.jenis as any, isi: t.data || {}, ringkas: t.ringkas, dari: 'chat' });
         return { analisis: analisis[n.id], usulan: crm.data.usulan.filter((u) => u.nasabahId === n.id) };
+    }));
+    app.post('/api/kantor/crm/chat/:jid/ringkas', rt, (req, res) => jawabA(res, async () => {
+        const jid = String(req.params.jid); const n = crm.olehJid(jid);
+        if (!n) throw new Error('Tautkan chat ini ke nasabah dulu.');
+        const chat = ambilChat(dataDir, jid, 300);
+        if (!chat.length) throw new Error('Belum ada percakapan untuk diringkas.');
+        const teks = await ringkasChat(n, chat, d.tanya);
+        if (!teks) throw new Error('AI belum bisa meringkas, coba lagi.');
+        n.ringkasan = { teks, at: Date.now(), sampai: chat[chat.length - 1].id }; crm.simpan();
+        return { ringkasan: n.ringkasan };
     }));
     app.post('/api/kantor/crm/chat/:jid/kirim', rt, (req, res) => jawab(res, () => {
         const jid = String(req.params.jid), teks = String(req.body?.teks || '').trim();

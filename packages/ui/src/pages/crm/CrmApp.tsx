@@ -39,7 +39,7 @@ export function CrmApp() {
             {!d && !q.error && <div className="fin-empty">Memuat CRM…</div>}
             {d && (<>
                 {tab === 'hari' && <HariIni d={d} buka={setDetail} keChat={keChat} ke={(t) => setTab(t as Tab)} />}
-                {tab === 'chat' && <ChatCrm d={d} muat={muat} bukaNasabah={setDetail} jidAwal={chatJid} />}
+                {tab === 'chat' && <ChatCrm d={d} muat={muat} jidAwal={chatJid} aksi={{ edit: (n) => setForm(n), janjian: (n) => setJanji({ n }), checkin: setCheckin, keRelasi: (id) => { setPusatRelasi(id); setTab('relasi'); } }} />}
                 {tab === 'nasabah' && <DaftarNasabah d={d} buka={setDetail} baru={() => setForm({})} />}
                 {tab === 'pipeline' && <Pipeline d={d} muat={muat} buka={setDetail} />}
                 {tab === 'proses' && <ProsesView d={d} muat={muat} buka={setDetail} />}
@@ -49,7 +49,7 @@ export function CrmApp() {
                 {tab === 'produk' && <ProdukView d={d} muat={muat} />}
                 {tab === 'atur' && <Pengaturan d={d} muat={muat} />}
                 {detail && <DetailNasabah id={detail} d={d} muat={muat} onTutup={() => setDetail(null)} keChat={keChat} edit={(n) => setForm(n)} janjian={(n) => setJanji({ n })} checkin={setCheckin} keRelasi={(id) => { setDetail(null); setPusatRelasi(id); setTab('relasi'); }} />}
-                {form && <FormNasabah awal={form} onTutup={() => setForm(null)} onSimpan={(n) => { setForm(null); muat(); setDetail(n.id); }} />}
+                {form && <FormNasabah daftar={d.nasabah} awal={form} onTutup={() => setForm(null)} onSimpan={(n) => { setForm(null); muat(); setDetail(n.id); }} />}
                 {janji && <FormJanji d={d} n={janji.n} onTutup={() => setJanji(null)} onSimpan={() => { setJanji(null); muat(); }} />}
                 {checkin && <FormCheckin n={checkin} onTutup={() => setCheckin(null)} onSimpan={() => { setCheckin(null); muat(); }} />}
             </>)}

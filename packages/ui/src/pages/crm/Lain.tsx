@@ -3,7 +3,7 @@ import { apiGet, apiPost } from '../../kantor/connection';
 import { Ikon } from '../../components/Ikon';
 import { konfirmasi } from '../../components/Konfirmasi';
 import { useKembali } from '../../kantor/kembali';
-import { DataCrm, EventCrm, Produk, Segmen, SEGMEN, Avatar, Kosong, Lembar, tglPendek, jamDari } from './data';
+import { DataCrm, EventCrm, Produk, Segmen, SEGMEN, KELOMPOK, KATEGORI, masukKelompok, Avatar, Kosong, Lembar, tglPendek, jamDari } from './data';
 
 /* ── Event nasabah ─────────────────────────────────────── */
 const STATUS_U = { diundang: 'Diundang', ikut: 'Ikut', tidak: 'Tidak bisa', hadir: 'Hadir' } as const;
@@ -36,7 +36,7 @@ function FormEvent({ d, awal, onTutup, onSimpan }: { d: DataCrm; awal: Partial<E
                 <label className="cr-f"><span>Kuota (opsional)</span><input className="input" inputMode="numeric" value={f.kuota || ''} onChange={(e) => setF({ ...f, kuota: e.target.value.replace(/\D/g, '') })} /></label>
                 <label className="cr-f lebar"><span>Tempat</span><input className="input" value={f.tempat || ''} onChange={(e) => setF({ ...f, tempat: e.target.value })} /></label>
                 <label className="cr-f lebar"><span>Undang yang hobinya (pisahkan koma)</span><input className="input" placeholder="padel, tenis" value={f.hobiTeks} onChange={(e) => setF({ ...f, hobiTeks: e.target.value })} />{semuaHobi.length > 0 && <div className="cr-chip kecil">{semuaHobi.slice(0, 20).map((h) => <button type="button" key={h} onClick={() => setF({ ...f, hobiTeks: [...new Set([...String(f.hobiTeks).split(',').map((x: string) => x.trim()).filter(Boolean), h])].join(', ') })}>{h}</button>)}</div>}</label>
-                <div className="cr-f lebar"><span>Segmen (kosong = semua)</span><div className="cr-chip kecil">{(['prioritas', 'aktif', 'prospek'] as Segmen[]).map((s) => { const on = (f.saring?.segmen || []).includes(s); return <button type="button" key={s} className={on ? 'on' : ''} onClick={() => setF({ ...f, saring: { ...(f.saring || {}), segmen: on ? f.saring.segmen.filter((x: string) => x !== s) : [...(f.saring?.segmen || []), s] } })}>{SEGMEN[s]}</button>; })}</div></div>
+                <div className="cr-f lebar"><span>Segmen (kosong = semua)</span><div className="cr-chip kecil">{KELOMPOK.map(({ k: s, label }) => { const on = (f.saring?.segmen || []).includes(s); return <button type="button" key={s} className={on ? 'on' : ''} onClick={() => setF({ ...f, saring: { ...(f.saring || {}), segmen: on ? f.saring.segmen.filter((x: string) => x !== s) : [...(f.saring?.segmen || []), s] } })}>{label}</button>; })}</div></div>
                 <label className="cr-f lebar"><span>Catatan</span><input className="input" value={f.catatan || ''} onChange={(e) => setF({ ...f, catatan: e.target.value })} /></label>
             </div>
         </Lembar>
@@ -45,7 +45,7 @@ function FormEvent({ d, awal, onTutup, onSimpan }: { d: DataCrm; awal: Partial<E
 function DetailEvent({ e, d, muat, kembali, buka, ubah }: { e: EventCrm; d: DataCrm; muat: () => void; kembali: () => void; buka: (id: string) => void; ubah: () => void }) {
     useKembali(true, kembali);
     const hobi = (e.saring.hobi || []).map((h) => h.toLowerCase()), seg = e.saring.segmen || [];
-    const calon = d.nasabah.filter((n) => !e.undangan[n.id] && (!hobi.length || n.hobi.some((h) => hobi.some((x) => h.toLowerCase().includes(x)))) && (!seg.length || seg.includes(n.segmen)));
+    const calon = d.nasabah.filter((n) => !e.undangan[n.id] && (!hobi.length || n.hobi.some((h) => hobi.some((x) => h.toLowerCase().includes(x)))) && (!seg.length || seg.some((k) => masukKelompok(n, k as any))));
     const diundang = d.nasabah.filter((n) => e.undangan[n.id]);
     const [pilih, setPilih] = useState<Set<string>>(new Set());
     const [draf, setDraf] = useState<Record<string, string>>({});
@@ -75,7 +75,7 @@ function DetailEvent({ e, d, muat, kembali, buka, ubah }: { e: EventCrm; d: Data
                 <section className="sb-card">
                     <h3 className="cr-h3">Calon undangan <small>{calon.length} cocok{hobi.length ? ` (hobi: ${hobi.join(', ')})` : ''}</small></h3>
                     {!calon.length && <p className="cr-redup">Tidak ada lagi nasabah yang cocok. Tambah hobi di profil nasabah supaya muncul di sini.</p>}
-                    {calon.map((n) => <label key={n.id} className="cr-baris tipis pilih"><input type="checkbox" checked={pilih.has(n.id)} onChange={(ev) => { const s = new Set(pilih); ev.target.checked ? s.add(n.id) : s.delete(n.id); setPilih(s); }} /><Avatar n={n} size={32} /><span className="cr-baris-isi"><b>{n.nama}</b><small>{n.hobi.join(', ')} · {SEGMEN[n.segmen]}</small></span></label>)}
+                    {calon.map((n) => <label key={n.id} className="cr-baris tipis pilih"><input type="checkbox" checked={pilih.has(n.id)} onChange={(ev) => { const s = new Set(pilih); ev.target.checked ? s.add(n.id) : s.delete(n.id); setPilih(s); }} /><Avatar n={n} size={32} /><span className="cr-baris-isi"><b>{n.nama}</b><small>{n.hobi.join(', ')} · {n.prioritas ? 'Prioritas · ' : ''}{KATEGORI[n.kategori]}</small></span></label>)}
                     {calon.length > 0 && <div className="cr-ev-aksi"><button className="cr-link" onClick={() => setPilih(new Set(calon.map((n) => n.id)))}>Pilih semua</button><button className="btn primary" disabled={!pilih.size} onClick={async () => { await set(Object.fromEntries([...pilih].map((id) => [id, 'diundang']))); setPilih(new Set()); }}>Masukkan {pilih.size || ''} ke daftar undangan</button></div>}
                 </section>
                 <section className="sb-card">

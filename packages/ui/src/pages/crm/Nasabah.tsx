@@ -3,21 +3,22 @@ import { apiPost } from '../../kantor/connection';
 import { Ikon } from '../../components/Ikon';
 import { konfirmasi } from '../../components/Konfirmasi';
 import { useKembali } from '../../kantor/kembali';
-import { DataCrm, Nasabah, Keluarga, SEGMEN, JENIS, TAHAP, Avatar, TitikKontak, TombolFoto, Lembar, Kosong, sejak, useFoto, tglPendek, jamDari, Segmen } from './data';
+import { DataCrm, Nasabah, Keluarga, KATEGORI, KELOMPOK, Kelompok, masukKelompok, LabelKelompok, TAHAP, Avatar, TitikKontak, TombolFoto, Lembar, Kosong, sejak, useFoto, tglPendek, jamDari } from './data';
+import { PetaSurya } from './Kerja';
 
 /* ── Daftar nasabah ─────────────────────────────────────── */
 type Urut = 'sapa' | 'nama' | 'baru';
 export function DaftarNasabah({ d, buka, baru }: { d: DataCrm; buka: (id: string) => void; baru: () => void }) {
     const [q, setQ] = useState('');
-    const [seg, setSeg] = useState<Segmen | ''>('');
+    const [seg, setSeg] = useState<Kelompok | ''>('');
     const [urut, setUrut] = useState<Urut>('sapa');
     const xs = useMemo(() => {
         const s = q.trim().toLowerCase();
-        const f = d.nasabah.filter((n) => (!seg || n.segmen === seg) && (!s || [n.nama, n.panggilan, n.pekerjaan, n.kantor, ...n.hobi, ...n.produk, ...n.keluarga.map((k) => k.nama)].some((v) => v && v.toLowerCase().includes(s))));
+        const f = d.nasabah.filter((n) => (!seg || masukKelompok(n, seg)) && (!s || [n.nama, n.panggilan, n.pekerjaan, n.kantor, n.bidangUsaha, ...n.hobi, ...n.produk, ...n.keluarga.map((k) => k.nama)].some((v) => v && v.toLowerCase().includes(s))));
         const nilai = (n: Nasabah) => (n.kontak.hChat ?? 9999) / Math.max(1, n.kontak.batas);
         return f.sort((a, b) => (urut === 'nama' ? a.nama.localeCompare(b.nama) : urut === 'baru' ? b.id.localeCompare(a.id) : nilai(b) - nilai(a)));
     }, [d.nasabah, q, seg, urut]);
-    const hitung = (s: Segmen) => d.nasabah.filter((n) => n.segmen === s).length;
+    const hitung = (k: Kelompok) => d.nasabah.filter((n) => masukKelompok(n, k)).length;
     return (
         <section className="cr-sec">
             <div className="cr-alat">
@@ -26,7 +27,7 @@ export function DaftarNasabah({ d, buka, baru }: { d: DataCrm; buka: (id: string
             </div>
             <div className="cr-chip">
                 <button className={!seg ? 'on' : ''} onClick={() => setSeg('')}>Semua <small>{d.nasabah.length}</small></button>
-                {(['prioritas', 'aktif', 'prospek'] as Segmen[]).map((s) => <button key={s} className={seg === s ? 'on' : ''} onClick={() => setSeg(s)}>{SEGMEN[s]} <small>{hitung(s)}</small></button>)}
+                {KELOMPOK.map(({ k, label }) => <button key={k} className={seg === k ? 'on' : ''} onClick={() => setSeg(k)}>{label} <small>{hitung(k)}</small></button>)}
                 <span className="cr-chip-sp" />
                 <select className="cr-pilih" value={urut} onChange={(e) => setUrut(e.target.value as Urut)} aria-label="Urutkan">
                     <option value="sapa">Paling lama tidak dihubungi</option><option value="nama">Nama A–Z</option><option value="baru">Terbaru ditambahkan</option>
@@ -44,8 +45,8 @@ function BarisNasabah({ n, d, onClick }: { n: Nasabah; d: DataCrm; onClick: () =
         <button className="cr-baris" onClick={onClick}>
             <Avatar n={n} size={44} />
             <span className="cr-baris-isi">
-                <b>{n.nama}{n.segmen === 'prioritas' && <em className="cr-seg prio">Prioritas</em>}</b>
-                <small>{[n.pekerjaan || JENIS[n.jenis], n.hobi.slice(0, 2).join(', ')].filter(Boolean).join(' · ')}</small>
+                <b>{n.nama}<LabelKelompok n={n} /></b>
+                <small>{[n.bidangUsaha || n.pekerjaan || n.kantor, n.hobi.slice(0, 2).join(', ')].filter(Boolean).join(' · ')}</small>
                 <span className="cr-baris-meta">
                     <span><TitikKontak k={n.kontak} /> chat {sejak(n.terakhirChat)}</span>
                     {pel > 0 && <span>{pel} peluang</span>}
@@ -58,9 +59,9 @@ function BarisNasabah({ n, d, onClick }: { n: Nasabah; d: DataCrm; onClick: () =
 }
 
 /* ── Form nasabah ───────────────────────────────────────── */
-export function FormNasabah({ awal, onTutup, onSimpan }: { awal?: Partial<Nasabah>; onTutup: () => void; onSimpan: (n: Nasabah) => void }) {
+export function FormNasabah({ awal, onTutup, onSimpan, daftar }: { awal?: Partial<Nasabah>; onTutup: () => void; onSimpan: (n: Nasabah) => void; daftar?: Nasabah[] }) {
     useKembali(true, onTutup);
-    const [f, setF] = useState<any>(() => ({ jenis: 'perorangan', segmen: 'prospek', hobi: [], keluarga: [], ...awal, hobiTeks: (awal?.hobi || []).join(', '), ultah: awal?.ultah || '' }));
+    const [f, setF] = useState<any>(() => ({ kategori: 'individu', prioritas: false, hobi: [], keluarga: [], ...awal, hobiTeks: (awal?.hobi || []).join(', '), ultah: awal?.ultah || '' }));
     const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
     const set = (k: string, v: any) => setF((x: any) => ({ ...x, [k]: v }));
     const simpan = async () => {
@@ -80,10 +81,13 @@ export function FormNasabah({ awal, onTutup, onSimpan }: { awal?: Partial<Nasaba
                 <label className="cr-f lebar"><span>Nama lengkap</span><input className="input" value={f.nama || ''} onChange={(e) => set('nama', e.target.value)} autoFocus /></label>
                 <label className="cr-f"><span>Dipanggil</span><input className="input" placeholder="Pak Budi, Koh Andi…" value={f.panggilan || ''} onChange={(e) => set('panggilan', e.target.value)} /></label>
                 <label className="cr-f"><span>Nomor WhatsApp</span><input className="input" inputMode="tel" placeholder="0812…" value={f.wa || ''} onChange={(e) => set('wa', e.target.value)} /></label>
-                <label className="cr-f"><span>Jenis</span><select className="select" value={f.jenis} onChange={(e) => set('jenis', e.target.value)}>{Object.entries(JENIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-                <label className="cr-f"><span>Segmen</span><select className="select" value={f.segmen} onChange={(e) => set('segmen', e.target.value)}>{Object.entries(SEGMEN).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+                <label className="cr-f"><span>Segmen</span><select className="select" value={f.kategori} onChange={(e) => set('kategori', e.target.value)}>{Object.entries(KATEGORI).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+                <label className="cr-saklar cr-f-saklar"><input type="checkbox" checked={!!f.prioritas} onChange={(e) => set('prioritas', e.target.checked)} /><span><b>Nasabah Prioritas</b><small>Bisa bersamaan dengan Pebisnis/Payroll</small></span></label>
                 <label className="cr-f"><span>Pekerjaan / jabatan</span><input className="input" value={f.pekerjaan || ''} onChange={(e) => set('pekerjaan', e.target.value)} /></label>
                 <label className="cr-f"><span>Kantor / nama usaha</span><input className="input" value={f.kantor || ''} onChange={(e) => set('kantor', e.target.value)} /></label>
+                <label className="cr-f"><span>Bidang usaha</span><input className="input" placeholder="mis. kafe, toko bangunan, sawit" value={f.bidangUsaha || ''} onChange={(e) => set('bidangUsaha', e.target.value)} /></label>
+                <label className="cr-f"><span>Awal kenal dari</span><input className="input" placeholder="mis. event cabang 2024, walk-in" value={f.kenalDari || ''} onChange={(e) => set('kenalDari', e.target.value)} /></label>
+                <label className="cr-f lebar"><span>Dikenalkan oleh nasabah (opsional)</span><select className="select" value={f.kenalLewat || ''} onChange={(e) => set('kenalLewat', e.target.value)}><option value="">—</option>{(daftar || []).filter((x) => x.id !== f.id).map((x) => <option key={x.id} value={x.id}>{x.nama}</option>)}</select><small>Otomatis tercatat di peta relasi sebagai "direferensikan oleh".</small></label>
                 <label className="cr-f"><span>Ulang tahun</span><input className="input" type="date" value={f.ultah || ''} onChange={(e) => set('ultah', e.target.value)} /></label>
                 <label className="cr-f"><span>Enaknya dikunjungi</span><input className="input" placeholder="mis. sore, Sabtu pagi" value={f.jamKunjung || ''} onChange={(e) => set('jamKunjung', e.target.value)} /></label>
                 <label className="cr-f lebar"><span>Hobi (pisahkan koma)</span><input className="input" placeholder="padel, golf, mancing" value={f.hobiTeks} onChange={(e) => set('hobiTeks', e.target.value)} /></label>
@@ -110,8 +114,13 @@ export function FormNasabah({ awal, onTutup, onSimpan }: { awal?: Partial<Nasaba
 }
 
 /* ── Detail nasabah ─────────────────────────────────────── */
-export function DetailNasabah({ id, d, muat, onTutup, keChat, edit, janjian, checkin, keRelasi }: { id: string; d: DataCrm; muat: () => void; onTutup: () => void; keChat: (jid: string) => void; edit: (n: Nasabah) => void; janjian: (n: Nasabah) => void; checkin: (n: Nasabah) => void; keRelasi: (id: string) => void }) {
-    useKembali(true, onTutup);
+export function DetailNasabah(p: { id: string; d: DataCrm; muat: () => void; onTutup: () => void; keChat: (jid: string) => void; edit: (n: Nasabah) => void; janjian: (n: Nasabah) => void; checkin: (n: Nasabah) => void; keRelasi: (id: string) => void }) {
+    useKembali(true, p.onTutup);
+    return <Lembar lebar judul="Nasabah" onTutup={p.onTutup}><ProfilNasabah {...p} /></Lembar>;
+}
+
+/** Isi profil lengkap (dipakai di lembar Nasabah & halaman Profil di chat). */
+export function ProfilNasabah({ id, d, muat, onTutup, keChat, edit, janjian, checkin, keRelasi, diChat }: { id: string; d: DataCrm; muat: () => void; onTutup: () => void; keChat?: (jid: string) => void; edit: (n: Nasabah) => void; janjian: (n: Nasabah) => void; checkin: (n: Nasabah) => void; keRelasi?: (id: string) => void; diChat?: boolean }) {
     const n = d.nasabah.find((x) => x.id === id);
     const [brankas, setBrankas] = useState(false);
     if (!n) return null;
@@ -125,18 +134,18 @@ export function DetailNasabah({ id, d, muat, onTutup, keChat, edit, janjian, che
     const ubahLangsung = async (x: Partial<Nasabah>) => { await apiPost('/api/kantor/crm/nasabah', { id: n.id, ...x }); muat(); };
     const terimaUsulan = async (uid: string, terima: boolean) => { await apiPost(`/api/kantor/crm/usulan/${uid}`, { terima }); muat(); };
     return (
-        <Lembar lebar judul="Nasabah" onTutup={onTutup}>
+        <>
             <div className="cr-det">
                 <header className="cr-det-h">
                     <Avatar n={n} size={72} />
                     <div>
                         <h2>{n.nama}</h2>
-                        <p>{[n.panggilan && `"${n.panggilan}"`, n.pekerjaan, n.kantor].filter(Boolean).join(' · ') || JENIS[n.jenis]}</p>
-                        <div className="cr-det-tag"><em className={`cr-seg ${n.segmen === 'prioritas' ? 'prio' : ''}`}>{SEGMEN[n.segmen]}</em><span><TitikKontak k={n.kontak} /> chat {sejak(n.terakhirChat)}</span><span><TitikKontak k={n.kontak} jenis="kunjung" /> dikunjungi {sejak(n.terakhirKunjungan)}</span></div>
+                        <p>{[n.panggilan && `"${n.panggilan}"`, n.pekerjaan, n.kantor].filter(Boolean).join(' · ') || KATEGORI[n.kategori]}</p>
+                        <div className="cr-det-tag"><LabelKelompok n={n} /><span><TitikKontak k={n.kontak} /> chat {sejak(n.terakhirChat)}</span><span><TitikKontak k={n.kontak} jenis="kunjung" /> dikunjungi {sejak(n.terakhirKunjungan)}</span></div>
                     </div>
                 </header>
                 <div className="cr-det-aksi">
-                    <button className="btn primary" disabled={!n.jid} onClick={() => n.jid && keChat(n.jid)} title={n.jid ? '' : 'Isi nomor WA dulu'}><Ikon n="message-circle" /> Chat</button>
+                    {!diChat && keChat && <button className="btn primary" disabled={!n.jid} onClick={() => n.jid && keChat(n.jid)} title={n.jid ? '' : 'Isi nomor WA dulu'}><Ikon n="message-circle" /> Chat</button>}
                     <button className="btn" onClick={() => janjian(n)}><Ikon n="calendar" /> Janji</button>
                     <button className="btn" onClick={() => checkin(n)}><Ikon n="map-pin" /> Check-in</button>
                     <button className="btn" onClick={() => edit(n)}><Ikon n="pencil" /> Ubah</button>
@@ -153,6 +162,9 @@ export function DetailNasabah({ id, d, muat, onTutup, keChat, edit, janjian, che
                     <section className="cr-blok">
                         <h4>Tentang</h4>
                         <dl className="cr-dl">
+                            {n.kantor && <><dt>Kantor / usaha</dt><dd>{n.kantor}{n.bidangUsaha ? ` · ${n.bidangUsaha}` : ''}</dd></>}
+                            {!n.kantor && n.bidangUsaha && <><dt>Bidang usaha</dt><dd>{n.bidangUsaha}</dd></>}
+                            <dt>Awal kenal</dt><dd>{[n.kenalDari, n.kenalLewat && `dikenalkan ${d.nasabah.find((x) => x.id === n.kenalLewat)?.nama || ''}`].filter(Boolean).join(' · ') || '–'}</dd>
                             <dt>Ulang tahun</dt><dd>{n.ultah ? new Date(`${n.ultah}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long' }) : '–'}</dd>
                             <dt>WhatsApp</dt><dd className="mono">{n.wa || '–'}</dd>
                             <dt>Alamat</dt><dd>{n.alamat || '–'}{n.lat != null && <a className="cr-link" href={`https://www.google.com/maps/dir/?api=1&destination=${n.lat},${n.lng}`} target="_blank" rel="noreferrer"> · rute</a>}</dd>
@@ -183,8 +195,9 @@ export function DetailNasabah({ id, d, muat, onTutup, keChat, edit, janjian, che
                         {!jan.length && !kun.length && <p className="cr-redup">Belum ada janji atau kunjungan.</p>}
                     </section>
                     <section className="cr-blok">
-                        <h4>Relasi <button className="cr-link" onClick={() => keRelasi(n.id)}>Lihat peta</button></h4>
-                        {!relasi.length && !balik.length && <p className="cr-redup">Belum ada. Tambah di tab Relasi.</p>}
+                        <h4>Relasi {keRelasi && <button className="cr-link" onClick={() => keRelasi(n.id)}>Buka di tab Relasi</button>}</h4>
+                        {(relasi.length > 0 || balik.length > 0 || n.keluarga.length > 0) && <div className="cr-surya-kecil"><PetaSurya d={d} n={n} /></div>}
+                        {!relasi.length && !balik.length && <p className="cr-redup">Belum ada relasi. Tambah di tab Relasi.</p>}
                         {relasi.map((r, i) => <div key={i} className="cr-mini"><b>{r.n?.nama || r.ke.replace(/^~/, '')}</b><span>{r.jenis}</span></div>)}
                         {balik.map((x) => <div key={x.id} className="cr-mini"><b>{x.nama}</b><span>{x.relasi.find((r) => r.ke === n.id)?.jenis}</span></div>)}
                     </section>
@@ -203,7 +216,7 @@ export function DetailNasabah({ id, d, muat, onTutup, keChat, edit, janjian, che
                 </div>
             </div>
             {brankas && <BrankasLembar n={n} adaPin={d.pinBrankas} onTutup={() => setBrankas(false)} muat={muat} />}
-        </Lembar>
+        </>
     );
 }
 function Kunj({ k }: { k: { at: number; catatan?: string; foto: string[]; hasil?: string } }) {
