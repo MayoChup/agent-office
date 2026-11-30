@@ -39,7 +39,7 @@ function Kolom({ s, hapus, onOpen }: { s: string; hapus?: () => void; onOpen: (s
     const b = d.data?.baris, sk = d.data?.skor || {};
     const pr = b?.x?.proyeksi, best = pr?.target?.find((t: any) => t.nama === pr.terbaik);
     const l = ac.data?.laba?.[s], nL = l ? hariLagi(l.tgl) : null;
-    const h = b ? hitungPutusan({ label: sk.semua?.label, labelFund: sk.fundamental?.label, rsi: b.rsi, peluang: best?.peluang ?? null, harapan: best?.harapan ?? null, stopPct: pr?.stop?.pct ?? null, labaHari: nL, pantul: (d.data as any)?.diskon?.tahap || b.diskon?.tahap || null, H: pr?.horizon ?? null }) : null;
+    const h = b ? hitungPutusan({ label: sk.semua?.label, labelFund: sk.fundamental?.label, rsi: b.rsi, peluang: best?.peluang ?? null, harapan: best?.harapan ?? null, stopPct: pr?.stop?.pct ?? null, labaHari: nL, pantul: (d.data as any)?.diskon?.tahap || b.diskon?.tahap || null, H: pr?.horizon ?? null, cmf: b.x?.cmf ?? null, obv: b.x?.obv ?? null, pantulJenis: (d.data as any)?.diskon?.jenis || b.diskon?.jenis || null }) : null;
     const f = b?.f;
     const sel = (k: string): React.ReactNode => {
         if (!b) return d.error ? '—' : '…';

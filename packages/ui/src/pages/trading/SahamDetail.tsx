@@ -116,7 +116,7 @@ export function SahamDetail({ tanpaKembali, simbol, onBack, H = 20, q = 'h=20', 
 
             {banding && <Bandingkan awal={b.s} onTutup={() => setBanding(false)} onOpen={(x) => { setBanding(false); eventBus.dispatchEvent(new CustomEvent('buka-saham', { detail: { s: x } })); }} />}
             <section className="sb-card gs-card"><GrafikSaham key={b.s} simbol={b.s} /></section>
-            <Putusan volX={b.volX} breakout={!!b.sinyal?.breakout52} pantul={(d as any).diskon || b.diskon || null} s={b.s} harga={b.harga} horizon={(d as any).horizon || pr?.horizon || 20} skor={d.skor as any} rsi={b.rsi} proyeksi={pr as any} dipegang={!!dipegang} onPegang={() => setPegang(true)} />
+            <Putusan volX={b.volX} breakout={!!b.sinyal?.breakout52} cmf={b.x?.cmf ?? null} obv={b.x?.obv ?? null} pantul={(d as any).diskon || b.diskon || null} s={b.s} harga={b.harga} horizon={(d as any).horizon || pr?.horizon || 20} skor={d.skor as any} rsi={b.rsi} proyeksi={pr as any} dipegang={!!dipegang} onPegang={() => setPegang(true)} />
             {pegang && <PegangPosisi simbol={b.s} harga={b.harga} proyeksi={pr as any} kas={null}
                 ai={{ label: all?.label, skor: all?.skor, mode, H, pt: preset?.t || '', pf: preset?.f || '' }}
                 onTutup={() => setPegang(false)} onSelesai={(m) => { setPegang(false); setMsg(m); td.reload(); }} />}

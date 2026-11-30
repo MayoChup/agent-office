@@ -29,11 +29,11 @@ export function targetRealistis(p: Proyeksi | null | undefined): Target | undefi
 
 /** Hitungan Putusan (dipakai kartu Putusan & Kartu sinyal supaya isinya selalu sama). */
 export interface HasilSusun { putus: 'masuk' | 'tunggu' | 'hindari'; J: [string, string]; kapan: string; alasan: string[]; menahan: string[]; tgt: Target | undefined; catatan: string[]; modePantul: boolean; gaya: string }
-export function susunPutusan({ horizon, skor, rsi, proyeksi, pantul, laba, tren, vix, makro, volX, breakout, short }: {
+export function susunPutusan({ horizon, skor, rsi, proyeksi, pantul, laba, tren, vix, makro, volX, breakout, cmf, obv, short }: {
     horizon: number; skor: Partial<Record<'semua' | Fk, Skor | null>>; rsi: number | null | undefined; proyeksi: Proyeksi | null | undefined;
     pantul?: { tahap: 'pantau' | 'zona' | 'balik'; jenis?: 'koreksi' | 'diskon'; dariPuncak: number; alasan: string[] } | null;
     laba?: { tgl: string } | null; tren?: { status: 'kuat' | 'campur' | 'lemah' } | null;
-    vix?: number | null; makro?: Array<{ jenis: string; tgl: string; judul: string }> | null; volX?: number | null; breakout?: boolean; short?: { persen: number | null; hariTutup: number | null } | null;
+    vix?: number | null; makro?: Array<{ jenis: string; tgl: string; judul: string }> | null; volX?: number | null; breakout?: boolean; cmf?: number | null; obv?: number | null; short?: { persen: number | null; hariTutup: number | null } | null;
 }): HasilSusun | null {
     const all = skor.semua;
     if (!all) return null;
@@ -50,6 +50,11 @@ export function susunPutusan({ horizon, skor, rsi, proyeksi, pantul, laba, tren,
     if (remLaba) rem.push(`Laporan laba ${nLaba === 0 ? 'hari ini' : nLaba === 1 ? 'besok' : `${nLaba} hari lagi`} — masih di dalam masa pegang`);
     if (remRsi && !modePantul) rem.push(`Sudah terlalu panas (RSI ${Math.round(rsi!)})`);
     if (remHarapan) rem.push('Secara historis target belum menguntungkan');
+    // Dari uji mundur 4 tahun (118 saham): kedua aturan ini terbukti memperbaiki hasil rata-rata.
+    const remDistribusi = !modePantul && cmf != null && obv != null && cmf < -0.05 && obv < 0;
+    if (remDistribusi) rem.push('Uang besar sedang keluar (CMF negatif & OBV menurun)');
+    const remPantulPanjang = modePantul && pantul!.jenis === 'koreksi' && horizon >= 10;
+    if (remPantulPanjang) rem.push('Pola pantul koreksi hanya unggul untuk pegang ±1 minggu');
     const fundLemah = !modePantul && turun(skor.fundamental?.label);
     const remFund = fundLemah && horizon >= 20;
     if (remFund) rem.push('Bisnisnya lemah — kurang cocok dipegang lama');
@@ -86,6 +91,8 @@ export function susunPutusan({ horizon, skor, rsi, proyeksi, pantul, laba, tren,
         : remLaba ? `Masuk sesudah laporan laba (${tglPendek(laba!.tgl)}) — tunggu reaksi harganya dulu.`
         : modePantul && pantul!.tahap === 'pantau' ? 'Harga masih turun. Masuk saat tahap Mulai berbalik — pasang Alert supaya dikabari.'
         : modePantul && pantul!.tahap === 'zona' ? 'Harga sudah murah. Masuk saat tahap Mulai berbalik — pasang Alert supaya dikabari.'
+        : remPantulPanjang ? 'Secara historis pola pantul ini hanya menguntungkan untuk pegang pendek. Pilih gaya Swing pendek (2–5 hari) di atas.'
+        : remDistribusi ? 'Tunggu aliran dana berbalik masuk (CMF kembali positif) — pasang Alert sinyal.'
         : remRsi ? 'Tunggu harga istirahat dulu — masuk saat RSI kembali di bawah 70.'
         : remFund && rem.length === 1 ? `Bisnisnya lemah untuk dipegang ±${horizon} hari. Kalau hanya mau trading singkat, pilih gaya Swing pendek di atas.`
         : remHarapan ? 'Untuk gaya ini targetnya belum menguntungkan. Coba gaya posisi lain di atas.'
@@ -105,15 +112,15 @@ export function susunPutusan({ horizon, skor, rsi, proyeksi, pantul, laba, tren,
 }
 
 /** Kartu Putusan: satu kesimpulan + kapan masuk, alasan singkat, yang menahan, dan rencana. */
-export function Putusan({ s, harga, horizon, skor, rsi, proyeksi, onPegang, dipegang, pantul, volX, breakout }: {
-    volX?: number | null; breakout?: boolean;
+export function Putusan({ s, harga, horizon, skor, rsi, proyeksi, onPegang, dipegang, pantul, volX, breakout, cmf, obv }: {
+    volX?: number | null; breakout?: boolean; cmf?: number | null; obv?: number | null;
     pantul?: { tahap: 'pantau' | 'zona' | 'balik'; jenis?: 'koreksi' | 'diskon'; dariPuncak: number; alasan: string[] } | null;
     s: string; harga: number; horizon: number; skor: Partial<Record<'semua' | Fk, Skor | null>>; rsi: number | null | undefined; proyeksi: Proyeksi | null | undefined; onPegang: () => void; dipegang: boolean;
 }) {
     const acara = useAcara();
     const tren = useApi<{ status: 'kuat' | 'campur' | 'lemah' }>(`/api/kantor/tren-fund/${encodeURIComponent(s)}`, 0).data;
     const short = useApi<{ short: { persen: number | null; hariTutup: number | null } }>(`/api/kantor/short/${encodeURIComponent(s)}`, 0).data?.short || null;
-    const h = susunPutusan({ horizon, skor, rsi, proyeksi, pantul, laba: acara.data?.laba?.[s] || null, tren, vix: vixKini(), makro: acara.data?.makro || null, volX, breakout, short });
+    const h = susunPutusan({ horizon, skor, rsi, proyeksi, pantul, laba: acara.data?.laba?.[s] || null, tren, vix: vixKini(), makro: acara.data?.makro || null, volX, breakout, cmf, obv, short });
     if (!h) return null;
     const { putus, J, kapan, alasan, menahan, tgt, catatan, modePantul } = h;
     return (

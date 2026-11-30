@@ -354,7 +354,7 @@ function LembarKartu({ onTutup, data }: { onTutup: () => void; data: { isi: IsiK
     const { isi } = data;
     const lengkap: Lengkap = useMemo(() => {
         const harga = (data.candle?.candles || []).filter((c) => (c.sesi || 'reg') === 'reg').map((c) => ({ t: typeof c.t === 'number' ? (c.t < 1e12 ? c.t * 1000 : c.t) : Date.parse(String(c.t)), c: c.c })).filter((c) => Number.isFinite(c.t) && Number.isFinite(c.c));
-        const put = susunPutusan({ horizon: isi.horizon, skor: isi.skor as any, rsi: isi.b.rsi, proyeksi: (isi.b.x?.proyeksi || null) as Proyeksi | null, pantul: isi.pantul, laba: data.laba, tren: data.tren, vix: vixKini(), makro: data.makro, volX: isi.b.volX, breakout: !!isi.b.sinyal?.breakout52, short: data.short });
+        const put = susunPutusan({ horizon: isi.horizon, skor: isi.skor as any, rsi: isi.b.rsi, proyeksi: (isi.b.x?.proyeksi || null) as Proyeksi | null, pantul: isi.pantul, laba: data.laba, tren: data.tren, vix: vixKini(), makro: data.makro, volX: isi.b.volX, breakout: !!isi.b.sinyal?.breakout52, cmf: isi.b.x?.cmf ?? null, obv: isi.b.x?.obv ?? null, short: data.short });
         return { isi, put, musim: data.musim, tren: data.tren, short: data.short, harga, laba: data.laba, waktu: new Date() };
     }, []);
     const cv = useRef<HTMLCanvasElement | null>(null);

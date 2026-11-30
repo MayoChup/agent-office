@@ -34,7 +34,7 @@ function alasanUrut(b: Baris, urut: Urut, faktor: FaktorKey, laba?: Record<strin
 /** Putusan untuk satu baris penyaring (aturan sama dengan kartu Putusan). */
 export function putusanBaris(b: Baris, laba?: Record<string, { tgl: string }>) {
     const pr = b.x?.proyeksi, best = pr?.target.find((t) => t.nama === pr.terbaik), l = laba?.[b.s];
-    return hitungPutusan({ label: b.skor?.semua?.label, labelFund: b.skor?.fundamental?.label, rsi: b.rsi, peluang: best?.peluang ?? null, harapan: best?.harapan ?? null, stopPct: pr?.stop.pct ?? null, labaHari: l ? hariLagi(l.tgl) : null, pantul: b.diskon?.tahap || null, H: pr?.horizon ?? null });
+    return hitungPutusan({ label: b.skor?.semua?.label, labelFund: b.skor?.fundamental?.label, rsi: b.rsi, peluang: best?.peluang ?? null, harapan: best?.harapan ?? null, stopPct: pr?.stop.pct ?? null, labaHari: l ? hariLagi(l.tgl) : null, pantul: b.diskon?.tahap || null, H: pr?.horizon ?? null, cmf: b.x?.cmf ?? null, obv: b.x?.obv ?? null, pantulJenis: b.diskon?.jenis ?? null });
 }
 const nilaiPutusan = (b: Baris, laba?: Record<string, { tgl: string }>) => { const h = putusanBaris(b, laba); return (h.putus === 'masuk' ? 3 : h.putus === 'tunggu' ? 2 : 1) + ((b.skor?.semua?.skor ?? -1) + 1) / 4; };
 const URUT: Array<{ k: Urut; label: string }> = [{ k: 'putusan', label: 'Putusan' }, { k: 'skor', label: 'Skor' }, { k: 'potensi', label: 'Potensi naik' }, { k: 'peluang', label: 'Peluang' }, { k: 'chg1d', label: 'Perubahan' }, { k: 'rsi', label: 'RSI' }, { k: 's', label: 'Kode' }];
