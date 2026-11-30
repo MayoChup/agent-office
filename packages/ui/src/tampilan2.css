@@ -578,3 +578,8 @@
 .cr-wa-kode p { margin: 0; font-size: 14px; line-height: 21px; }
 .cr-wa-kode-isi { font-size: 34px; letter-spacing: 6px; font-weight: 600; padding: 14px 18px; border-radius: 14px; background: var(--aksen-lembut); color: var(--accent); align-self: flex-start; }
 @media (max-width: 767px) { .cr-wa-akun { flex-wrap: wrap; } .cr-wa-nomor { align-items: flex-start; width: 100%; padding-left: 22px; } .cr-wa-kode-isi { font-size: 28px; } }
+/* CRM · dicatat otomatis */
+.cr-oto { display: flex; flex-direction: column; gap: 2px; }
+.cr-oto h5 { margin: 0 0 6px; font-size: 13px; display: flex; gap: 8px; align-items: center; } .cr-oto h5 small { color: var(--faint); font-weight: 400; }
+.cr-oto-baris { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.cr-oto-baris small { color: var(--faint); } .cr-oto-baris .cr-link { flex: none; }

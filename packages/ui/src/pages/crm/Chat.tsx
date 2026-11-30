@@ -3,7 +3,7 @@ import { apiGet, apiPost } from '../../kantor/connection';
 import { useApi } from '../../kantor/api';
 import { useInterval } from '../../kantor/aktif';
 import { Ikon } from '../../components/Ikon';
-import { DataCrm, Nasabah, Usulan, Avatar, Kosong, waktuChat, sejak, KATEGORI, tglPendek, jamDari, Lembar, LembarMenyatu, TAHAP } from './data';
+import { DataCrm, Nasabah, Usulan, Avatar, Kosong, waktuChat, sejak, KATEGORI, tglPendek, jamDari, Lembar, LembarMenyatu, TAHAP, type OtoLog } from './data';
 import { ProfilNasabah, BahanObrolan, MomenHadiah } from './Nasabah';
 import { KartuUcapan, Tema } from './Kartu';
 import { FormJanji, FormCheckin, FormPeluang } from './Kerja';
@@ -164,7 +164,7 @@ function Percakapan({ jid, nama, d, muat, kembali, aksi, menunggu }: { jid: stri
                             <div className="cr-hal-isi">
                                 {hal === 'profil' && <ProfilNasabah id={n.id} d={d} muat={muat} onTutup={() => setHal(null)} diChat edit={aksi.edit} janjian={() => { setHal('janji'); setJanjiForm(true); }} checkin={() => setHal('kunjungan')} keRelasi={aksi.keRelasi} keKartu={() => bukaKartu({})} />}
                                 {hal === 'ringkas' && <HalRingkas n={n} jid={jid} jumlah={isi?.pesan.length || 0} sejakT={isi?.pesan[0]?.waktu} muat={muat} />}
-                                {hal === 'setuju' && <HalSetuju usulan={isi?.usulan || []} menunggu={menunggu} analisis={analisis} n={n} muat={() => { void muatIsi(); muat(); }} keKartu={bukaKartu} />}
+                                {hal === 'setuju' && <HalSetuju usulan={isi?.usulan || []} menunggu={menunggu} analisis={analisis} n={n} d={d} muat={() => { void muatIsi(); muat(); }} keKartu={bukaKartu} keKunjungan={() => setHal('kunjungan')} />}
                                 {hal === 'janji' && !janjiForm && <HalJanji n={n} d={d} isiTeks={(t) => { setTeks(t); setHal(null); }} janjiBaru={() => setJanjiForm(true)} />}
                                 {hal === 'proses' && <HalProses n={n} d={d} isiTeks={(t) => { setTeks(t); setHal(null); }} />}
                                 <LembarMenyatu.Provider value>
@@ -198,7 +198,7 @@ function TungguKirim({ m, onBatal }: { m: Menunggu; onBatal: () => void }) {
     );
 }
 
-const LABEL_U: Record<string, string> = { ucapan: 'Ucapan', janji: 'Janji ketemu', hobi: 'Hobi', keluarga: 'Keluarga', minat: 'Minat produk', keluhan: 'Keluhan', proses: 'Proses', catatan: 'Catatan', produk: 'Produk' };
+const LABEL_U: Record<string, string> = { hariraya: 'Hari raya', selesai: 'Janji selesai', ucapan: 'Ucapan', janji: 'Janji ketemu', hobi: 'Hobi', keluarga: 'Keluarga', minat: 'Minat produk', keluhan: 'Keluhan', proses: 'Proses', catatan: 'Catatan', produk: 'Produk' };
 /** Tampilkan **tebal** dari ringkasan AI. */
 function Tebal({ t }: { t: string }) { return <>{t.split('\n').filter((l) => l.trim()).map((l, i) => <p key={i}>{l.split(/(\*\*[^*]+\*\*)/).map((x, j) => (x.startsWith('**') ? <b key={j}>{x.slice(2, -2)}</b> : x))}</p>)}</>; }
 
@@ -220,22 +220,46 @@ function HalRingkas({ n, jid, jumlah, sejakT, muat }: { n: Nasabah; jid: string;
         </div>
     );
 }
-function HalSetuju({ usulan, menunggu, analisis, n, muat, keKartu }: { usulan: Usulan[]; menunggu: Menunggu[]; analisis?: Analisis; n: Nasabah; muat: () => void; keKartu?: (a: { teks?: string; tema?: Tema; usulId?: string }) => void }) {
+function HalSetuju({ usulan, menunggu, analisis, n, d, muat, keKartu, keKunjungan }: { usulan: Usulan[]; menunggu: Menunggu[]; analisis?: Analisis; n: Nasabah; d: DataCrm; muat: () => void; keKartu?: (a: { teks?: string; tema?: Tema; usulId?: string }) => void; keKunjungan?: () => void }) {
     const terima = async (u: Usulan, ya: boolean) => { await apiPost(`/api/kantor/crm/usulan/${u.id}`, { terima: ya }); muat(); };
     const oto = menunggu.filter((m) => m.otomatis);
     return (
         <div className="cr-hal-blok">
-            {!usulan.length && !oto.length && <Kosong ikon="circle-check" judul="Tidak ada yang perlu disetujui" teks="Janji, info pribadi, dan minat produk yang tertangkap dari chat akan muncul di sini." />}
+            {!usulan.length && !oto.length && <Kosong ikon="circle-check" judul="Tidak ada yang perlu disetujui" teks="Janji dan hal yang butuh keputusan Bapak akan muncul di sini. Info pribadi dari chat langsung tercatat sendiri." />}
             {oto.map((m) => <div key={m.id} className="cr-tangkap"><small>Balasan otomatis menunggu</small><p>"{m.teks}"</p><div><button className="btn" onClick={async () => { await apiPost(`/api/kantor/crm/kirim/${m.id}/batal`, {}); muat(); }}>Batalkan</button></div></div>)}
             {usulan.filter((u) => u.jenis === 'ucapan').map((u) => <KartuUcapanUsul key={u.id} u={u} n={n} muat={muat} keKartu={keKartu} />)}
-            {usulan.filter((u) => u.jenis !== 'ucapan').map((u) => (
+            {usulan.filter((u) => u.jenis === 'selesai').map((u) => (
+                <div key={u.id} className="cr-tangkap">
+                    <small>Janji selesai</small><p>{u.ringkas}</p>
+                    <div><button className="btn" onClick={() => void terima(u, false)}>Tutup</button><button className="btn primary" onClick={() => { void terima(u, false); keKunjungan?.(); }}>Isi hasil</button></div>
+                </div>
+            ))}
+            {usulan.filter((u) => u.jenis !== 'ucapan' && u.jenis !== 'selesai').map((u) => (
                 <div key={u.id} className={`cr-tangkap ${u.jenis}`}>
                     <small>{LABEL_U[u.jenis] || u.jenis}</small><p>{u.ringkas}</p>
                     {u.jenis === 'janji' && u.isi?.mulai && <p className="cr-redup">{tglPendek(u.isi.mulai)} · {jamDari(u.isi.mulai)}{u.isi.tempat ? ` · ${u.isi.tempat}` : ''}</p>}
                     <div><button className="btn" onClick={() => void terima(u, false)}>Abaikan</button><button className="btn primary" onClick={() => void terima(u, true)}>{u.jenis === 'janji' ? 'Setujui & masukkan jadwal' : 'Setujui & catat'}</button></div>
                 </div>
             ))}
+            <DicatatOto log={(d.otoLog || []).filter((o) => o.nasabahId === n.id)} d={d} muat={muat} />
             {analisis && !analisis.ringan && analisis.alasanTidakOtomatis && n.otomatis && <p className="cr-catatan-kecil"><Ikon n="hand" /> Pesan terakhir tidak dibalas otomatis: {analisis.alasanTidakOtomatis}</p>}
+        </div>
+    );
+}
+/** Info yang dicatat otomatis dari chat — masing-masing bisa dibatalkan satu ketuk. */
+export function DicatatOto({ log, d, muat, tampilNama }: { log: OtoLog[]; d: DataCrm; muat: () => void; tampilNama?: boolean }) {
+    const [batal, setBatal] = useState<Record<string, boolean>>({});
+    const xs = [...log].filter((o) => !batal[o.id]).sort((a, b) => b.at - a.at).slice(0, 8);
+    if (!xs.length) return null;
+    return (
+        <div className="cr-oto">
+            <h5><Ikon n="wand-sparkles" /> Dicatat otomatis dari chat <small>14 hari terakhir</small></h5>
+            {xs.map((o) => (
+                <div key={o.id} className="cr-oto-baris">
+                    <span>{tampilNama && <b>{d.nasabah.find((x) => x.id === o.nasabahId)?.nama || ''} · </b>}{o.ringkas}<small> · {sejak(o.at)}</small></span>
+                    {o.jenis !== 'baru' && <button className="cr-link" onClick={async () => { await apiPost(`/api/kantor/crm/oto/${o.id}/batal`, {}); setBatal((b) => ({ ...b, [o.id]: true })); muat(); }}>Batalkan</button>}
+                </div>
+            ))}
         </div>
     );
 }

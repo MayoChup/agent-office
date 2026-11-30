@@ -35,8 +35,9 @@ export interface Kunjungan { id: string; nasabahId: string; at: number; lat?: nu
 export interface Janji { id: string; nasabahId?: string; judul: string; mulai: string; menit: number; tempat?: string; lat?: number; lng?: number; status: 'rencana' | 'selesai' | 'batal'; catatan?: string; dariChat?: boolean; kalender?: string; otoSelesai?: boolean }
 export interface Produk { id: string; nama: string; kelompok: string; untuk: string; poin: string[]; tahap: string[]; batasHari: number[]; dokumen: string[]; larangan?: string[]; faq?: Array<{ q: string; a: string; otomatis?: boolean }> }
 export interface Event { id: string; judul: string; tanggal: string; tempat?: string; kuota?: number; saring: { hobi?: string[]; segmen?: Segmen[] }; undangan: Record<string, 'diundang' | 'ikut' | 'tidak' | 'hadir'>; catatan?: string; dibuat: number }
-export interface Usulan { id: string; nasabahId: string; jenis: 'catatan' | 'hobi' | 'keluarga' | 'janji' | 'minat' | 'keluhan' | 'proses' | 'produk' | 'ucapan'; isi: any; ringkas: string; dari: string; at: number }
-export interface DataCrm { nasabah: Nasabah[]; peluang: Peluang[]; proses: Proses[]; kunjungan: Kunjungan[]; janji: Janji[]; produk: Produk[]; event: Event[]; usulan: Usulan[]; gaya: { contoh: Array<{ usul?: string; kirim: string; at: number }>; catatan: string }; jarak: Record<Segmen, number>; hariRaya: Record<string, string[]>; bahan: Record<string, { tgl: string; isi: Array<{ judul: string; kaitan: string; sapa: string }> }> }
+export interface Usulan { id: string; nasabahId: string; jenis: 'catatan' | 'hobi' | 'keluarga' | 'janji' | 'minat' | 'keluhan' | 'proses' | 'produk' | 'ucapan' | 'hariraya' | 'selesai'; isi: any; ringkas: string; dari: string; at: number }
+export interface OtoLog { id: string; nasabahId: string; at: number; jenis: string; ringkas: string; sebelum: Record<string, any>; peluangId?: string; batal?: boolean }
+export interface DataCrm { otoLog?: OtoLog[]; nasabah: Nasabah[]; peluang: Peluang[]; proses: Proses[]; kunjungan: Kunjungan[]; janji: Janji[]; produk: Produk[]; event: Event[]; usulan: Usulan[]; gaya: { contoh: Array<{ usul?: string; kirim: string; at: number }>; catatan: string }; jarak: Record<Segmen, number>; hariRaya: Record<string, string[]>; bahan: Record<string, { tgl: string; isi: Array<{ judul: string; kaitan: string; sapa: string }> }> }
 
 /** Katalog awal produk funding & transaksi (bisa diubah Pak Rico). Isi poin bersifat umum; detail resmi dari Pustaka produk. */
 const PRODUK_AWAL: Produk[] = [
@@ -74,6 +75,7 @@ export class CrmStore {
         if (!this.d.produk?.length) this.d.produk = PRODUK_AWAL;
         if (!this.d.hariRaya) this.d.hariRaya = HARI_RAYA_AWAL;
         if (!this.d.bahan) this.d.bahan = {};
+        if (!this.d.otoLog) this.d.otoLog = [];
         // Migrasi: segmen lama → kategori + prioritas.
         for (const n of this.d.nasabah) {
             if (!n.kategori) n.kategori = n.jenis === 'perorangan' ? 'individu' : 'pebisnis';
@@ -147,7 +149,7 @@ export class CrmStore {
         if (!this.nasabah(p.nasabahId)) throw new Error('Nasabah tidak ditemukan.');
         if (lama) Object.assign(lama, p); else this.d.peluang.push(p);
         // Closing → produk otomatis tercatat dimiliki nasabah.
-        if (tahap === 'closing') { const n = this.nasabah(p.nasabahId)!; if (!n.produk.includes(p.produk)) n.produk.push(p.produk); }
+        if (tahap === 'closing') { const n = this.nasabah(p.nasabahId)!; if (!n.produk.includes(p.produk)) n.produk.push(p.produk); if (!n.sejakNasabah) n.sejakNasabah = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10); }
         this.simpan(); return p;
     }
     mulaiProses(nasabahId: string, produkId: string, catatan?: string): Proses {

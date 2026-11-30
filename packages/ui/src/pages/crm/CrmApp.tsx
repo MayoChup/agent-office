@@ -38,7 +38,7 @@ export function CrmApp() {
             {q.error && !d && <div className="error">CRM belum bisa dibuka: {q.error}</div>}
             {!d && !q.error && <div className="fin-empty">Memuat CRM…</div>}
             {d && (<>
-                {tab === 'hari' && <HariIni d={d} buka={setDetail} keChat={keChat} ke={(t) => setTab(t as Tab)} />}
+                {tab === 'hari' && <HariIni d={d} buka={setDetail} keChat={keChat} ke={(t) => setTab(t as Tab)} muat={muat} />}
                 {tab === 'chat' && <ChatCrm d={d} muat={muat} jidAwal={chatJid} aksi={{ edit: (n) => setForm(n), janjian: (n) => setJanji({ n }), checkin: setCheckin, keRelasi: (id) => { setPusatRelasi(id); setTab('relasi'); } }} />}
                 {tab === 'nasabah' && <DaftarNasabah d={d} buka={setDetail} baru={() => setForm({})} />}
                 {tab === 'pipeline' && <Pipeline d={d} muat={muat} buka={setDetail} />}

@@ -30,7 +30,8 @@ export interface Janji { id: string; nasabahId?: string; judul: string; mulai: s
 export interface Produk { id: string; nama: string; kelompok: string; untuk: string; poin: string[]; tahap: string[]; batasHari: number[]; dokumen: string[]; larangan?: string[]; faq?: Array<{ q: string; a: string; otomatis?: boolean }> }
 export interface EventCrm { id: string; judul: string; tanggal: string; tempat?: string; kuota?: number; saring: { hobi?: string[]; segmen?: string[] }; undangan: Record<string, 'diundang' | 'ikut' | 'tidak' | 'hadir'>; catatan?: string }
 export interface Usulan { id: string; nasabahId: string; jenis: string; isi: any; ringkas: string; dari: string; at: number }
-export interface DataCrm { nasabah: Nasabah[]; peluang: Peluang[]; proses: Proses[]; kunjungan: Kunjungan[]; janji: Janji[]; produk: Produk[]; event: EventCrm[]; usulan: Usulan[]; jarak: Record<Segmen, number>; hariRaya: Record<string, string[]>; gaya: { catatan: string; jumlahContoh: number }; waTersambung: boolean; pinBrankas: boolean }
+export interface OtoLog { id: string; nasabahId: string; at: number; jenis: string; ringkas: string }
+export interface DataCrm { otoLog?: OtoLog[]; nasabah: Nasabah[]; peluang: Peluang[]; proses: Proses[]; kunjungan: Kunjungan[]; janji: Janji[]; produk: Produk[]; event: EventCrm[]; usulan: Usulan[]; jarak: Record<Segmen, number>; hariRaya: Record<string, string[]>; gaya: { catatan: string; jumlahContoh: number }; waTersambung: boolean; pinBrankas: boolean }
 
 export const TAHAP: Array<{ k: TahapPeluang; label: string }> = [{ k: 'prospek', label: 'Prospek' }, { k: 'dihubungi', label: 'Dihubungi' }, { k: 'presentasi', label: 'Presentasi' }, { k: 'negosiasi', label: 'Negosiasi' }, { k: 'closing', label: 'Closing' }];
 export const SEGMEN: Record<Segmen, string> = { prioritas: 'Prioritas', aktif: 'Pebisnis & payroll', prospek: 'Individu' };

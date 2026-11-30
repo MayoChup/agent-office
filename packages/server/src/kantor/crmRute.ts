@@ -7,7 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import type { Express, RequestHandler, Request, Response } from 'express';
-import { CrmStore, jarakKm, menitTempuh, type Nasabah, type Janji } from './crm';
+import { CrmStore, jarakKm, menitTempuh, segmenDari, type Nasabah, type Janji } from './crm';
 import { Brankas } from './crmBrankas';
 import { analisisChat, usulSlot, statusKontak, ringkasChat, ucapanMomen, bahanObrolan, type Analisis, type Momen } from './crmAi';
 import { NAMA_HARI_RAYA } from './crm';
@@ -29,11 +29,52 @@ export function pasangCrm(d: DepsCrm) {
     try { analisis = JSON.parse(fs.readFileSync(fileAnalisis, 'utf8')); } catch { /* */ }
     const simpanAnalisis = () => { try { fs.writeFileSync(fileAnalisis, JSON.stringify(analisis)); } catch { /* */ } };
     const otoTunggu: Array<{ idKirim: string; nasabahId: string; teks: string; at: number }> = [];
-    /** Hasil "yang AI tangkap" → usulan. Momen hidup (wisuda, sakit, duka…) → draf ucapan siap kirim. */
+    /** Info pribadi dari chat langsung dicatat (bisa dibatalkan satu ketuk). Janji, keluhan, proses & hari raya tetap lewat persetujuan.
+        Momen hidup (wisuda, sakit, duka…) → draf ucapan siap kirim. */
+    const catatOto = (n: Nasabah, jenis: string, ringkas: string, ubah: (n: Nasabah) => string[] | null, peluangId?: () => string | undefined) => {
+        const snap = JSON.parse(JSON.stringify(n));
+        const kolom = ubah(n); if (!kolom || !kolom.length) return;
+        const sebelum = Object.fromEntries(kolom.map((k) => [k, snap[k] === undefined ? null : snap[k]]));
+        n.diubah = Date.now();
+        crm.data.otoLog!.push({ id: `o${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`, nasabahId: n.id, at: Date.now(), jenis, ringkas, sebelum, peluangId: peluangId?.() });
+        crm.data.otoLog = crm.data.otoLog!.slice(-400);
+        crm.simpan();
+    };
+    const tglUltah = (v: any) => { const t = String(v || '').trim(); if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t; if (/^\d{2}-\d{2}$/.test(t)) return `2000-${t}`; return null; }; // tahun tak diketahui → 2000 (kabisat, aman untuk 29 Feb)
     const tangkapKeUsulan = (n: Nasabah, hasil: Analisis) => {
         for (const t of hasil.tangkap) {
-            if (t.jenis === 'momen') { const ucapan = String(t.data?.ucapan || '').trim(); if (ucapan) crm.tambahUsulan({ nasabahId: n.id, jenis: 'ucapan', isi: { teks: ucapan, untuk: `momen:${String(t.data?.peristiwa || t.ringkas).slice(0, 60)}`, judul: 'Momen' }, ringkas: `${t.ringkas} — draf ucapan siap`, dari: 'chat' }); continue; }
-            crm.tambahUsulan({ nasabahId: n.id, jenis: t.jenis as any, isi: t.data || {}, ringkas: t.ringkas, dari: 'chat' });
+            const dt = t.data || {};
+            if (t.jenis === 'momen') { const ucapan = String(dt.ucapan || '').trim(); if (ucapan) crm.tambahUsulan({ nasabahId: n.id, jenis: 'ucapan', isi: { teks: ucapan, untuk: `momen:${String(dt.peristiwa || t.ringkas).slice(0, 60)}`, judul: 'Momen' }, ringkas: `${t.ringkas} — draf ucapan siap`, dari: 'chat' }); continue; }
+            if (t.jenis === 'hobi' && dt.hobi) { const h = String(dt.hobi).slice(0, 60); catatOto(n, 'hobi', t.ringkas, (x) => (x.hobi.some((y) => y.toLowerCase() === h.toLowerCase()) ? null : (x.hobi.push(h), ['hobi']))); continue; }
+            if (t.jenis === 'kesukaan' && dt.kesukaan) { const k = String(dt.kesukaan).slice(0, 80); catatOto(n, 'kesukaan', t.ringkas, (x) => ((x.kesukaan || '').toLowerCase().includes(k.toLowerCase()) ? null : (x.kesukaan = [x.kesukaan, k].filter(Boolean).join(', ').slice(0, 300), ['kesukaan']))); continue; }
+            if (t.jenis === 'usaha' && dt.usaha) { const u = String(dt.usaha).slice(0, 80); catatOto(n, 'usaha', t.ringkas, (x) => { if ((x.bidangUsaha || '').toLowerCase() === u.toLowerCase()) return null; x.bidangUsaha = u; const k = ['bidangUsaha']; if (x.kategori === 'individu') { x.kategori = 'pebisnis'; x.segmen = segmenDari(x); k.push('kategori', 'segmen'); } return k; }); continue; }
+            if (t.jenis === 'ultah') { const tg = tglUltah(dt.tgl); if (tg && !n.ultah) catatOto(n, 'ultah', t.ringkas, (x) => { x.ultah = tg; return ['ultah']; }); continue; }
+            if (t.jenis === 'keluarga' && dt.nama) {
+                catatOto(n, 'keluarga', t.ringkas, (x) => {
+                    const nama = String(dt.nama).slice(0, 60), k = x.keluarga.find((y) => y.nama.toLowerCase() === nama.toLowerCase()), tg = tglUltah(dt.ultah);
+                    if (k) { const baru = { hubungan: dt.hubungan ? String(dt.hubungan).slice(0, 30) : k.hubungan, catatan: dt.catatan ? String(dt.catatan).slice(0, 120) : k.catatan, ultah: tg || k.ultah }; if (baru.hubungan === k.hubungan && baru.catatan === k.catatan && baru.ultah === k.ultah) return null; Object.assign(k, baru); }
+                    else x.keluarga.push({ nama, hubungan: String(dt.hubungan || 'keluarga').slice(0, 30), catatan: dt.catatan ? String(dt.catatan).slice(0, 120) : undefined, ultah: tg || undefined });
+                    return ['keluarga'];
+                });
+                continue;
+            }
+            if (t.jenis === 'minat' && dt.minat) {
+                const m = String(dt.minat).slice(0, 60);
+                const prod = crm.data.produk.find((p) => p.nama.toLowerCase().includes(m.toLowerCase()) || m.toLowerCase().includes(p.nama.toLowerCase().replace(/livin'?\s*/i, '').trim()));
+                let pid: string | undefined;
+                catatOto(n, 'minat', t.ringkas, (x) => {
+                    const k: string[] = [];
+                    if (!(x.minat || []).some((y) => y.toLowerCase() === m.toLowerCase())) { x.minat = [...(x.minat || []), m]; k.push('minat'); }
+                    if (prod && !x.produk.includes(prod.nama) && !crm.data.peluang.some((p) => p.nasabahId === x.id && p.produk === prod.nama && p.tahap !== 'batal' && p.tahap !== 'closing')) {
+                        pid = crm.simpanPeluang({ nasabahId: x.id, produk: prod.nama, tahap: 'prospek', catatan: `Dari chat: ${t.ringkas}`.slice(0, 200) }).id; k.push('_peluang');
+                    }
+                    return k.length ? k.filter((y) => y !== '_peluang').concat(k.includes('minat') ? [] : ['minat']) : null;
+                }, () => pid);
+                continue;
+            }
+            if (t.jenis === 'catatan') { catatOto(n, 'catatan', t.ringkas, (x) => { x.catatan = `${x.catatan ? `${x.catatan}\n` : ''}${hariWib()}: ${t.ringkas}`.slice(-3000); return ['catatan']; }); continue; }
+            if (t.jenis === 'hariraya' && dt.hari && NAMA_HARI_RAYA[dt.hari] && (n.hariRaya || []).includes(dt.hari)) continue;
+            crm.tambahUsulan({ nasabahId: n.id, jenis: t.jenis as any, isi: dt, ringkas: t.ringkas, dari: 'chat' });
         }
     };
     /** Catat ucapan di riwayat & buat draf (usulan) atau kirim otomatis (jeda 10 menit). */
@@ -58,7 +99,7 @@ export function pasangCrm(d: DepsCrm) {
         return {
             nasabah: x.nasabah.map(ringkasNasabah), peluang: x.peluang, proses: x.proses.map((p) => ({ ...p, status: crm.statusProses(p) })),
             kunjungan: x.kunjungan.slice(-300), janji: x.janji.filter((j) => j.mulai >= new Date(Date.now() - 45 * 86400_000).toISOString().slice(0, 10)),
-            produk: x.produk, event: x.event, usulan: x.usulan, jarak: x.jarak, hariRaya: daftarHariRaya(new Date(Date.now() + 7 * 3600_000).getUTCFullYear()), gaya: { catatan: x.gaya.catatan, jumlahContoh: x.gaya.contoh.length },
+            produk: x.produk, event: x.event, usulan: x.usulan, otoLog: (x.otoLog || []).filter((o) => !o.batal && Date.now() - o.at < 14 * 86400_000).slice(-150), jarak: x.jarak, hariRaya: daftarHariRaya(new Date(Date.now() + 7 * 3600_000).getUTCFullYear()), gaya: { catatan: x.gaya.catatan, jumlahContoh: x.gaya.contoh.length },
             waTersambung: d.waStatus(), pinBrankas: brankas.sudahPin(),
         };
     }));
@@ -87,6 +128,14 @@ export function pasangCrm(d: DepsCrm) {
         })();
     };
     app.post('/api/kantor/crm/janji', rt, (req, res) => jawab(res, () => { const j = crm.simpanJanji(req.body || {}); if (!req.body?.id) keKalender(j); return { janji: j }; }));
+    /** Batalkan satu catatan otomatis dari chat (kembalikan isi profil sebelumnya; hapus peluang yang ikut dibuat). */
+    app.post('/api/kantor/crm/oto/:id/batal', rt, (req, res) => jawab(res, () => {
+        const o = (crm.data.otoLog || []).find((x) => x.id === String(req.params.id)); if (!o || o.batal) throw new Error('Catatan tidak ditemukan atau sudah dibatalkan.');
+        const n = crm.nasabah(o.nasabahId);
+        if (n) { for (const [k, v] of Object.entries(o.sebelum)) (n as any)[k] = v === null ? undefined : v; if (!Array.isArray(n.hobi)) n.hobi = []; if (!Array.isArray(n.keluarga)) n.keluarga = []; n.diubah = Date.now(); }
+        if (o.peluangId) crm.data.peluang = crm.data.peluang.filter((p) => p.id !== o.peluangId);
+        o.batal = true; crm.simpan();
+    }));
     app.post('/api/kantor/crm/janji/:id/hapus', rt, (req, res) => jawab(res, () => { crm.data.janji = crm.data.janji.filter((j) => j.id !== req.params.id); crm.simpan(); }));
     app.get('/api/kantor/crm/usul-slot/:id', rt, (req, res) => jawab(res, () => { const n = crm.nasabah(String(req.params.id)); if (!n) throw new Error('Nasabah tidak ditemukan.'); return { slot: usulSlot(crm, n, { menit: Number(req.query.menit) || 60 }) }; }));
     app.post('/api/kantor/crm/produk', rt, (req, res) => jawab(res, () => ({ produk: crm.simpanProduk(req.body || {}) })));
@@ -118,6 +167,8 @@ export function pasangCrm(d: DepsCrm) {
                     hasil = { idKirim: antreKirim(dataDir, n.jid, teks) }; crm.catatGaya(teks, u.isi?.teks);
                     const r = [...(n.riwayatUcapan || [])].reverse().find((x) => x.untuk === dt.untuk); if (r) { r.teks = teks; r.cara = 'draf'; }
                 }
+                else if (u.jenis === 'hariraya' && dt.hari && NAMA_HARI_RAYA[dt.hari]) n.hariRaya = [...new Set([...(n.hariRaya || []), String(dt.hari)])];
+                else if (u.jenis === 'selesai') { /* pengingat hasil kunjungan: cukup ditutup */ }
                 else n.catatan = `${n.catatan ? `${n.catatan}\n` : ''}${hariWib()}: ${u.ringkas}`.slice(-3000);
                 n.diubah = Date.now();
             }
@@ -313,8 +364,18 @@ export function pasangCrm(d: DepsCrm) {
             for (const c of daftarChat(dataDir).slice(0, 200)) {
                 if (jejak[c.jid] === c.terakhir.id) continue;
                 jejak[c.jid] = c.terakhir.id; ubah = true;
-                const n = crm.olehJid(c.jid); if (!n) continue;
+                let n = crm.olehJid(c.jid);
+                // Nomor khusus nasabah: setiap chat otomatis jadi profil nasabah (tanpa menautkan manual).
+                if (!n && d.akunCrm?.() === 'nasabah' && c.jid.endsWith('@s.whatsapp.net')) {
+                    const nomor = c.jid.split('@')[0];
+                    const pertama = ambilChat(dataDir, c.jid, 400)[0];
+                    n = crm.simpanNasabah({ nama: c.nama && !/^\d+$/.test(c.nama) ? c.nama : `0${nomor.replace(/^62/, '')}`, jid: c.jid, wa: nomor, kategori: 'individu', sejakNasabah: hariWib(pertama?.waktu || Date.now()) });
+                    crm.data.otoLog!.push({ id: `o${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`, nasabahId: n.id, at: Date.now(), jenis: 'baru', ringkas: 'Profil dibuat otomatis dari chat pertama', sebelum: {} }); crm.simpan();
+                }
+                if (!n) continue;
                 crm.sentuhChat(n.id, c.terakhir.waktu);
+                // Share-loc dari nasabah → lokasi profil (kalau belum ada).
+                if (!c.terakhir.dariSaya && n.lat == null) { const m = /^\[lokasi (-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)\]/.exec(c.terakhir.teks); if (m) catatOto(n, 'lokasi', 'Lokasi dari share-loc WhatsApp', (x) => { x.lat = +(+m[1]).toFixed(6); x.lng = +(+m[2]).toFixed(6); return ['lat', 'lng']; }); }
                 if (c.terakhir.dariSaya && !c.terakhir.otomatis && !c.terakhir.kantor && Date.now() - c.terakhir.waktu < 10 * 60_000) crm.catatGaya(c.terakhir.teks);
                 if (!c.terakhir.dariSaya && Date.now() - c.terakhir.waktu < 30 * 60_000) {
                     clearTimeout(tunda.get(c.jid));
@@ -324,6 +385,51 @@ export function pasangCrm(d: DepsCrm) {
             if (ubah) fs.writeFileSync(fileJejak, JSON.stringify(jejak));
         } catch (e: any) { console.warn('[CRM] penjaga chat:', e?.message || e); }
     }, 20_000).unref();
+
+    /* ── Rutin 10 menit: foto profil WA, ringkasan chat, janji yang sudah lewat ── */
+    const dirFotoWa = path.join(dataDir, 'crm', 'foto-wa');
+    let rutinJalan = false;
+    async function rutin() {
+        if (rutinJalan) return; rutinJalan = true;
+        try {
+            // Foto profil WhatsApp untuk nasabah yang belum punya foto.
+            for (const n of crm.data.nasabah) {
+                if (n.foto || !n.jid) continue;
+                const nomor = n.jid.split('@')[0], f = path.join(dirFotoWa, `${nomor}.jpg`);
+                if (!fs.existsSync(f)) continue;
+                fs.mkdirSync(dirFoto, { recursive: true });
+                const id = `wa${nomor.replace(/\D/g, '')}.jpg`; fs.copyFileSync(f, path.join(dirFoto, id)); n.foto = id; crm.simpan();
+            }
+            // Ringkasan chat diperbarui sendiri bila ada ≥ 10 pesan baru (atau belum pernah, minimal 6 pesan). Maks 3 per putaran.
+            let jatah = 3;
+            for (const n of crm.data.nasabah) {
+                if (!jatah || !n.jid) continue;
+                const chat = ambilChat(dataDir, n.jid, 300); if (chat.length < 6) continue;
+                const idx = n.ringkasan ? chat.findIndex((m) => m.id === n.ringkasan!.sampai) : -1;
+                const baru = idx < 0 ? chat.length : chat.length - 1 - idx;
+                if (baru < (n.ringkasan ? 10 : 6) || Date.now() - chat[chat.length - 1].waktu < 15 * 60_000) continue; // tunggu percakapan tenang
+                jatah--;
+                try { const teks = await ringkasChat(n, chat, d.tanya); if (teks) { n.ringkasan = { teks, at: Date.now(), sampai: chat[chat.length - 1].id }; crm.simpan(); } } catch (e: any) { console.warn('[CRM] ringkas otomatis:', e?.message || e); }
+            }
+            // Janji yang sudah lewat 1 jam → selesai + tercatat sebagai kunjungan; pengingat isi hasil (boleh dilewati).
+            for (const j of crm.data.janji) {
+                if (j.status !== 'rencana') continue;
+                const mulai = Date.parse(`${j.mulai}:00+07:00`); if (!Number.isFinite(mulai) || Date.now() < mulai + (j.menit + 60) * 60_000) continue;
+                j.status = 'selesai'; j.otoSelesai = true;
+                const n = j.nasabahId ? crm.nasabah(j.nasabahId) : null;
+                const sudahDicatat = n && crm.data.kunjungan.some((k) => k.nasabahId === n.id && Math.abs(k.at - mulai) < 12 * 3600_000);
+                if (n && !sudahDicatat) {
+                    const k = crm.tambahKunjungan({ nasabahId: n.id, at: mulai, hasil: j.judul, catatan: j.tempat ? `Janji di ${j.tempat}` : undefined });
+                    crm.tambahUsulan({ nasabahId: n.id, jenis: 'selesai', isi: { kunjunganId: k.id, janjiId: j.id }, ringkas: `${j.judul} (${j.mulai.slice(11)}) sudah ditandai selesai. Isi hasilnya di Kunjungan kalau perlu.`, dari: 'jadwal' });
+                    if (n.jid) void siapkanUcapan(n, { jenis: 'terimakasih', untuk: k.id, konteks: j.judul }, `Terima kasih atas waktunya (${j.judul})`, false).catch(() => undefined);
+                }
+                crm.simpan();
+            }
+        } catch (e: any) { console.warn('[CRM] rutin:', e?.message || e); }
+        finally { rutinJalan = false; }
+    }
+    setInterval(() => void rutin(), 10 * 60_000).unref();
+    setTimeout(() => void rutin(), 90_000).unref();
 
     return crm;
 }
