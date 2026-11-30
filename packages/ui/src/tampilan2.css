@@ -554,3 +554,4 @@
 .cr-kartu-pratinjau img { width: 100%; border-radius: 16px; display: block; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); }
 .cr-baris.tipis .cr-pil { flex: none; font-style: normal; }
 @media (max-width: 767px) { .cr-momen, .cr-kartu-ucap { grid-template-columns: minmax(0, 1fr); } .cr-kartu-pratinjau img { max-width: 320px; margin: 0 auto; } }
+.cr-lembar-kaki a.btn { text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
