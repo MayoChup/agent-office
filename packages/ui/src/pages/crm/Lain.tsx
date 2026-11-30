@@ -171,7 +171,7 @@ function NomorWa() {
         <div className="cr-wa-akun">
             <span className={`cr-wa-titik ${a.status}`} />
             <div><b>{judul}</b><small>{guna}</small></div>
-            <div className="cr-wa-nomor"><span className="mono">{fmtNomor(a.nomor)}</span><small>{ST[a.status] || a.status}</small></div>
+            <div className="cr-wa-nomor">{a.nomor && <span className="mono">{fmtNomor(a.nomor)}</span>}<small>{ST[a.status] || a.status}</small></div>
         </div>
     );
     if (!info) return null;

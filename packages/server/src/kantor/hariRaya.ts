@@ -70,8 +70,9 @@ export function hariRayaPada(tgl: string): string[] {
     const t = hariRayaTahun(Number(tgl.slice(0, 4)));
     return Object.keys(t).filter((k) => t[k] === tgl);
 }
-/** Untuk tampilan: tanggal tahun ini dan tahun depan per hari raya. */
+/** Untuk tampilan: dua tanggal terdekat yang akan datang per hari raya. */
 export function daftarHariRaya(tahun: number): Record<string, string[]> {
-    const a = hariRayaTahun(tahun), b = hariRayaTahun(tahun + 1);
-    return Object.fromEntries(Object.keys(NAMA_RAYA).map((k) => [k, [a[k], b[k]].filter(Boolean)]));
+    const hariIni = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    const th = [hariRayaTahun(tahun), hariRayaTahun(tahun + 1), hariRayaTahun(tahun + 2)];
+    return Object.fromEntries(Object.keys(NAMA_RAYA).map((k) => [k, th.map((t) => t[k]).filter((x) => x && x >= hariIni).slice(0, 2)]));
 }
