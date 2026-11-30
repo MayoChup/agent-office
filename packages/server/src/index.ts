@@ -73,6 +73,7 @@ import { ambilFedOdds, kalimatFed } from './kantor/fedOdds';
 import { SupplyWeb, rambatan } from './kantor/supplyWeb';
 import { mulaiStatusSumber, daftarSumber } from './kantor/statusSumber';
 import { nilaiExit, type ExitPosisi } from './kantor/sinyalExit';
+import { hitungPutusan } from './kantor/putusan';
 import { HistorySinyal, type StatusH, type Profil } from './kantor/historySinyal';
 import { telegramKirim } from './kantor/telegram';
 import { HermesBridge } from './kantor/hermes';
@@ -1976,6 +1977,52 @@ app.get('/api/kantor/posisi-exit', requireToken, async (_req, res) => {
             fs.writeFileSync(fileExit, JSON.stringify(terkirim));
         } catch (er: any) { console.warn('[Sinyal exit]', er?.message || er); }
     }, 30 * 60_000);
+}
+// Rencana pagi: satu layar untuk mulai hari — posisi perlu perhatian, alert hampir kena, kandidat Layak masuk, pasar & Fed.
+async function rencanaPagi() {
+    const exit = await hitungExit().catch(() => [] as ExitPosisi[]);
+    const laba = await petaLaba().catch(() => new Map<string, { tgl: string }>());
+    const hariKe = (t: string) => Math.round((Date.parse(`${t}T00:00:00Z`) - Date.parse(`${new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 10)}T00:00:00Z`)) / 86400_000);
+    const d: any = screener.data(20);
+    const dipegang = new Set(tradingDesk.load().positions.map((p) => p.symbol));
+    const alertDekat = alertSaham.daftar().alert.filter((a) => a.aktif && (a.jenis === 'harga_atas' || a.jenis === 'harga_bawah') && a.nilai).map((a) => {
+        const h = screener.hargaTerakhir(a.s)?.harga; if (!h) return null;
+        const jarak = ((a.nilai! - h) / h) * 100;
+        return Math.abs(jarak) <= 3 ? { s: a.s, jenis: a.jenis, nilai: a.nilai!, harga: h, jarak: Math.round(jarak * 10) / 10 } : null;
+    }).filter(Boolean);
+    const kandidat = ((d.baris || []) as any[]).filter((b) => !dipegang.has(b.s) && b.skor?.semua).map((b) => {
+        const pr = b.x?.proyeksi, best = pr?.target?.find((t: any) => t.nama === pr.terbaik);
+        const l: any = (laba as any).get?.(b.s);
+        const h = hitungPutusan({ label: b.skor.semua.label, labelFund: b.skor.fundamental?.label, rsi: b.rsi, peluang: best?.peluang ?? null, harapan: best?.harapan ?? null, stopPct: pr?.stop?.pct ?? null, labaHari: l?.tgl ? hariKe(l.tgl) : null, pantul: b.diskon?.tahap || null });
+        return { s: b.s, nama: b.nama, putus: h.putus, pantul: h.pantul, label: b.skor.semua.label, skor: b.skor.semua.skor, harga: b.harga, target: best?.harga ?? null, peluang: best?.peluang ?? null, rr: best?.rr ?? null };
+    }).filter((x) => x.putus === 'masuk').sort((a, b) => b.skor - a.skor).slice(0, 3);
+    const fed = await ambilFedOdds(config.dataDir).then(kalimatFed).catch(() => '');
+    const p = d.pasar || {};
+    return { at: Date.now(), posisi: exit.filter((e) => e.tingkat !== 'aman').map((e) => ({ s: e.symbol, tingkat: e.tingkat, ringkas: e.ringkas, pnl: e.pnlPct })), jumlahPosisi: exit.length,
+        alert: alertDekat, kandidat, pasar: { naik: p.naik ?? null, turun: p.turun ?? null, sektor: (p.sektor || []).slice().sort((a: any, b: any) => b.chg - a.chg).slice(0, 1).concat((p.sektor || []).slice().sort((a: any, b: any) => a.chg - b.chg).slice(0, 1)) }, fed };
+}
+app.get('/api/kantor/rencana-pagi', requireToken, async (_req, res) => {
+    try { res.json({ ok: true, ...(await rencanaPagi()) }); } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
+});
+{
+    const fileRp = path.join(config.dataDir, 'rencana-pagi-kabar.json');
+    setInterval(async () => {
+        const wib = new Date(Date.now() + 7 * 3600_000), tgl = wib.toISOString().slice(0, 10), menit = wib.getUTCHours() * 60 + wib.getUTCMinutes();
+        const hari = wib.getUTCDay(); if (hari === 0 || hari === 1 || menit < 6 * 60 + 35 || menit > 11 * 60) return; // pagi sesudah sesi AS (Sel–Sab WIB)
+        let terakhir = ''; try { terakhir = fs.readFileSync(fileRp, 'utf8').trim(); } catch { /* */ }
+        if (terakhir === tgl) return;
+        try {
+            fs.writeFileSync(fileRp, tgl);
+            const r = await rencanaPagi();
+            const baris = ['☀️ **Rencana hari ini**'];
+            baris.push(r.posisi.length ? `Posisi perlu perhatian: ${r.posisi.map((x) => `${x.s} (${x.ringkas})`).join('; ')}.` : `Posisi: ${r.jumlahPosisi ? `semua ${r.jumlahPosisi} aman` : 'belum ada'}.`);
+            if (r.alert.length) baris.push(`Alert hampir kena: ${r.alert.map((a: any) => `${a.s} ${a.jarak > 0 ? '+' : ''}${a.jarak}% lagi ke $${a.nilai}`).join('; ')}.`);
+            baris.push(r.kandidat.length ? `Kandidat Layak masuk: ${r.kandidat.map((k) => `${k.s}${k.pantul ? ' (pantul)' : ''}`).join(', ')}.` : 'Belum ada kandidat baru yang Layak masuk.');
+            if (r.fed) baris.push(r.fed);
+            baris.push('Rincian di Trading → Daily Recap. Prediksi statistik, bukan saran beli/jual.');
+            await kabarDari('trading')(baris.join('\n'));
+        } catch (e: any) { console.warn('[Rencana pagi]', e?.message || e); }
+    }, 10 * 60_000);
 }
 app.get('/api/kantor/risk-xray', requireToken, async (_req, res) => {
     try {

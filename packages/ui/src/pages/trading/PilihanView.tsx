@@ -1,4 +1,5 @@
 import { Bintang } from './Bintang';
+import { hitungPutusan } from './putusanLogic';
 import { PitaRekor } from './PitaRekor';
 import { TandaSqueeze } from './ShortPressure';
 import { LencanaAlert } from './AlertSaham';
@@ -12,15 +13,16 @@ import { Info, InfoKamus } from './InfoI';
 import * as K from './kamus';
 import { cocokCari } from './aliasSaham';
 import { TambahSaham } from './TambahSaham';
-import { TandaLaba, PitaAcara, useSaringLaba } from './Acara';
+import { TandaLaba, PitaAcara, useSaringLaba, useAcara, hariLagi } from './Acara';
 import { TandaLemah, useUntungTerbukti } from './SisiJual';
 /** Label sinyal dalam huruf kalimat (Beli kuat, Tahan, …). */
 const kalimat = (l: string) => l.charAt(0).toUpperCase() + l.slice(1).toLowerCase();
-type Urut = 'skor' | 'chg1d' | 'potensi' | 'peluang' | 'rsi' | 's';
-const INFO_URUT = 'Urutkan menentukan saham mana yang tampil paling atas.\n\nSkor: skor sinyal 0–100 untuk faktor yang dipilih di Filter. Paling atas = sinyal beli terkuat, paling bawah = sinyal jual terkuat.\n\nPotensi naik: persen jarak harga sekarang ke target terbaik (★) dalam horison sinyal. Paling atas = ruang naik terbesar, tapi belum tentu peluangnya tinggi.\n\nPeluang: seberapa sering harga naik dalam horison sinyal pada hari-hari dengan kondisi serupa setahun terakhir. Paling atas = paling sering naik.\n\nPerubahan: naik/turun pada penutupan terakhir. Paling atas = naik paling besar, paling bawah = turun paling dalam.\n\nRSI: momentum 0–100. Paling atas = RSI tertinggi (di atas 70 = jenuh beli, rawan koreksi). Paling bawah = RSI terendah (di bawah 30 = jenuh jual, bisa pantul).\n\nKode: urut abjad.\n\nTiap kartu menampilkan posisinya: urutan ke berapa dan angka yang dipakai untuk mengurutkan. Prediksi statistik, bukan saran beli/jual.';
+type Urut = 'putusan' | 'skor' | 'chg1d' | 'potensi' | 'peluang' | 'rsi' | 's';
+const INFO_URUT = 'Urutkan menentukan saham mana yang tampil paling atas.\n\nPutusan (bawaan): Layak masuk dulu, lalu Tunggu dulu, lalu Hindari — sama dengan kartu Putusan di halaman saham (skor gabungan + rem: laporan laba ≤3 hari, RSI ≥75, peluang target kecil, stop terlalu jauh; pola pantul dinilai dari tahapnya). Di dalam tiap kelompok, skor tertinggi di atas.\n\nSkor: skor sinyal 0–100 untuk faktor yang dipilih di Filter. Paling atas = sinyal beli terkuat, paling bawah = sinyal jual terkuat.\n\nPotensi naik: persen jarak harga sekarang ke target terbaik (★) dalam horison sinyal. Paling atas = ruang naik terbesar, tapi belum tentu peluangnya tinggi.\n\nPeluang: seberapa sering harga naik dalam horison sinyal pada hari-hari dengan kondisi serupa setahun terakhir. Paling atas = paling sering naik.\n\nPerubahan: naik/turun pada penutupan terakhir. Paling atas = naik paling besar, paling bawah = turun paling dalam.\n\nRSI: momentum 0–100. Paling atas = RSI tertinggi (di atas 70 = jenuh beli, rawan koreksi). Paling bawah = RSI terendah (di bawah 30 = jenuh jual, bisa pantul).\n\nKode: urut abjad.\n\nTiap kartu menampilkan posisinya: urutan ke berapa dan angka yang dipakai untuk mengurutkan. Prediksi statistik, bukan saran beli/jual.';
 const INFO_FILTER = 'Filter menyaring saham yang tampil.\n\nFaktor: dasar skor sinyal. Semua = gabungan teknikal, fundamental, berita & whales. Pilih satu faktor untuk melihat sinyal dari sudut itu saja.\n\nSinyal: hanya tampilkan label tertentu (Beli kuat, Beli, Tahan, Jual, Jual kuat).\n\nSektor: Sorotan = saham di watchlist + 18 saham dengan sinyal paling kuat (beli maupun jual). Semua = seluruh saham. Atau pilih satu sektor.\n\nKotak "Sembunyikan yang laporan labanya ≤ 5 hari" menyembunyikan saham yang sebentar lagi rilis laporan laba, karena harganya bisa bergerak liar.';
 /** Kenapa saham ini berada di urutan ke-n: angka yang dipakai untuk mengurutkan + artinya. */
-function alasanUrut(b: Baris, urut: Urut, faktor: FaktorKey): string {
+function alasanUrut(b: Baris, urut: Urut, faktor: FaktorKey, laba?: Record<string, { tgl: string }>): string {
+    if (urut === 'putusan') { const h = putusanBaris(b, laba); const sk = b.skor?.semua; return `${h.putus === 'masuk' ? '✅ Layak masuk' : h.putus === 'hindari' ? '⛔ Hindari' : '⏸ Tunggu dulu'}${h.pantul ? ' (pantul)' : ''}${sk ? ` · skor ${skorBar(sk.skor)}/100` : ''}${h.rem.includes('laba') ? ' · laporan laba dekat' : h.rem.includes('rsi') && !h.pantul ? ' · RSI panas' : ''}`; }
     const pr = b.x?.proyeksi, best = pr?.target.find((t) => t.nama === pr.terbaik);
     if (urut === 'skor') { const sk = b.skor?.[faktor]; return sk ? `skor ${skorBar(sk.skor)}/100 · ${kalimat(sk.label).toLowerCase()}` : 'skor belum ada'; }
     if (urut === 'potensi') return best && pr ? `potensi +${best.pct.toLocaleString('id-ID', { maximumFractionDigits: 1 })}% ke target ${best.nama.toLowerCase()} (peluang ${best.peluang}%)` : 'target belum ada';
@@ -29,12 +31,19 @@ function alasanUrut(b: Baris, urut: Urut, faktor: FaktorKey): string {
     if (urut === 'rsi') { const r = b.rsi; return r == null ? 'RSI belum ada' : `RSI ${Math.round(r)} · ${r >= 70 ? 'jenuh beli, rawan koreksi' : r <= 30 ? 'jenuh jual, bisa pantul' : r >= 55 ? 'momentum naik' : r <= 45 ? 'momentum melemah' : 'netral'}`; }
     return 'urut abjad';
 }
-const URUT: Array<{ k: Urut; label: string }> = [{ k: 'skor', label: 'Skor' }, { k: 'potensi', label: 'Potensi naik' }, { k: 'peluang', label: 'Peluang' }, { k: 'chg1d', label: 'Perubahan' }, { k: 'rsi', label: 'RSI' }, { k: 's', label: 'Kode' }];
+/** Putusan untuk satu baris penyaring (aturan sama dengan kartu Putusan). */
+function putusanBaris(b: Baris, laba?: Record<string, { tgl: string }>) {
+    const pr = b.x?.proyeksi, best = pr?.target.find((t) => t.nama === pr.terbaik), l = laba?.[b.s];
+    return hitungPutusan({ label: b.skor?.semua?.label, labelFund: b.skor?.fundamental?.label, rsi: b.rsi, peluang: best?.peluang ?? null, harapan: best?.harapan ?? null, stopPct: pr?.stop.pct ?? null, labaHari: l ? hariLagi(l.tgl) : null, pantul: b.diskon?.tahap || null });
+}
+const nilaiPutusan = (b: Baris, laba?: Record<string, { tgl: string }>) => { const h = putusanBaris(b, laba); return (h.putus === 'masuk' ? 3 : h.putus === 'tunggu' ? 2 : 1) + ((b.skor?.semua?.skor ?? -1) + 1) / 4; };
+const URUT: Array<{ k: Urut; label: string }> = [{ k: 'putusan', label: 'Putusan' }, { k: 'skor', label: 'Skor' }, { k: 'potensi', label: 'Potensi naik' }, { k: 'peluang', label: 'Peluang' }, { k: 'chg1d', label: 'Perubahan' }, { k: 'rsi', label: 'RSI' }, { k: 's', label: 'Kode' }];
 
 export function PilihanView({ data, faktor, setFaktor, onOpen, watchlist }: { data: ScreenerData; faktor: FaktorKey; setFaktor: (f: FaktorKey) => void; onOpen: (s: string) => void; watchlist: string[] }) {
     const [label, setLabel] = useState<Label | 'Semua'>('Semua');
     const [sektor, setSektor] = useState<string>('Sorotan');
-    const [urut, setUrut] = useState<Urut>('skor');
+    const [urut, setUrut] = useState<Urut>('putusan');
+    const acaraP = useAcara();
     const [q, setQ] = useState('');
     const [mode, setMode] = useState<'grid' | 'list'>('grid');
     const [batas, setBatas] = useState(24);
@@ -58,9 +67,9 @@ export function PilihanView({ data, faktor, setFaktor, onOpen, watchlist }: { da
             return true;
         });
         const best = (b: Baris) => b.x?.proyeksi?.target.find((t) => t.nama === b.x?.proyeksi?.terbaik);
-        const v = (b: Baris): number => urut === 'skor' ? (b.skor?.[faktor]?.skor ?? -9) : urut === 'potensi' ? (best(b)?.pct ?? -99) : urut === 'peluang' ? (b.x?.proyeksi?.peluangNaik ?? -1) : urut === 'rsi' ? (b.rsi ?? 0) : urut === 'chg1d' ? b.chg1d : 0;
+        const v = (b: Baris): number => urut === 'putusan' ? nilaiPutusan(b, acaraP.data?.laba) : urut === 'skor' ? (b.skor?.[faktor]?.skor ?? -9) : urut === 'potensi' ? (best(b)?.pct ?? -99) : urut === 'peluang' ? (b.x?.proyeksi?.peluangNaik ?? -1) : urut === 'rsi' ? (b.rsi ?? 0) : urut === 'chg1d' ? b.chg1d : 0;
         return out.sort((a, b) => (urut === 's' ? a.s.localeCompare(b.s) : v(b) - v(a)));
-    }, [data, label, sektor, urut, q, faktor, sorotan, disaringLaba]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [data, label, sektor, urut, q, faktor, sorotan, disaringLaba, acaraP.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const hitung = (l: Label | 'Semua') => data.baris.filter((b) => (sektor === 'Sorotan' ? sorotan.has(b.s) : sektor === 'Semua' || b.sektor === sektor) && (l === 'Semua' || b.skor?.[faktor]?.label === l)).length;
     const sektorList = ['Sorotan', 'Semua', ...data.pasar.sektor.map((s) => s.nama)];
@@ -113,7 +122,7 @@ export function PilihanView({ data, faktor, setFaktor, onOpen, watchlist }: { da
                     {faktor === 'semua' && !!data.ditahan?.n && <div className="sb-tahan-ringkas" role="status">{data.ditahan.n} sinyal ditahan karena datanya belum lengkap ({Object.entries(data.ditahan.per).map(([k, n]) => `${k} ${n}`).join(', ')}). Sinyal hanya keluar kalau teknikal, fundamental, berita &amp; whales semuanya siap.</div>}
                     <div className="sb-meta"><b>{list.length} saham</b> · faktor {FAKTOR.find((f) => f.k === faktor)?.label.toLowerCase()} <span>Data per {data.teknikalSesi || '–'}</span></div>
                     <div className={mode === 'grid' ? 'sb-grid' : 'sb-rows'}>
-                        {list.slice(0, batas).map((b, i) => { const pos = `#${i + 1} · ${alasanUrut(b, urut, faktor)}`; return mode === 'grid' ? <Kartu key={b.s} b={b} faktor={faktor} onOpen={onOpen} posisi={pos} /> : <BarisKecil key={b.s} b={b} faktor={faktor} onOpen={onOpen} posisi={pos} />; })}
+                        {list.slice(0, batas).map((b, i) => { const pos = `#${i + 1} · ${alasanUrut(b, urut, faktor, acaraP.data?.laba)}`; return mode === 'grid' ? <Kartu key={b.s} b={b} faktor={faktor} onOpen={onOpen} posisi={pos} /> : <BarisKecil key={b.s} b={b} faktor={faktor} onOpen={onOpen} posisi={pos} />; })}
                     </div>
                     {list.length > batas && <button className="sb-more" onClick={() => setBatas(batas + 24)}>Tampilkan lagi ({list.length - batas} tersisa)</button>}
                     {list.length === 0 && (q.trim() ? <TambahSaham q={q} onSelesai={(x) => { setQ(''); onOpen(x); }} /> : <div className="fin-empty">Tidak ada saham yang cocok.</div>)}

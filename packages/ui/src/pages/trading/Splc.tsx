@@ -193,7 +193,7 @@ function Tabel({ d, u, pilih }: { d: Data; u: (typeof UKURAN)[number]; pilih: (m
 }
 
 /** Kolom "Ganti saham": ketik kode / nama → pilih → bagan langsung berganti. */
-function GantiSaham({ onPilih }: { onPilih: (s: string) => void }) {
+export function GantiSaham({ onPilih, placeholder = "Ganti saham…" }: { onPilih: (s: string) => void; placeholder?: string }) {
     const [q, setQ] = useState(''), [buka, setBuka] = useState(false), [sorot, setSorot] = useState(0);
     const semua = useMemo(() => {
         const m = new Map<string, string>();
@@ -210,7 +210,7 @@ function GantiSaham({ onPilih }: { onPilih: (s: string) => void }) {
     const pilih = (s: string) => { onPilih(s); setQ(''); setBuka(false); };
     return (
         <div className="splc-ganti">
-            <input value={q} placeholder="Ganti saham…" aria-label="Ganti saham di bagan SPLC" onChange={(e) => { setQ(e.target.value); setBuka(true); setSorot(0); }} onFocus={() => setBuka(true)} onBlur={() => setTimeout(() => setBuka(false), 150)}
+            <input value={q} placeholder={placeholder} aria-label={placeholder} onChange={(e) => { setQ(e.target.value); setBuka(true); setSorot(0); }} onFocus={() => setBuka(true)} onBlur={() => setTimeout(() => setBuka(false), 150)}
                 onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setSorot((x) => Math.min(hasil.length - 1, x + 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setSorot((x) => Math.max(0, x - 1)); } else if (e.key === 'Enter' && hasil[sorot]) { e.preventDefault(); pilih(hasil[sorot].s); } else if (e.key === 'Escape') setBuka(false); }} />
             {buka && hasil.length > 0 && (
                 <ul role="listbox">{hasil.map((b, i) => <li key={b.s} role="option" aria-selected={i === sorot}><button onMouseDown={(e) => { e.preventDefault(); pilih(b.s); }} className={i === sorot ? 'on' : ''}><b className="mono">{b.s}</b><span>{b.nama}</span></button></li>)}</ul>

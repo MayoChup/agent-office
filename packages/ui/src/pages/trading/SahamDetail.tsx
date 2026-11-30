@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { Bandingkan } from './Bandingkan';
+import { Lipat } from '../../components/Lipat';
 import { Putusan } from './Putusan';
 import { Splc, SplcRingkas } from './Splc';
 import { eventBus } from '../../events';
@@ -66,6 +68,7 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
     const aksi = async (fn: () => Promise<any>, ok: string) => { setMsg('…'); try { await fn(); setMsg(ok); } catch (e: any) { setMsg(String(e.message || e)); } };
 
     const [ulang, setUlang] = useState(0);
+    const [banding, setBanding] = useState(false);
     // Saham belum ada di penyaring (mis. TSM) → tawarkan tambah & analisis, lalu muat ulang halaman ini.
     if (err && !/penyaring|tidak ditemukan|tidak ada|404/i.test(err)) return <><button className="back" onClick={onBack}>‹ Kembali</button><div className="error">{err}</div></>;
     if (err) return <><button className="back" onClick={onBack}>‹ Kembali</button><TambahSaham key={ulang} q={simbol} onSelesai={() => { setErr(''); setD(null); setUlang((x) => x + 1); setQKunci((x) => x + 1); }} /><small className="sb-note">{err}</small></>;
@@ -87,6 +90,7 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
                         <TombolFolder s={b.s} />
                         <TombolAlert s={b.s} harga={b.harga} />
                         <TandaLaba s={b.s} />
+                        <button className="al-tombol" onClick={() => setBanding(true)} title="Bandingkan dengan 1–2 saham lain">⇆ <span>Bandingkan</span></button>
                     </div>
                     <div className="hs-harga mono">${Math.floor(b.harga).toLocaleString('en-US')}<sup>.{b.harga.toFixed(2).split('.')[1]}</sup></div>
                     <div className="hs-ubah">
@@ -110,6 +114,7 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
                 )}
             </section>
 
+            {banding && <Bandingkan awal={b.s} onTutup={() => setBanding(false)} onOpen={(x) => { setBanding(false); eventBus.dispatchEvent(new CustomEvent('buka-saham', { detail: { s: x } })); }} />}
             <Putusan pantul={(d as any).diskon || b.diskon || null} s={b.s} harga={b.harga} horizon={(d as any).horizon || pr?.horizon || 20} skor={d.skor as any} rsi={b.rsi} proyeksi={pr as any} dipegang={!!dipegang} onPegang={() => setPegang(true)} />
             {pegang && <PegangPosisi simbol={b.s} harga={b.harga} proyeksi={pr as any} kas={null}
                 ai={{ label: all?.label, skor: all?.skor, mode, H, pt: preset?.t || '', pf: preset?.f || '' }}
@@ -121,7 +126,7 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
             </nav>
 
             {tab === 'overview' && (<>
-                <WeeklyInsight key={b.s} s={b.s} />
+                <Lipat id="weekly" judul="Insight AI mingguan" ringkas="ringkasan & Fundamental Judge"><WeeklyInsight key={b.s} s={b.s} /></Lipat>
             {sim ? <Simulasi simbol={b.s} q={q.replace(/&p[tf]=[^&]*/g, '')} onTutup={() => setSim(false)} /> : (
                 <section className="sb-card sim-cta">
                     <div><b><Ikon e="🔮" /> Prediksi Kronos</b><small>Model AI candlestick memperkirakan jalur harga ke depan: peluang naik, perkiraan tengah, serta peluang kena target/stop untuk profil Konservatif, Moderat & Agresif.</small></div>
@@ -129,9 +134,9 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
                 </section>
             )}
 
-                <MarketStats b={b} e={ek.data?.ekstra} />
+                <Lipat id="stats" judul="Statistik pasar" ringkas={`kapitalisasi, volume, 52 minggu`}><MarketStats b={b} e={ek.data?.ekstra} /></Lipat>
                 <SplcRingkas key={`se-${b.s}`} s={b.s} onBuka={() => setTab('splc')} />
-            {pr && (
+            {pr && (<Lipat id="proj" judul="Eksekusi & proyeksi" ringkas={best ? `target ★ ${usd(best.harga)} · peluang ${best.peluang}% · R:R 1:${pr.rr}` : undefined}>
                 <section className="sb-card sd-proj">
                     <div className="sd-h"><h3>Eksekusi & proyeksi <small>posisi ≤{pr.horizon} hari bursa · peluang dari pola harga 1 tahun terakhir</small></h3></div>
                     {best && (
@@ -154,7 +159,7 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
                         ))}
                     </div>
                     <p className="sb-note">★ = target dengan <b>harapan</b> tertinggi. Peluang = seberapa sering, dalam setahun terakhir, harga menyentuh target lebih dulu sebelum batas rugi dalam {pr.horizon} sesi. Harapan = rata-rata hasil per transaksi (target, batas rugi, atau akhir horison). Bukan jaminan.</p>
-                </section>
+                </section></Lipat>
             )}
 
                 <Experts a={ek.data?.analis} galat={ek.data?.analisGalat || ek.error} harga={b.harga} />
@@ -237,10 +242,10 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
                             )}
                             {tab === 'whales' && <ShortPressure key={`sp-${b.s}`} s={b.s} />}
                             {tab === 'fundamental' && <FundLengkap b={b} e={ek.data?.ekstra} />}
-                            {tab === 'fundamental' && <ArusKasPerusahaan key={b.s} s={b.s} />}
-                            {tab === 'fundamental' && <EarningsPulse key={`ep-${b.s}`} s={b.s} />}
+                            {tab === 'fundamental' && <Lipat id="kas" judul="Arus kas perusahaan" ringkas="operasi, investasi, pendanaan, arus kas bebas"><ArusKasPerusahaan key={b.s} s={b.s} /></Lipat>}
+                            {tab === 'fundamental' && <Lipat id="ep" judul="Earnings Pulse" ringkas="reaksi harga di 8 laporan laba terakhir"><EarningsPulse key={`ep-${b.s}`} s={b.s} /></Lipat>}
                             {(tab === 'fundamental' || tab === 'teknikal' || tab === 'berita' || tab === 'whales') && <InsightFaktor key={`${b.s}-${tab}`} s={b.s} jenis={tab} />}
-                            {tab === 'fundamental' && <HeadToHead key={`h2h-${b.s}`} s={b.s} />}
+                            {tab === 'fundamental' && <Lipat id="h2h" judul="Head to Head" ringkas="dibanding pesaing terdekat"><HeadToHead key={`h2h-${b.s}`} s={b.s} /></Lipat>}
                         </div>
                     );
                 })()}

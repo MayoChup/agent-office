@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { RencanaPagi } from './RencanaPagi';
 import { PitaRekor, RekorGaya } from './PitaRekor';
 import { useApi } from '../../kantor/api';
 import { apiPost } from '../../kantor/connection';
@@ -93,6 +94,7 @@ export function DailyRecap({ onOpen }: { onOpen: (s: string) => void }) {
                     <button className="btn" disabled={jalan} onClick={buat}>{jalan ? 'Menyusun… ±3–5 menit' : belumTerbit ? 'Buat edisi hari ini' : 'Buat ulang'}</button>
                 </div>
             </div>
+            <RencanaPagi onOpen={onOpen} />
             {(err || (!jalan && d?.galat)) && <div className="error">{err || d?.galat}</div>}
             {!d && !q.error && <div className="fin-empty">Memuat…</div>}
             {q.error && <div className="error">{q.error}</div>}
@@ -150,6 +152,7 @@ function TopLima({ e, kini, ctx, lama }: { e: Edisi; kini: Record<string, number
             <div className="rk-top-h"><span>Top 3</span><h2>Sinyal terbaik per gaya posisi</h2></div>
             <p className="rk-top-ket">Tiap gaya pegang posisi (scalping ±1 hari, swing pendek ±5, swing ±20, posisi ±60 hari bursa) dapat 3 saham terbaiknya: skor 4 faktor, harapan & R:R historis, bukti uji mundur, tanda pantul, aliran dana besar, dan berita. Saham yang laporan labanya ≤5 hari lagi dilewati. Satu saham hanya muncul sekali; maks. 2 per sektor per gaya.</p>
             <PitaRekor />
+            <p className="rk-top-cat rk-harian">⏱ Gaya Scalping ±1 hari memakai data harga harian (penutupan), bukan per menit — anggap sebagai kandidat untuk diamati besok, bukan sinyal masuk-keluar menit-an.</p>
             {e.catatanTop && <p className="rk-top-cat">{e.catatanTop}</p>}
             {[...new Set(e.top.map((c) => c.H))].map((H) => {
                 const grup = e.top.filter((c) => c.H === H);

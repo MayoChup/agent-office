@@ -4570,3 +4570,36 @@ body.no-office #phaser-container { visibility: hidden; }
 .ex-baris ul { list-style: none; margin: 0; padding: 0 10px 10px; display: flex; flex-direction: column; gap: 8px; }
 .ex-baris li { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; border-left: 3px solid var(--up); font-size: 13px; line-height: 1.45; }
 .ex-baris li.waspada { border-left-color: #f59e0b; } .ex-baris li.keluar { border-left-color: var(--down); } .ex-baris li span { color: var(--muted); }
+
+/* ── Rencana pagi (Daily Recap) ──────────────────────────── */
+.rp { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+.rp-kepala h3 { margin: 0; font-size: 17px; } .rp-kepala small { color: var(--muted); font-size: 12px; }
+.rp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.rp-blok { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rp-blok h4 { margin: 8px 0 4px; font-size: 13px; font-weight: 600; } .rp-blok h4:first-child { margin-top: 0; }
+.rp-baris { display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; border: none; border-left: 3px solid var(--line-strong); background: var(--sb-soft); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.rp-baris.waspada { border-left-color: #f59e0b; } .rp-baris.keluar { border-left-color: var(--down); } .rp-baris.kandidat { border-left-color: var(--up); }
+.rp-baris span { min-width: 0; display: flex; flex-direction: column; } .rp-baris small { color: var(--muted); font-size: 11.5px; } .rp-baris em { font-style: normal; font-size: 12px; color: var(--muted); }
+.rp-baris:hover { filter: brightness(1.08); }
+.rp-kosong, .rp-pasar { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; } .rp-pasar b { font-weight: 600; }
+@media (max-width: 760px) { .rp-grid { grid-template-columns: 1fr; gap: 8px; } }
+
+/* ── Kartu terlipat di HP ────────────────────────────────── */
+.lipat { border: 1px solid var(--line-strong); border-radius: 14px; background: var(--panel-solid, var(--panel)); margin-bottom: 12px; overflow: hidden; }
+.lipat-k { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; border: none; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.lipat-k span { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .lipat-k b { font-size: 15px; } .lipat-k small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lipat-k i { font-style: normal; color: var(--muted); }
+.lipat-isi > .sb-card, .lipat-isi > section { border: none; margin: 0; box-shadow: none; }
+
+/* ── Bandingkan saham ────────────────────────────────────── */
+.k-sheet-in.bd { max-width: 860px; width: min(860px, 100%); }
+.bd-alat { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 10px; } .bd-alat small { color: var(--muted); font-size: 12px; }
+.bd-gulir { overflow-x: auto; margin: 0 -4px; }
+.bd-grid { display: grid; min-width: max-content; }
+.bd-kol { display: flex; flex-direction: column; min-width: 0; }
+.bd-kol.label { position: sticky; left: 0; z-index: 1; background: var(--panel-solid, var(--panel)); }
+.bd-sel { min-height: 44px; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.bd-kol.label .bd-sel { color: var(--muted); font-size: 12px; }
+.bd-sel.kepala { min-height: 56px; justify-content: space-between; border-bottom: 1px solid var(--line-strong); }
+.bd-sel small { color: var(--muted); font-size: 11.5px; } .bd-sel.putusan b { font-size: 13px; } .bd-tunggu { color: #d97706; }
+.bd-kode { display: flex; flex-direction: column; align-items: flex-start; border: none; background: none; color: var(--text); font: inherit; cursor: pointer; padding: 0; text-align: left; } .bd-kode small { color: var(--muted); font-size: 11.5px; }
+.bd-hapus { border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 13px; }

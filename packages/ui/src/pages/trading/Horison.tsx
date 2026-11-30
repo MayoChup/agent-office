@@ -81,6 +81,9 @@ export function HorisonBar({ h, setH, bobot, bukti }: { h: Horison; setH: (h: Ho
                 {H === 1 ? <>Sinyal khusus untuk posisi yang <b>ditutup sebelum bursa tutup hari ini</b>.</> : <>Sinyal di bawah khusus untuk posisi yang <b>ditutup paling lambat {fmtTgl(batas)}</b> ({H} hari bursa).</>} Target & peluang dihitung dari pergerakan {H} hari dalam 1 tahun terakhir.
                 {bobot && <> Bobot: {Object.entries(bobot).filter(([, v]) => v > 0).map(([k, v]) => `${NAMA[k] || k} ${Math.round(v * 100)}%`).join(' · ')}{bobot.fundamental === 0 ? ' (fundamental tidak berpengaruh untuk posisi sependek ini)' : ''}.</>}
             </p>
+            {(h.mode === 'scalping' || h.mode === 'daytrade' || (h.mode === 'tanggal' && H <= 1)) && (
+                <div className="hz-bukti warn hz-harian"><Ikon e="⏱" /> <span><b>Data kantor adalah harga harian (penutupan), bukan per menit.</b> Sinyal {h.mode === 'scalping' ? 'scalping' : 'jangka 1 hari'} di sini hanya gambaran arah untuk hari bursa berikutnya — tidak bisa dipakai untuk masuk-keluar dalam hitungan menit. Untuk scalping sungguhan, pakai grafik real-time di broker; gunakan kantor untuk memilih saham yang sedang "hidup".</span></div>
+            )}
             <BuktiTeknikal bukti={bukti} mode={h.mode === 'tanggal' ? (H <= 1 ? 'daytrade' : H <= 5 ? 'swingpendek' : H <= 20 ? 'swing' : H <= 60 ? 'posisi' : 'investasi') : h.mode} />
         </section>
     );
