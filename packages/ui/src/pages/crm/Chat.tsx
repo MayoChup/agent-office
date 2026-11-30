@@ -3,7 +3,7 @@ import { apiGet, apiPost } from '../../kantor/connection';
 import { useApi } from '../../kantor/api';
 import { useInterval } from '../../kantor/aktif';
 import { Ikon } from '../../components/Ikon';
-import { DataCrm, Nasabah, Usulan, Avatar, Kosong, waktuChat, sejak, KATEGORI, tglPendek, jamDari, Lembar, LembarMenyatu, TAHAP, type OtoLog } from './data';
+import { DataCrm, Nasabah, Usulan, Avatar, Kosong, waktuChat, sejak, KATEGORI, tglPendek, jamDari, Lembar, LembarMenyatu, TAHAP, teksPesan, type OtoLog } from './data';
 import { ProfilNasabah, BahanObrolan, MomenHadiah } from './Nasabah';
 import { KartuUcapan, Tema } from './Kartu';
 import { FormJanji, FormCheckin, FormPeluang } from './Kerja';
@@ -34,7 +34,7 @@ export function ChatCrm({ d, muat, aksi, jidAwal }: { d: DataCrm; muat: () => vo
                     {xs.map((c) => (
                         <button key={c.jid} className={`cr-chat-item ${jid === c.jid ? 'on' : ''}`} onClick={() => setJid(c.jid)}>
                             <Avatar n={{ nama: c.namaNasabah || c.nama, foto: c.foto, segmen: c.segmen as any }} size={42} />
-                            <span><b>{c.namaNasabah || c.nama}{!c.nasabahId && <em> · belum ditautkan</em>}</b><small>{c.terakhir.dariSaya ? 'Anda: ' : ''}{c.terakhir.teks}</small></span>
+                            <span><b>{c.namaNasabah || c.nama}{!c.nasabahId && <em> · belum ditautkan</em>}</b><small>{c.terakhir.dariSaya ? 'Anda: ' : ''}{teksPesan(c.terakhir.teks)}</small></span>
                             <span className="cr-chat-jam"><small>{waktuChat(c.terakhir.waktu)}</small>{c.belumDibalas && <i />}</span>
                         </button>
                     ))}
@@ -126,7 +126,7 @@ function Percakapan({ jid, nama, d, muat, kembali, aksi, menunggu }: { jid: stri
                                 return (
                                     <React.Fragment key={m.id || i}>
                                         {tglBaru && <div className="cr-pc-tgl">{new Date(m.waktu).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })}</div>}
-                                        <div className={`cr-bubble ${m.dariSaya ? 'saya' : ''}`}><span>{m.jenisMedia && <em className="cr-media"><Ikon n="image" /> {m.jenisMedia === 'gambar' ? 'Gambar' : m.jenisMedia}</em>}{m.teks === '[Gambar]' ? '' : m.teks}</span><small>{m.otomatis ? 'otomatis · ' : ''}{new Date(m.waktu).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</small></div>
+                                        <div className={`cr-bubble ${m.dariSaya ? 'saya' : ''}`}><span>{m.jenisMedia && <em className="cr-media"><Ikon n="image" /> {m.jenisMedia === 'gambar' ? 'Gambar' : m.jenisMedia}</em>}{m.teks === '[Gambar]' ? '' : /^\[lokasi (-?[\d.]+),(-?[\d.]+)\]$/.test(m.teks) ? <a href={`https://www.google.com/maps?q=${m.teks.slice(8, -1)}`} target="_blank" rel="noreferrer">Membagikan lokasi · buka peta</a> : m.teks}</span><small>{m.otomatis ? 'otomatis · ' : ''}{new Date(m.waktu).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</small></div>
                                     </React.Fragment>
                                 );
                             })}

@@ -116,3 +116,6 @@ export function Lembar({ judul, onTutup, children, lebar, kaki }: { judul: React
 export function Kosong({ ikon, judul, teks, aksi }: { ikon: string; judul: string; teks?: string; aksi?: React.ReactNode }) {
     return <div className="cr-kosong"><span><Ikon n={ikon} size={22} /></span><b>{judul}</b>{teks && <p>{teks}</p>}{aksi}</div>;
 }
+
+/** Teks pesan untuk tampilan: share-loc jadi kalimat biasa. */
+export const teksPesan = (t: string) => t.replace(/^\[lokasi (-?[\d.]+),(-?[\d.]+)\]$/, 'Membagikan lokasi');

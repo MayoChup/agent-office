@@ -5,7 +5,7 @@ import { Ikon } from '../../components/Ikon';
 import { IkonWarna } from '../../components/IkonWarna';
 import { konfirmasi } from '../../components/Konfirmasi';
 import { useKembali } from '../../kantor/kembali';
-import { DataCrm, Nasabah, Peluang, Proses, TAHAP, TahapPeluang, Avatar, Kosong, Lembar, TombolFoto, sejak, tglPendek, jamDari, hariWib, rpRingkas } from './data';
+import { DataCrm, Nasabah, Peluang, Proses, TAHAP, TahapPeluang, Avatar, Kosong, Lembar, TombolFoto, sejak, tglPendek, jamDari, hariWib, rpRingkas, teksPesan } from './data';
 import { FotoKecil } from './Nasabah';
 import { KartuUcapanUsul, DicatatOto } from './Chat';
 
@@ -47,7 +47,7 @@ export function HariIni({ d, buka, keChat, ke, muat }: { d: DataCrm; buka: (id: 
                 </section>
                 <section className="sb-card">
                     <h3 className="cr-h3"><Ikon n="message-circle" /> Belum dibalas</h3>
-                    {x?.belumDibalas.length ? x.belumDibalas.map((c) => <button key={c.jid} className="cr-baris tipis" onClick={() => keChat(c.jid)}><span className="cr-baris-isi"><b>{c.nama}</b><small>{c.teks}</small></span><small>{sejak(c.waktu)}</small></button>) : <p className="cr-redup">Semua chat nasabah sudah dibalas.</p>}
+                    {x?.belumDibalas.length ? x.belumDibalas.map((c) => <button key={c.jid} className="cr-baris tipis" onClick={() => keChat(c.jid)}><span className="cr-baris-isi"><b>{c.nama}</b><small>{teksPesan(c.teks)}</small></span><small>{sejak(c.waktu)}</small></button>) : <p className="cr-redup">Semua chat nasabah sudah dibalas.</p>}
                     {!!x?.otomatis.length && <p className="cr-catatan-kecil"><Ikon n="bot" /> {x.otomatis.length} balasan otomatis dalam 24 jam terakhir.</p>}
                 </section>
                 <section className="sb-card">
