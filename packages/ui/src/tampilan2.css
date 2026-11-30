@@ -623,3 +623,5 @@
 .scr-paket.hapus { color: var(--muted); border-style: dashed; }
 .scr-paket-ringkas { display: block; color: var(--muted); margin: 8px 0 4px; line-height: 18px; }
 .scr-sig.paket { opacity: .75; border-style: dashed; }
+.rk-tunda { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); color: var(--muted); font-size: 13.5px; margin: 0 0 12px; }
+.rk-ke-pagi { display: block; width: 100%; text-align: left; padding: 10px 14px; margin: 0 0 12px; border-radius: 12px; border: 1px dashed var(--line-strong); background: transparent; color: var(--accent); font: inherit; font-size: 13.5px; cursor: pointer; }

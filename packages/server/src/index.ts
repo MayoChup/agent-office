@@ -1743,7 +1743,7 @@ app.get('/api/kantor/acara', requireToken, async (_req, res) => {
 let llmRekapSendiri: FreeLlm | null = null;
 const llmRekap = () => OfficeRoom.sharedLlm() || (llmRekapSendiri ||= new FreeLlm({ apiKey: config.openRouterApiKey, baseUrl: config.openRouterBaseUrl, model: config.model, dailyLimit: 80, perMinuteLimit: 6, dataDir: path.join(config.dataDir, 'rekap-llm'), backups: config.llmBackups }));
 // ── Daily Recap: artikel harian + Top 5 sinyal lintas rencana posisi. Terbit sekali per sesi bursa AS (≥ 06.30 WIB). ──
-const rekapSt = { jalan: false, galat: '', mulai: 0 };
+const rekapSt = { jalan: false, galat: '', mulai: 0, tunda: '' };
 async function buatRekap(sebab: string): Promise<Edisi> {
     if (rekapSt.jalan) throw new Error('Daily Recap sedang disusun.');
     Object.assign(rekapSt, { jalan: true, galat: '', mulai: Date.now() });
@@ -1802,11 +1802,13 @@ async function buatRekap(sebab: string): Promise<Edisi> {
 }
 app.get('/api/kantor/rekap', requireToken, (req, res) => {
     const daftar = daftarEdisi(config.dataDir);
-    const id = String(req.query.id || req.query.tgl || daftar[0]?.id || '');
+    // Default: edisi pagi terbaru (edisi Kilat tetap bisa dipilih), supaya artikel utama tidak tertimbun kabar kilat.
+    const pagiTerbaru = daftar.find((x) => x.jenis === 'pagi');
+    const id = String(req.query.id || req.query.tgl || pagiTerbaru?.id || daftar[0]?.id || '');
     const e = id ? bacaEdisi(config.dataDir, id) : null;
     // Rapor Top 5: harga sekarang vs harga saat terbit.
     const kini = e ? Object.fromEntries(e.top.map((c) => [c.s, (screener.hargaTerakhir(c.s) as any)?.harga ?? null])) : {};
-    res.json({ ok: true, daftar, edisi: e, kini, jalan: rekapSt.jalan, galat: rekapSt.galat, sesi: screener.sesiTeknikal() });
+    res.json({ ok: true, daftar, edisi: e, kini, jalan: rekapSt.jalan, galat: rekapSt.galat, tunda: rekapSt.tunda, sesi: screener.sesiTeknikal() });
 });
 app.post('/api/kantor/rekap/buat', requireToken, (_req, res) => {
     if (!rekapSt.jalan) buatRekap('manual').catch((e) => console.warn('[Daily Recap]', e?.message || e));
@@ -1816,8 +1818,13 @@ app.post('/api/kantor/rekap/buat', requireToken, (_req, res) => {
 setInterval(() => {
     const wib = new Date(Date.now() + 7 * 3600_000); const menit = wib.getUTCHours() * 60 + wib.getUTCMinutes();
     const sesi = screener.sesiTeknikal();
-    if (menit < 6 * 60 + 30 || !sesi || rekapSt.jalan || screener.sibuk || bacaEdisi(config.dataDir, sesi)) return;
-    if (Date.now() - Date.parse(`${sesi}T20:00:00Z`) > 4 * 86400_000) return; // data basi: jangan terbitkan edisi lama
+    if (sesi && bacaEdisi(config.dataDir, sesi)) { rekapSt.tunda = ''; return; }
+    if (menit < 6 * 60 + 30 || rekapSt.jalan) return;
+    // Alasan tertunda dicatat supaya terlihat di halaman Daily Recap (bukan diam-diam tidak terbit).
+    if (!sesi) { rekapSt.tunda = 'Edisi pagi tertunda: data harga pasar belum ada. Tekan ↻ di Trading.'; return; }
+    if (screener.sibuk) { rekapSt.tunda = 'Edisi pagi menunggu pembaruan data pasar selesai…'; return; }
+    if (Date.now() - Date.parse(`${sesi}T20:00:00Z`) > 4 * 86400_000) { rekapSt.tunda = `Edisi pagi tertunda: data harga terakhir masih sesi ${sesi} (pembaruan data pasar macet). Tekan ↻ di Trading untuk mengambil data terbaru.`; return; } // data basi: jangan terbitkan edisi lama
+    rekapSt.tunda = '';
     if (rekapSt.galat && Date.now() - rekapSt.mulai < 3600_000) return; // gagal → coba lagi sejam kemudian
     buatRekap('otomatis pagi').catch((e) => console.warn('[Daily Recap]', e?.message || e));
 }, 10 * 60_000);
@@ -1854,7 +1861,10 @@ setInterval(async () => {
             await terbitKilat(`${a.judul} baru diumumkan (${a.tgl}, ${a.jamWib})`, berita.filter((b: any) => b.topik === 'Ekonomi & bank sentral').concat(berita.filter((b: any) => b.topik !== 'Ekonomi & bank sentral')), true);
             return;
         }
-        // (2) Mendadak: dicek tiap 30 menit.
+        // (2) Mendadak: dicek tiap 30 menit. Pagi hari, edisi pagi didahulukan (kilat mendadak menunggu sampai edisi pagi terbit / lewat 12.00 WIB).
+        const menitWib = new Date(Date.now() + 7 * 3600_000).getUTCHours() * 60 + new Date(Date.now() + 7 * 3600_000).getUTCMinutes();
+        const sesiK = screener.sesiTeknikal();
+        if (menitWib >= 6 * 60 && menitWib < 12 * 60 && sesiK && !bacaEdisi(config.dataDir, sesiK)) return;
         if (Date.now() - ((kilatSt as any).cekAt || 0) < 30 * 60_000) return;
         (kilatSt as any).cekAt = Date.now();
         const judul = [...await ambilJudulDunia(10).catch(() => []), ...await ambilJudulDunia(10, TOPIK_ORANG).catch(() => [])];

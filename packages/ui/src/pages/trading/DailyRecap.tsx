@@ -14,7 +14,7 @@ interface Edisi {
     pasar: null | { spy: number | null; naik: number; turun: number; sektorAtas: Array<{ nama: string; chg: number }>; sektorBawah: Array<{ nama: string; chg: number }>; naikTerbesar: Array<{ s: string; nama: string; chg: number }>; turunTerbesar: Array<{ s: string; nama: string; chg: number }> };
     sumber: Array<{ id: string; t: string; sumber: string; url: string }>;
 }
-interface Data { daftar: Array<{ id: string; tgl: string; judul: string; jenis: 'pagi' | 'kilat'; dibuat: number }>; edisi: Edisi | null; kini: Record<string, number | null>; jalan: boolean; galat: string; sesi: string }
+interface Data { daftar: Array<{ id: string; tgl: string; judul: string; jenis: 'pagi' | 'kilat'; dibuat: number }>; edisi: Edisi | null; kini: Record<string, number | null>; jalan: boolean; galat: string; tunda?: string; sesi: string }
 
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'], BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const tglPanjang = (t: string) => { const d = new Date(`${t}T12:00:00Z`); return `${HARI[d.getUTCDay()]}, ${d.getUTCDate()} ${BLN[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
@@ -87,7 +87,7 @@ export function DailyRecap({ onOpen }: { onOpen: (s: string) => void }) {
                     {d && d.daftar.length > 0 && (
                         <div className="rk-nav">
                             <button disabled={idx < 0 || idx >= d.daftar.length - 1} onClick={() => setTgl(d.daftar[idx + 1].id)} aria-label="Edisi sebelumnya"><Ikon n="chevron-left" /></button>
-                            <select value={e?.id || e?.tgl || ''} onChange={(x) => setTgl(x.target.value)} aria-label="Pilih edisi">{d.daftar.map((x) => <option key={x.id} value={x.id}>{tglPendek(x.tgl)}{x.jenis === 'kilat' ? ` ⚡ ${jamWib(x.dibuat)}` : ''} · {x.judul.slice(0, 40)}</option>)}</select>
+                            <select value={e?.id || e?.tgl || ''} onChange={(x) => setTgl(x.target.value)} aria-label="Pilih edisi"><optgroup label="Edisi pagi">{d.daftar.filter((x) => x.jenis === 'pagi').map((x) => <option key={x.id} value={x.id}>{tglPendek(x.tgl)}{x.jenis === 'kilat' ? ` ⚡ ${jamWib(x.dibuat)}` : ''} · {x.judul.slice(0, 40)}</option>)}</optgroup><optgroup label="⚡ Kilat">{d.daftar.filter((x) => x.jenis === 'kilat').map((x) => <option key={x.id} value={x.id}>{tglPendek(x.tgl)}{x.jenis === 'kilat' ? ` ⚡ ${jamWib(x.dibuat)}` : ''} · {x.judul.slice(0, 40)}</option>)}</optgroup></select>
                             <button disabled={idx <= 0} onClick={() => setTgl(d.daftar[idx - 1].id)} aria-label="Edisi berikutnya"><Ikon n="chevron-right" /></button>
                         </div>
                     )}
@@ -95,7 +95,10 @@ export function DailyRecap({ onOpen }: { onOpen: (s: string) => void }) {
                 </div>
             </div>
             <RencanaPagi onOpen={onOpen} />
-            {(err || (!jalan && d?.galat)) && <div className="error">{err || d?.galat}</div>}
+            {(err || (!jalan && d?.galat)) && <div className="error">Edisi pagi gagal disusun: {err || d?.galat}</div>}
+            {!jalan && !d?.galat && d?.tunda && <div className="rk-tunda"><Ikon n="hourglass" /> {d.tunda}</div>}
+            {kilat && d && d.daftar.some((x) => x.jenis === 'pagi') && <button className="rk-ke-pagi" onClick={() => setTgl(d.daftar.find((x) => x.jenis === 'pagi')!.id)}>Ini edisi ⚡ Kilat. Buka edisi pagi terbaru ({tglPendek(d.daftar.find((x) => x.jenis === 'pagi')!.tgl)}) →</button>}
+            {d && !d.daftar.some((x) => x.jenis === 'pagi') && d.daftar.length > 0 && !jalan && <div className="rk-tunda">Belum ada edisi pagi yang tersimpan — yang ada baru edisi ⚡ Kilat. Tekan <b>Buat edisi hari ini</b> untuk menyusunnya sekarang.</div>}
             {!d && !q.error && <div className="fin-empty">Memuat…</div>}
             {q.error && <div className="error">{q.error}</div>}
             {d && !e && !jalan && <div className="rk-kosong"><h2>Belum ada edisi</h2><p>Edisi pertama terbit otomatis besok pagi setelah pasar AS tutup, atau tekan <b>Buat edisi hari ini</b>.</p></div>}
