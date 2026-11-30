@@ -9,11 +9,12 @@ import crypto from 'crypto';
  *    (atau balasan otomatis yang Pak Rico nyalakan sendiri per nasabah). Proses WA membaca antrean & mengirim.
  *  - Batas aman: jeda minimal 4 detik antar kiriman, maksimal 150 kiriman per hari.
  */
-export interface PesanWa { id: string; jid: string; nama: string; dariSaya: boolean; teks: string; waktu: number; otomatis?: boolean; kantor?: boolean }
-export interface ItemKirim { id: string; jid: string; teks: string; at: number; otomatis?: boolean; tunggu?: number }
+export interface PesanWa { id: string; jid: string; nama: string; dariSaya: boolean; teks: string; waktu: number; otomatis?: boolean; kantor?: boolean; jenisMedia?: string }
+export interface ItemKirim { id: string; jid: string; teks: string; at: number; otomatis?: boolean; tunggu?: number; gambar?: string }
 
 const dirWa = (d: string) => path.join(d, 'crm', 'wa');
 const dirKirim = (d: string) => path.join(d, 'wa', 'kirim');
+const dirMedia = (d: string) => path.join(d, 'wa', 'kirim-media');
 const dirHasil = (d: string) => path.join(d, 'wa', 'kirim-hasil');
 const aman = (jid: string) => jid.replace(/[^a-zA-Z0-9@._-]/g, '_');
 const fileChat = (d: string, jid: string) => path.join(dirWa(d), `${aman(jid)}.jsonl`);
@@ -51,20 +52,23 @@ export function daftarChat(dataDir: string): Array<{ jid: string; nama: string; 
 }
 
 /** Server: masukkan pesan ke antrean kirim. Kembalikan id untuk dicek hasilnya. */
-export function antreKirim(dataDir: string, jid: string, teks: string, opsi: { otomatis?: boolean; tundaMs?: number } = {}): string {
+export function antreKirim(dataDir: string, jid: string, teks: string, opsi: { otomatis?: boolean; tundaMs?: number; gambar?: Buffer } = {}): string {
     const t = String(teks || '').trim();
-    if (!t) throw new Error('Pesan kosong.');
+    if (!t && !opsi.gambar) throw new Error('Pesan kosong.');
     if (!/@(s\.whatsapp\.net|lid)$/.test(jid)) throw new Error('Tujuan WhatsApp tidak valid (hanya chat pribadi).');
     fs.mkdirSync(dirKirim(dataDir), { recursive: true });
     const id = `${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
-    const item: ItemKirim = { id, jid, teks: t.slice(0, 4000), at: Date.now(), otomatis: !!opsi.otomatis, tunggu: opsi.tundaMs ? Date.now() + opsi.tundaMs : undefined };
+    let gambar: string | undefined;
+    if (opsi.gambar) { fs.mkdirSync(dirMedia(dataDir), { recursive: true }); gambar = `${id}.jpg`; fs.writeFileSync(path.join(dirMedia(dataDir), gambar), opsi.gambar); }
+    const item: ItemKirim = { id, jid, teks: t.slice(0, 4000), at: Date.now(), otomatis: !!opsi.otomatis, tunggu: opsi.tundaMs ? Date.now() + opsi.tundaMs : undefined, gambar };
     fs.writeFileSync(path.join(dirKirim(dataDir), `${id}.json`), JSON.stringify(item));
     return id;
 }
 
 /** Batalkan kiriman yang masih menunggu (mis. balasan otomatis dalam masa jeda). */
 export function batalKirim(dataDir: string, id: string): boolean {
-    try { fs.unlinkSync(path.join(dirKirim(dataDir), `${id.replace(/[^a-z0-9-]/gi, '')}.json`)); return true; } catch { return false; }
+    const aman = id.replace(/[^a-z0-9-]/gi, '');
+    try { fs.unlinkSync(path.join(dirKirim(dataDir), `${aman}.json`)); try { fs.unlinkSync(path.join(dirMedia(dataDir), `${aman}.jpg`)); } catch { /* tanpa gambar */ } return true; } catch { return false; }
 }
 
 export function antreanKirim(dataDir: string): ItemKirim[] {
@@ -77,7 +81,7 @@ export function hasilKirim(dataDir: string, id: string): { ok: boolean; error?: 
 
 /** Proses WA: kirim isi antrean satu per satu (dipanggil berkala). */
 let terakhirKirim = 0;
-export async function prosesAntreKirim(dataDir: string, kirim: (jid: string, teks: string) => Promise<string | null>) {
+export async function prosesAntreKirim(dataDir: string, kirim: (jid: string, teks: string, gambar?: Buffer) => Promise<string | null>) {
     const items = antreanKirim(dataDir).sort((a, b) => a.at - b.at);
     if (!items.length) return;
     const hariIni = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
@@ -92,12 +96,16 @@ export async function prosesAntreKirim(dataDir: string, kirim: (jid: string, tek
         try { fs.unlinkSync(f); } catch { continue; } // sudah dibatalkan / diambil
         const tulis = (h: any) => { try { fs.writeFileSync(path.join(dirHasil(dataDir), `${it.id}.json`), JSON.stringify(h)); } catch { /* */ } };
         if (hitung.n >= 150) { tulis({ ok: false, error: 'Batas aman 150 pesan per hari tercapai. Lanjut besok.' }); continue; }
+        const fGambar = it.gambar ? path.join(dirMedia(dataDir), path.basename(it.gambar)) : null;
         try {
-            const idPesan = await kirim(it.jid, it.teks);
+            let buf: Buffer | undefined;
+            if (fGambar) { try { buf = fs.readFileSync(fGambar); } catch { throw new Error('Gambar kartu hilang sebelum terkirim.'); } }
+            const idPesan = await kirim(it.jid, it.teks, buf);
             terakhirKirim = Date.now(); hitung.n++;
-            simpanPesan(dataDir, { id: idPesan || `kirim-${it.id}`, jid: it.jid, nama: '', dariSaya: true, teks: it.teks, waktu: Date.now(), otomatis: it.otomatis, kantor: true });
+            simpanPesan(dataDir, { id: idPesan || `kirim-${it.id}`, jid: it.jid, nama: '', dariSaya: true, teks: it.teks || (buf ? '[Gambar]' : ''), waktu: Date.now(), otomatis: it.otomatis, kantor: true, jenisMedia: buf ? 'gambar' : undefined });
             tulis({ ok: true });
         } catch (e: any) { tulis({ ok: false, error: String(e?.message || e) }); }
+        if (fGambar) { try { fs.unlinkSync(fGambar); } catch { /* */ } }
         try { fs.writeFileSync(fHitung, JSON.stringify(hitung)); } catch { /* */ }
     }
 }

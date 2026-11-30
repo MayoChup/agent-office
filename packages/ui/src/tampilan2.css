@@ -555,3 +555,12 @@
 .cr-baris.tipis .cr-pil { flex: none; font-style: normal; }
 @media (max-width: 767px) { .cr-momen, .cr-kartu-ucap { grid-template-columns: minmax(0, 1fr); } .cr-kartu-pratinjau img { max-width: 320px; margin: 0 auto; } }
 .cr-lembar-kaki a.btn { text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
+/* Alat samping: formulir menyatu dengan halaman (bukan pop-up) */
+.cr-menyatu { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+.cr-menyatu .cr-lembar-isi { padding: 0; overflow: visible; max-height: none; }
+.cr-menyatu .cr-lembar-kaki { position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--panel-solid); display: flex; justify-content: flex-end; gap: 8px; }
+.cr-hal-blok .cr-menyatu { max-width: none; }
+.cr-hal-blok.lebar-penuh { max-width: 900px; }
+.cr-hal-blok.lebar-penuh .cr-blok { margin: 0; }
+@media (max-width: 767px) { .cr-menyatu .cr-lembar-kaki { bottom: -12px; margin: 0 -12px -12px; padding: 10px 12px; } }
+.cr-media { display: flex; align-items: center; gap: 6px; font-style: normal; font-size: 12px; opacity: 0.8; margin-bottom: 4px; }

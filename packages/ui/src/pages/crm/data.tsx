@@ -15,7 +15,7 @@ export interface Keluarga { nama: string; hubungan: string; ultah?: string; cata
 export interface Kontak { hChat: number | null; hKunjung: number | null; chat: 'hijau' | 'kuning' | 'merah'; kunjung: 'hijau' | 'kuning' | 'merah'; batas: number }
 export interface Nasabah {
     id: string; nama: string; panggilan?: string; jenis: 'perorangan' | 'usaha' | 'perusahaan'; segmen: Segmen; wa?: string; jid?: string;
-    kategori: Kategori; prioritas: boolean; ultahOtomatis?: boolean; ultahKeluarga?: boolean; riwayatUcapan?: Array<{ tahun: number; untuk: string; teks: string; at: number; cara: 'otomatis' | 'draf' }>;
+    kategori: Kategori; prioritas: boolean; ultahOtomatis?: boolean; ultahKeluarga?: boolean; riwayatUcapan?: Array<{ tahun: number; untuk: string; teks: string; at: number; cara: 'otomatis' | 'draf' | 'kartu' }>;
     hariRaya?: string[]; sejakNasabah?: string; tglNikah?: string; tglUsaha?: string; kesukaan?: string; hadiah?: Array<{ id: string; tgl: string; barang: string; catatan?: string }>; bidangUsaha?: string; kenalDari?: string; kenalLewat?: string; ringkasan?: { teks: string; at: number; sampai: string };
     pekerjaan?: string; kantor?: string; ultah?: string; alamat?: string; lat?: number; lng?: number; foto?: string;
     hobi: string[]; keluarga: Keluarga[]; relasi: Array<{ ke: string; jenis: string }>; produk: string[]; catatan?: string; minat?: string[]; sensitif?: string;
@@ -97,7 +97,11 @@ export function TombolFoto({ onFoto, label = 'Foto', kamera = true }: { onFoto: 
         </label>
     );
 }
+/** Di dalam alat samping chat, Lembar tampil menyatu dengan halaman (bukan pop-up). */
+export const LembarMenyatu = React.createContext(false);
 export function Lembar({ judul, onTutup, children, lebar, kaki }: { judul: React.ReactNode; onTutup: () => void; children: React.ReactNode; lebar?: boolean; kaki?: React.ReactNode }) {
+    const menyatu = React.useContext(LembarMenyatu);
+    if (menyatu) return <div className="cr-menyatu"><div className="cr-lembar-isi">{children}</div>{kaki && <div className="cr-lembar-kaki">{kaki}</div>}</div>;
     return (
         <div className="k-sheet" onClick={onTutup}>
             <div className={`k-sheet-in cr-lembar ${lebar ? 'lebar' : ''}`} onClick={(e) => e.stopPropagation()}>

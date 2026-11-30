@@ -126,7 +126,7 @@ export function DetailNasabah(p: { id: string; d: DataCrm; muat: () => void; onT
 }
 
 /** Isi profil lengkap (dipakai di lembar Nasabah & halaman Profil di chat). */
-export function ProfilNasabah({ id, d, muat, onTutup, keChat, edit, janjian, checkin, keRelasi, diChat }: { id: string; d: DataCrm; muat: () => void; onTutup: () => void; keChat?: (jid: string) => void; edit: (n: Nasabah) => void; janjian: (n: Nasabah) => void; checkin: (n: Nasabah) => void; keRelasi?: (id: string) => void; diChat?: boolean }) {
+export function ProfilNasabah({ id, d, muat, onTutup, keChat, edit, janjian, checkin, keRelasi, diChat, keKartu }: { id: string; d: DataCrm; muat: () => void; onTutup: () => void; keChat?: (jid: string) => void; edit: (n: Nasabah) => void; janjian: (n: Nasabah) => void; checkin: (n: Nasabah) => void; keRelasi?: (id: string) => void; diChat?: boolean; keKartu?: () => void }) {
     const n = d.nasabah.find((x) => x.id === id);
     const [brankas, setBrankas] = useState(false);
     if (!n) return null;
@@ -213,7 +213,7 @@ export function ProfilNasabah({ id, d, muat, onTutup, keChat, edit, janjian, che
                         {balik.map((x) => <div key={x.id} className="cr-mini"><b>{x.nama}</b><span>{x.relasi.find((r) => r.ke === n.id)?.jenis}</span></div>)}
                     </section>
                     <BahanObrolan n={n} />
-                    <MomenHadiah n={n} muat={muat} />
+                    <MomenHadiah n={n} muat={muat} keKartu={keKartu} />
                     {n.catatan && <section className="cr-blok lebar"><h4>Catatan</h4><p className="cr-catatan">{n.catatan}</p></section>}
                     <section className="cr-blok lebar">
                         <h4><Ikon n="lock" /> Brankas <small>KTP & rekening · terenkripsi, tidak dibaca AI</small></h4>
@@ -298,7 +298,7 @@ export function BahanObrolan({ n }: { n: Nasabah }) {
 }
 
 /** Riwayat ucapan & pelacak hadiah. */
-function MomenHadiah({ n, muat }: { n: Nasabah; muat: () => void }) {
+export function MomenHadiah({ n, muat, keKartu }: { n: Nasabah; muat: () => void; keKartu?: () => void }) {
     const [tambah, setTambah] = useState(false);
     const [h, setH] = useState({ tgl: new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10), barang: '', catatan: '' });
     const [kartu, setKartu] = useState(false);
@@ -307,7 +307,7 @@ function MomenHadiah({ n, muat }: { n: Nasabah; muat: () => void }) {
     const simpan = async (list: any[]) => { await apiPost('/api/kantor/crm/nasabah', { id: n.id, hadiah: list }); muat(); };
     return (
         <section className="cr-blok lebar">
-            <h4><Ikon n="gift" /> Momen &amp; hadiah <button className="cr-link" onClick={() => setKartu(true)}>Buat kartu ucapan</button></h4>
+            <h4><Ikon n="gift" /> Momen &amp; hadiah <button className="cr-link" onClick={() => (keKartu ? keKartu() : setKartu(true))}>Buat kartu ucapan</button></h4>
             <div className="cr-momen">
                 <div>
                     <h5>Ucapan terakhir</h5>

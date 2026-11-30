@@ -23,13 +23,13 @@ function bungkus(ctx: CanvasRenderingContext2D, teks: string, lebar: number) {
     return out;
 }
 
-export function KartuUcapan({ n, onTutup, teksAwal, temaAwal }: { n: Nasabah; onTutup: () => void; teksAwal?: string; temaAwal?: Tema }) {
+export function KartuUcapan({ n, onTutup, teksAwal, temaAwal, onKirim }: { n: Nasabah; onTutup: () => void; teksAwal?: string; temaAwal?: Tema; onKirim?: (gambar: string, teks: string) => Promise<void> }) {
     const [tema, setTema] = useState<Tema>(temaAwal || 'ultah');
     const [judul, setJudul] = useState<string>(TEMA[temaAwal || 'ultah'].judul);
     const [nama, setNama] = useState(n.panggilan || n.nama);
     const [pesan, setPesan] = useState(teksAwal || 'Semoga sehat selalu, bahagia bersama keluarga, dan semua rencananya dilancarkan.');
     const [pengirim, setPengirim] = useState('Rico');
-    const [url, setUrl] = useState('');
+    const [url, setUrl] = useState(''); const [kirim, setKirim] = useState<'' | 'kirim' | 'ok' | string>('');
     const kanvas = useRef<HTMLCanvasElement | null>(null);
     useEffect(() => { setJudul(TEMA[tema].judul); }, [tema]);
     useEffect(() => {
@@ -58,8 +58,15 @@ export function KartuUcapan({ n, onTutup, teksAwal, temaAwal }: { n: Nasabah; on
         if ((navigator as any).canShare?.({ files: [file] })) { try { await (navigator as any).share({ files: [file], text: pesan }); return; } catch { /* dibatalkan */ } }
         const a = document.createElement('a'); a.href = url; a.download = file.name; a.click();
     };
+    const keChat = async () => {
+        if (!onKirim || !kanvas.current) return;
+        setKirim('kirim');
+        try { await onKirim(kanvas.current.toDataURL('image/jpeg', 0.9), pesan); setKirim('ok'); } catch (e: any) { setKirim(String(e?.message || e)); }
+    };
     return (
-        <Lembar lebar judul="Kartu ucapan" onTutup={onTutup} kaki={<><a className="btn" href={url} download={`kartu-${n.nama.replace(/\s+/g, '-')}.png`}><Ikon n="arrow-down" /> Unduh</a><button className="btn primary" onClick={() => void bagikan()}><Ikon n="upload" /> Bagikan ke WhatsApp</button></>}>
+        <Lembar lebar judul="Kartu ucapan" onTutup={onTutup} kaki={<><a className="btn" href={url} download={`kartu-${n.nama.replace(/\s+/g, '-')}.png`}><Ikon n="arrow-down" /> Unduh</a>{onKirim
+            ? <button className="btn primary" disabled={kirim === 'kirim'} onClick={() => void keChat()}><Ikon n="send" /> {kirim === 'kirim' ? 'Memasukkan…' : 'Kirim ke chat ini'}</button>
+            : <button className="btn primary" onClick={() => void bagikan()}><Ikon n="upload" /> Bagikan ke WhatsApp</button>}</>}>
             <div className="cr-kartu-ucap">
                 <div className="cr-kartu-pratinjau">{url && <img src={url} alt="Pratinjau kartu ucapan" />}</div>
                 <div className="cr-form">
@@ -68,7 +75,10 @@ export function KartuUcapan({ n, onTutup, teksAwal, temaAwal }: { n: Nasabah; on
                     <label className="cr-f lebar"><span>Untuk</span><input className="input" value={nama} onChange={(e) => setNama(e.target.value)} /></label>
                     <label className="cr-f lebar"><span>Pesan</span><textarea className="textarea" rows={4} value={pesan} onChange={(e) => setPesan(e.target.value)} /></label>
                     <label className="cr-f lebar"><span>Dari</span><input className="input" value={pengirim} onChange={(e) => setPengirim(e.target.value)} /></label>
-                    <p className="cr-redup lebar">Kartu dibuat di perangkat ini. "Bagikan" membuka WhatsApp di HP (di laptop, kartu diunduh).</p>
+                    {onKirim ? <p className="cr-redup lebar">Kartu dikirim sebagai gambar ke chat ini, dengan pesan di atas sebagai keterangan. Terkirim setelah Bapak menekan tombolnya.</p>
+                        : <p className="cr-redup lebar">Kartu dibuat di perangkat ini. "Bagikan" membuka WhatsApp di HP (di laptop, kartu diunduh).</p>}
+                    {kirim === 'ok' && <p className="cr-catatan-kecil lebar"><Ikon n="circle-check" /> Kartu masuk antrean kirim. Lihat di chat.</p>}
+                    {kirim && kirim !== 'ok' && kirim !== 'kirim' && <div className="error lebar">{kirim}</div>}
                 </div>
             </div>
         </Lembar>

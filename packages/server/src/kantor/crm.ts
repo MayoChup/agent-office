@@ -18,7 +18,7 @@ export interface Nasabah {
     kategori: Kategori; prioritas: boolean; bidangUsaha?: string; kenalDari?: string; kenalLewat?: string;
     ringkasan?: { teks: string; at: number; sampai: string };
     ultahOtomatis?: boolean; ultahKeluarga?: boolean;
-    hariRaya?: string[]; sejakNasabah?: string; tglNikah?: string; tglUsaha?: string; kesukaan?: string; hadiah?: Array<{ id: string; tgl: string; barang: string; catatan?: string }>; riwayatUcapan?: Array<{ tahun: number; untuk: string; teks: string; at: number; cara: 'otomatis' | 'draf' }>;
+    hariRaya?: string[]; sejakNasabah?: string; tglNikah?: string; tglUsaha?: string; kesukaan?: string; hadiah?: Array<{ id: string; tgl: string; barang: string; catatan?: string }>; riwayatUcapan?: Array<{ tahun: number; untuk: string; teks: string; at: number; cara: 'otomatis' | 'draf' | 'kartu' }>;
     wa?: string; jid?: string; pekerjaan?: string; kantor?: string; ultah?: string;
     alamat?: string; lat?: number; lng?: number; foto?: string;
     hobi: string[]; keluarga: Keluarga[]; relasi: Relasi[]; produk: string[];

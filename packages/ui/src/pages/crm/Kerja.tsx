@@ -110,7 +110,7 @@ export function Pipeline({ d, muat, buka }: { d: DataCrm; muat: () => void; buka
         </section>
     );
 }
-function FormPeluang({ d, awal, onTutup, onSimpan }: { d: DataCrm; awal: Partial<Peluang>; onTutup: () => void; onSimpan: () => void }) {
+export function FormPeluang({ d, awal, onTutup, onSimpan }: { d: DataCrm; awal: Partial<Peluang>; onTutup: () => void; onSimpan: () => void }) {
     useKembali(true, onTutup);
     const [f, setF] = useState<any>({ ...awal, nilaiTeks: awal.nilai ? String(awal.nilai) : '' });
     const [err, setErr] = useState('');

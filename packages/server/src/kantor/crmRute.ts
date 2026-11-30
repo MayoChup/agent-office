@@ -150,6 +150,28 @@ export function pasangCrm(d: DepsCrm) {
         const n = crm.olehJid(jid); if (n) crm.sentuhChat(n.id, Date.now());
         return { id };
     }));
+    /** Kartu ucapan bergambar dari alat samping chat — terkirim hanya karena Pak Rico menekan "Kirim ke chat ini". */
+    app.post('/api/kantor/crm/chat/:jid/kirim-gambar', rt, (req, res) => jawab(res, () => {
+        const jid = String(req.params.jid), teks = String(req.body?.teks || '').trim();
+        const m = /^data:image\/(jpeg|png);base64,(.+)$/.exec(String(req.body?.data || ''));
+        if (!m) throw new Error('Gambar kartu tidak dikenali.');
+        const buf = Buffer.from(m[2], 'base64'); if (buf.length > 2_000_000) throw new Error('Gambar terlalu besar.');
+        if (/\b(pin|otp|password|kata sandi)\b.*\d{4,}/i.test(teks)) throw new Error('Keterangan berisi PIN/OTP/sandi — tidak dikirim.');
+        const id = antreKirim(dataDir, jid, teks, { gambar: buf });
+        const n = crm.olehJid(jid);
+        if (n) {
+            crm.sentuhChat(n.id, Date.now());
+            // Draf ucapan yang dijadikan kartu dianggap sudah terkirim (tidak muncul lagi di Persetujuan).
+            const uid = req.body?.usul ? String(req.body.usul) : '';
+            const u = uid ? crm.data.usulan.find((x) => x.id === uid && x.nasabahId === n.id) : undefined;
+            const r = u ? [...(n.riwayatUcapan || [])].reverse().find((x) => x.untuk === u.isi?.untuk) : undefined;
+            if (u) crm.data.usulan = crm.data.usulan.filter((x) => x.id !== uid);
+            if (r) { r.teks = teks || r.teks; r.cara = 'kartu'; }
+            else n.riwayatUcapan = [...(n.riwayatUcapan || []), { tahun: Number(hariWib().slice(0, 4)), untuk: `kartu:${hariWib()}`, teks: teks || 'Kartu ucapan', at: Date.now(), cara: 'kartu' as const }].slice(-40);
+            crm.simpan();
+        }
+        return { id };
+    }));
     app.get('/api/kantor/crm/kirim/:id', rt, (req, res) => jawab(res, () => ({ hasil: hasilKirim(dataDir, String(req.params.id)) })));
     app.post('/api/kantor/crm/kirim/:id/batal', rt, (req, res) => jawab(res, () => ({ batal: batalKirim(dataDir, String(req.params.id)) })));
     app.post('/api/kantor/crm/tautkan', rt, (req, res) => jawab(res, () => {

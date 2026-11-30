@@ -212,7 +212,7 @@ export class WaReader {
                 this.status = 'tersambung'; this.retry = 0; this.lastOk = Date.now(); this.sock = sock;
                 if (!this.pollKirim) this.pollKirim = setInterval(() => {
                     if (this.status !== 'tersambung' || !this.sock) return;
-                    prosesAntreKirim(this.dataDir, async (jid, teks) => { const r = await this.sock.sendMessage(jid, { text: teks }); return r?.key?.id || null; }).catch((e) => console.warn('[WA] kirim:', e?.message || e));
+                    prosesAntreKirim(this.dataDir, async (jid, teks, gambar) => { const r = await this.sock.sendMessage(jid, gambar ? { image: gambar, caption: teks || undefined } : { text: teks }); return r?.key?.id || null; }).catch((e) => console.warn('[WA] kirim:', e?.message || e));
                 }, 2000);
                 console.log('[WA] Tersambung (hanya-baca).');
                 if (this.alerted) { this.alerted = false; this.notify('✅ WhatsApp kantor tersambung lagi.').catch(() => undefined); }
