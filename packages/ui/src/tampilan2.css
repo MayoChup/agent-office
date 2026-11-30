@@ -564,3 +564,7 @@
 .cr-hal-blok.lebar-penuh .cr-blok { margin: 0; }
 @media (max-width: 767px) { .cr-menyatu .cr-lembar-kaki { bottom: -12px; margin: 0 -12px -12px; padding: 10px 12px; } }
 .cr-media { display: flex; align-items: center; gap: 6px; font-style: normal; font-size: 12px; opacity: 0.8; margin-bottom: 4px; }
+.cr-pil.oto { background: var(--aksen-lembut); color: var(--accent); font-weight: 500; margin: 0 0 0 4px; }
+.cr-raya { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.cr-raya > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.cr-raya span { font-size: 12.5px; color: var(--muted); } .cr-raya b { font-size: 13.5px; font-weight: 500; } .cr-raya b + b { color: var(--faint); font-weight: 400; font-size: 12.5px; }

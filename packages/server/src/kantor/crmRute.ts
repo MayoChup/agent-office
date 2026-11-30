@@ -2,6 +2,7 @@
  * Rute CRM (halaman CRM Pak Rico): nasabah, chat WhatsApp + usulan AI, pipeline, proses produk, jadwal, kunjungan,
  * peta relasi, produk, event, brankas. Kirim WA hanya saat Pak Rico menekan Kirim (atau balasan otomatis yang ia nyalakan per nasabah).
  */
+import { hariRayaPada, daftarHariRaya } from './hariRaya';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -57,7 +58,7 @@ export function pasangCrm(d: DepsCrm) {
         return {
             nasabah: x.nasabah.map(ringkasNasabah), peluang: x.peluang, proses: x.proses.map((p) => ({ ...p, status: crm.statusProses(p) })),
             kunjungan: x.kunjungan.slice(-300), janji: x.janji.filter((j) => j.mulai >= new Date(Date.now() - 45 * 86400_000).toISOString().slice(0, 10)),
-            produk: x.produk, event: x.event, usulan: x.usulan, jarak: x.jarak, hariRaya: x.hariRaya, gaya: { catatan: x.gaya.catatan, jumlahContoh: x.gaya.contoh.length },
+            produk: x.produk, event: x.event, usulan: x.usulan, jarak: x.jarak, hariRaya: daftarHariRaya(new Date(Date.now() + 7 * 3600_000).getUTCFullYear()), gaya: { catatan: x.gaya.catatan, jumlahContoh: x.gaya.contoh.length },
             waTersambung: d.waStatus(), pinBrankas: brankas.sudahPin(),
         };
     }));
@@ -84,7 +85,6 @@ export function pasangCrm(d: DepsCrm) {
         const b = req.body || {};
         if (b.jarak) for (const k of ['prioritas', 'aktif', 'prospek'] as const) if (Number(b.jarak[k]) >= 1) crm.data.jarak[k] = Math.round(Number(b.jarak[k]));
         if (b.gayaCatatan !== undefined) crm.data.gaya.catatan = String(b.gayaCatatan).slice(0, 1500);
-        if (b.hariRaya && typeof b.hariRaya === 'object') for (const [k, v] of Object.entries(b.hariRaya)) if (k in NAMA_HARI_RAYA && Array.isArray(v)) crm.data.hariRaya[k] = (v as any[]).map(String).filter((t) => /^\d{4}-\d{2}-\d{2}$/.test(t)).slice(0, 10);
         crm.simpan();
     }));
 
@@ -238,7 +238,7 @@ export function pasangCrm(d: DepsCrm) {
             const tgl = w.toISOString().slice(0, 10), mmdd = tgl.slice(5), tahun = w.getUTCFullYear();
             const sudah = (n: Nasabah, kunci: string) => (n.riwayatUcapan || []).some((r) => r.tahun === tahun && r.untuk === kunci);
             const tahunKe = (t?: string) => (t ? tahun - Number(t.slice(0, 4)) : 0);
-            const rayaHariIni = Object.entries(crm.data.hariRaya || {}).filter(([, ds]) => ds.includes(tgl)).map(([k]) => k);
+            const rayaHariIni = hariRayaPada(tgl);
             for (const n of crm.data.nasabah) {
                 const sapa = n.panggilan || n.nama;
                 if (n.ultah && n.ultah.slice(5) === mmdd && !sudah(n, `ultah:${n.nama}`)) await siapkanUcapan(n, { jenis: 'ultah', untuk: n.nama }, `Ulang tahun ${sapa}`, true, 'Selamat Ulang Tahun');

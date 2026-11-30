@@ -159,7 +159,6 @@ function FormProduk({ awal, onTutup, onSimpan }: { awal: Partial<Produk>; onTutu
 /* ── Pengaturan kecil: gaya chat & jadwal sapa ─────────── */
 export function Pengaturan({ d, muat }: { d: DataCrm; muat: () => void }) {
     const [jarak, setJarak] = useState(d.jarak); const [gaya, setGaya] = useState(d.gaya.catatan || ''); const [ok, setOk] = useState('');
-    const [raya, setRaya] = useState<Record<string, string>>(() => Object.fromEntries(Object.keys(NAMA_HARI_RAYA).map((k) => [k, (d.hariRaya?.[k] || []).join(', ')])));
     return (
         <section className="cr-sec cr-atur">
             <div className="sb-card">
@@ -173,11 +172,11 @@ export function Pengaturan({ d, muat }: { d: DataCrm; muat: () => void }) {
                 <div className="cr-form">{(['prioritas', 'aktif', 'prospek'] as Segmen[]).map((s) => <label key={s} className="cr-f"><span>{SEGMEN[s]} (hari)</span><input className="input mono" inputMode="numeric" value={jarak[s]} onChange={(e) => setJarak({ ...jarak, [s]: Number(e.target.value.replace(/\D/g, '')) || 1 })} /></label>)}</div>
             </div>
             <div className="sb-card">
-                <h3 className="cr-h3"><Ikon n="calendar-days" /> Tanggal hari raya</h3>
-                <p className="cr-redup">Dipakai untuk ucapan hari raya. Tanggal awal adalah perkiraan — cocokkan dengan kalender resmi (pisahkan koma, format TTTT-BB-HH).</p>
-                <div className="cr-form">{Object.entries(NAMA_HARI_RAYA).map(([k, v]) => <label key={k} className="cr-f"><span>{v}</span><input className="input mono" value={raya[k]} onChange={(e) => setRaya({ ...raya, [k]: e.target.value })} /></label>)}</div>
+                <h3 className="cr-h3"><Ikon n="calendar-days" /> Tanggal hari raya <span className="cr-pil oto">otomatis</span></h3>
+                <p className="cr-redup">Dihitung sendiri setiap tahun (Idulfitri/Iduladha pakai kriteria Kemenag). Bapak tidak perlu mengisi apa pun.</p>
+                <div className="cr-raya">{Object.entries(NAMA_HARI_RAYA).map(([k, v]) => <div key={k}><span>{v}</span>{(d.hariRaya?.[k] || []).map((t) => <b key={t}>{tglPanjang(t)}</b>)}</div>)}</div>
             </div>
-            <div className="cr-alat"><span>{ok}</span><button className="btn primary" onClick={async () => { await apiPost('/api/kantor/crm/pengaturan', { jarak, gayaCatatan: gaya, hariRaya: Object.fromEntries(Object.entries(raya).map(([k, v]) => [k, v.split(',').map((x) => x.trim()).filter(Boolean)])) }); setOk('Tersimpan.'); muat(); }}>Simpan pengaturan</button></div>
+            <div className="cr-alat"><span>{ok}</span><button className="btn primary" onClick={async () => { await apiPost('/api/kantor/crm/pengaturan', { jarak, gayaCatatan: gaya }); setOk('Tersimpan.'); muat(); }}>Simpan pengaturan</button></div>
         </section>
     );
 }
