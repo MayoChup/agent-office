@@ -43,14 +43,35 @@ const SINYAL: Array<{ k: SigKey; label: string; baik: boolean | null; info: stri
     { k: 'trenNaik', label: 'Tren naik rapi', baik: true, info: '(Grafik harian, ±10 bulan) Harga > MA50 > MA200 dan MA50 menanjak.' },
     { k: 'trenTurun', label: 'Tren turun', baik: false, info: '(Grafik harian, ±10 bulan) Harga < MA50 < MA200 dan MA50 menurun.' }
 ];
-const PRESET: Array<{ nama: string; num: Partial<Record<NumKey, string>>; sig: SigKey[] }> = [
-    { nama: 'Murah & berkualitas', num: { roe: '15', pbv: '3', der: '1.5' }, sig: [] },
-    { nama: 'Tumbuh cepat', num: { revGrowth: '15', npm: '10' }, sig: ['diAtasMa200'] },
-    { nama: 'Momentum', num: {}, sig: ['goldenCross'] },
-    { nama: 'Berbalik naik?', num: {}, sig: ['doubleBottom'] },
-    { nama: 'Waspada turun', num: {}, sig: ['doubleTop'] },
-    { nama: 'Jenuh jual tapi sehat', num: { roe: '10' }, sig: ['rsiOversold'] }
+/** Filter paket: bisa diaktifkan beberapa sekaligus (ditumpuk). Syarat angka yang sama diambil yang paling ketat; sinyal digabung. */
+const PAKET: Array<{ nama: string; info: string; num: Partial<Record<NumKey, string>>; sig: SigKey[] }> = [
+    { nama: 'Murah & berkualitas', info: 'ROE ≥ 15%, PBV ≤ 3×, DER ≤ 1,5×', num: { roe: '15', pbv: '3', der: '1.5' }, sig: [] },
+    { nama: 'Di bawah nilai buku', info: 'PBV ≤ 1×', num: { pbv: '1' }, sig: [] },
+    { nama: 'PER murah', info: 'PER ≤ 15×', num: { per: '15' }, sig: [] },
+    { nama: 'Utang rendah', info: 'DER ≤ 0,5×', num: { der: '0.5' }, sig: [] },
+    { nama: 'Margin tinggi', info: 'Margin laba ≥ 20%', num: { npm: '20' }, sig: [] },
+    { nama: 'ROE tinggi', info: 'ROE ≥ 20%', num: { roe: '20' }, sig: [] },
+    { nama: 'Tumbuh cepat', info: 'Pendapatan ≥ 15%/th, margin ≥ 10%, di atas MA200', num: { revGrowth: '15', npm: '10' }, sig: ['diAtasMa200'] },
+    { nama: 'Perusahaan besar', info: 'Kapitalisasi ≥ $50 miliar', num: { mcap: '50' }, sig: [] },
+    { nama: 'Tren naik', info: 'Harga > MA50 > MA200', num: {}, sig: ['trenNaik'] },
+    { nama: 'Momentum', info: 'Golden cross 10 hari terakhir', num: {}, sig: ['goldenCross'] },
+    { nama: 'Berbalik naik?', info: 'Pola double bottom', num: {}, sig: ['doubleBottom'] },
+    { nama: 'Jenuh jual', info: 'RSI < 30', num: {}, sig: ['rsiOversold'] },
+    { nama: 'Waspada turun', info: 'Pola double top', num: {}, sig: ['doubleTop'] },
 ];
+/** Gabungkan isian manual + semua paket aktif: angka "min" ambil yang terbesar, "max" yang terkecil. */
+function gabungSyarat(num: Partial<Record<NumKey, string>>, sig: SigKey[], paket: string[]) {
+    const out: Partial<Record<NumKey, string>> = { ...num }; const sg = new Set(sig);
+    for (const p of PAKET.filter((x) => paket.includes(x.nama))) {
+        for (const [k, v] of Object.entries(p.num) as Array<[NumKey, string]>) {
+            const a = ANGKA.find((x) => x.k === k)!; const lama = out[k];
+            const nl = lama === undefined || lama === '' ? null : Number(String(lama).replace(',', '.')); const nv = Number(v);
+            out[k] = nl == null || !Number.isFinite(nl) ? v : String(a.arah === 'min' ? Math.max(nl, nv) : Math.min(nl, nv));
+        }
+        p.sig.forEach((x) => sg.add(x));
+    }
+    return { num: out, sig: [...sg] };
+}
 const LS = 'kantor:screener';
 
 function cocokSinyal(b: Baris, k: SigKey) {
@@ -73,6 +94,8 @@ export function ScreenerView({ onOpen, q: qApi = '', presetAktif, pd, sumber }: 
     const simpanan = (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch { return {}; } })();
     const [num, setNum] = useState<Partial<Record<NumKey, string>>>(simpanan.num || {});
     const [sig, setSig] = useState<SigKey[]>(simpanan.sig || []);
+    const [paket, setPaket] = useState<string[]>(Array.isArray(simpanan.paket) ? simpanan.paket.filter((n: string) => PAKET.some((p) => p.nama === n)) : []);
+    const efektif = useMemo(() => gabungSyarat(num, sig, paket), [num, sig, paket]);
     const [sektor, setSektor] = useState<string>(simpanan.sektor || '');
     const [urut, setUrut] = useState<string>(simpanan.urut || 'chg1d');
     const [q, setQ] = useState('');
@@ -81,8 +104,8 @@ export function ScreenerView({ onOpen, q: qApi = '', presetAktif, pd, sumber }: 
     const [batas, setBatas] = useState(100);
     const [cari, setCari] = useState('');
 
-    useEffect(() => { setBatas(100); }, [num, sig, sektor, urut, q]);
-    useEffect(() => { try { localStorage.setItem(LS, JSON.stringify({ num, sig, sektor, urut })); } catch { /* */ } }, [num, sig, sektor, urut]);
+    useEffect(() => { setBatas(100); }, [num, sig, paket, sektor, urut, q]);
+    useEffect(() => { try { localStorage.setItem(LS, JSON.stringify({ num, sig, paket, sektor, urut })); } catch { /* */ } }, [num, sig, paket, sektor, urut]);
     // Saat server sedang memperbarui data, muat ulang berkala.
     const terlihat = useAktif();
     useEffect(() => { if (!data?.sibuk || !terlihat) return; const t = setInterval(() => reload(), 8000); return () => clearInterval(t); }, [data?.sibuk, terlihat]);
@@ -95,7 +118,7 @@ export function ScreenerView({ onOpen, q: qApi = '', presetAktif, pd, sumber }: 
             if (qq && !b.s.includes(qq) && !b.nama.toUpperCase().includes(qq)) return false;
             if (sektor && b.sektor !== sektor) return false;
             for (const a of ANGKA) {
-                const raw = num[a.k];
+                const raw = efektif.num[a.k];
                 if (raw === undefined || raw === '') continue;
                 const lim = Number(String(raw).replace(',', '.')) * (a.k === 'mcap' ? 1000 : 1);
                 if (!Number.isFinite(lim)) continue;
@@ -104,7 +127,7 @@ export function ScreenerView({ onOpen, q: qApi = '', presetAktif, pd, sumber }: 
                 if (a.arah === 'min' ? v < lim : v > lim || v < 0) return false;
             }
             if (adaPreset) { const pp = pctPreset(b); if (pp == null || pp < minPreset) return false; }
-            return sig.every((k) => cocokSinyal(b, k));
+            return efektif.sig.every((k) => cocokSinyal(b, k));
         });
         if (adaPreset) return out.sort((a, b) => (pctPreset(b) ?? -1) - (pctPreset(a) ?? -1) || b.chg1d - a.chg1d);
         const val = (b: Baris): number | null => {
@@ -119,14 +142,14 @@ export function ScreenerView({ onOpen, q: qApi = '', presetAktif, pd, sumber }: 
             if (asc && (x < 0 || y < 0)) return x < 0 ? (y < 0 ? 0 : 1) : -1; // PBV/PER negatif (rugi) di belakang
             return asc ? x - y : y - x;
         });
-    }, [data, num, sig, sektor, urut, q, minPreset, adaPreset]);
+    }, [data, efektif, sektor, urut, q, minPreset, adaPreset]);
 
     const perbarui = async (jenis: string) => {
         setMsg('');
         try { await apiPost('/api/kantor/screener/perbarui', { jenis }); setMsg('Sedang mengambil data… (beberapa menit, bisa ditinggal)'); setTimeout(() => reload(), 2000); }
         catch (e: any) { setMsg(String(e.message || e)); }
     };
-    const aktif = Object.values(num).filter((v) => v !== undefined && v !== '').length + sig.length + (sektor ? 1 : 0);
+    const aktif = Object.values(num).filter((v) => v !== undefined && v !== '').length + sig.length + paket.length + (sektor ? 1 : 0);
     const bukaLuar = async (kode: string) => {
         setCari('Mencari…');
         try { await apiGet<{ baris: Baris }>(`/api/kantor/saham/${encodeURIComponent(kode)}`); onOpen(kode); setCari(''); }
@@ -139,17 +162,19 @@ export function ScreenerView({ onOpen, q: qApi = '', presetAktif, pd, sumber }: 
         <>
             <section className="fin-card">
                 <div className="inv-kicker">■ Penyaring saham · S&P 500 + watchlist</div>
+                <div className="scr-sub">Filter paket <small>ketuk beberapa sekaligus untuk menumpuk syarat</small></div>
                 <div className="scr-presets">
-                    {PRESET.map((p) => <button key={p.nama} className="chip" style={{ ['--c' as any]: '#a78bfa' }} onClick={() => { setNum(p.num); setSig(p.sig); }}>{p.nama}</button>)}
-                    {aktif > 0 && <button className="chip" style={{ ['--c' as any]: '#94a3b8' }} onClick={() => { setNum({}); setSig([]); setSektor(''); }}>✕ Hapus filter ({aktif})</button>}
+                    {PAKET.map((p) => { const on = paket.includes(p.nama); return <button key={p.nama} className={`scr-paket ${on ? 'on' : ''}`} title={p.info} aria-pressed={on} onClick={() => setPaket(on ? paket.filter((x) => x !== p.nama) : [...paket, p.nama])}>{on && <Ikon n="check" />}{p.nama}</button>; })}
+                    {aktif > 0 && <button className="scr-paket hapus" onClick={() => { setNum({}); setSig([]); setPaket([]); setSektor(''); }}>Hapus semua filter ({aktif})</button>}
                 </div>
+                {paket.length > 0 && <small className="scr-paket-ringkas">Aktif: {PAKET.filter((p) => paket.includes(p.nama)).map((p) => p.info).join(' · ')}</small>}
 
                 <div className="scr-sub">Fundamental <small>laporan keuangan tahunan (Nasdaq / SEC)</small></div>
                 <div className="scr-nums">
                     {ANGKA.map((a) => (
                         <label key={a.k} className="scr-num">
                             <span>{a.label} <button type="button" className="scr-i" onClick={() => setInfo(info === a.k ? null : a.k)}>?</button></span>
-                            <div><em>{a.arah === 'min' ? '≥' : '≤'}</em><input className="input" inputMode="decimal" placeholder="–" value={num[a.k] ?? ''} onChange={(e) => setNum({ ...num, [a.k]: e.target.value })} /><em>{a.satuan}</em></div>
+                            <div><em>{a.arah === 'min' ? '≥' : '≤'}</em><input className="input" inputMode="decimal" placeholder={(num[a.k] ?? '') === '' && efektif.num[a.k] ? `${efektif.num[a.k]} (paket)` : '–'} value={num[a.k] ?? ''} onChange={(e) => setNum({ ...num, [a.k]: e.target.value })} /><em>{a.satuan}</em></div>
                             {info === a.k && <small className="scr-info">{a.info}</small>}
                         </label>
                     ))}
@@ -158,8 +183,8 @@ export function ScreenerView({ onOpen, q: qApi = '', presetAktif, pd, sumber }: 
                 <div className="scr-sub">Teknikal <small>ketuk untuk memilih; semua yang dipilih harus terpenuhi</small></div>
                 <div className="scr-sigs">
                     {SINYAL.map((s) => {
-                        const on = sig.includes(s.k);
-                        return <button key={s.k} className={`scr-sig ${on ? 'on' : ''} ${s.baik === true ? 'baik' : s.baik === false ? 'buruk' : ''}`} title={s.info} onClick={() => setSig(on ? sig.filter((x) => x !== s.k) : [...sig, s.k])}>{s.label}</button>;
+                        const on = sig.includes(s.k), dariPaket = !on && efektif.sig.includes(s.k);
+                        return <button key={s.k} className={`scr-sig ${on || dariPaket ? 'on' : ''} ${dariPaket ? 'paket' : ''} ${s.baik === true ? 'baik' : s.baik === false ? 'buruk' : ''}`} title={s.info} onClick={() => setSig(on ? sig.filter((x) => x !== s.k) : [...sig, s.k])}>{s.label}</button>;
                     })}
                 </div>
                 <details className="scr-legend"><summary>Arti tiap sinyal</summary>{SINYAL.map((s) => <div key={s.k}><b>{s.label}</b> — {s.info}</div>)}</details>

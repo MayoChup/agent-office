@@ -42,7 +42,12 @@ export function RingkasUji({ uji, H }: { uji: ScreenerData['diskonUji']; H: numb
 export function DiskonView({ data, onOpen, H, keRiset }: { data: ScreenerData; onOpen: (s: string) => void; H: number; keRiset?: () => void }) {
     const [saring, setSaringS] = useState<Saring>(() => { try { return (localStorage.getItem(LS) as Saring) || ''; } catch { return ''; } });
     const setSaring = (t: Saring) => { setSaringS(t); try { localStorage.setItem(LS, t); } catch { /* */ } };
-    const semua = useMemo(() => data.baris.filter((b): b is Baris & { diskon: NonNullable<Baris['diskon']> } => !!b.diskon), [data]);
+    const [sektor, setSektorS] = useState<string>(() => { try { return localStorage.getItem(`${LS}:sektor`) || 'Semua'; } catch { return 'Semua'; } });
+    const setSektor = (x: string) => { setSektorS(x); try { localStorage.setItem(`${LS}:sektor`, x); } catch { /* */ } };
+    const semuaSektor = useMemo(() => data.baris.filter((b): b is Baris & { diskon: NonNullable<Baris['diskon']> } => !!b.diskon), [data]);
+    const sektorList = useMemo(() => Array.from(new Set(semuaSektor.map((b) => b.sektor).filter(Boolean))).sort(), [semuaSektor]);
+    const sektorAktif = sektor !== 'Semua' && !sektorList.includes(sektor) ? 'Semua' : sektor;
+    const semua = useMemo(() => (sektorAktif === 'Semua' ? semuaSektor : semuaSektor.filter((b) => b.sektor === sektorAktif)), [semuaSektor, sektorAktif]);
     const disaringLaba = useSaringLaba();
     const cocok = (b: (typeof semua)[number], t: Saring) => !disaringLaba(b.s) && (!t || b.diskon.tahap === t || b.diskon.jenis === t);
     const tampil = useMemo(() => semua.filter((b) => cocok(b, saring))
@@ -58,8 +63,11 @@ export function DiskonView({ data, onOpen, H, keRiset }: { data: ScreenerData; o
             <div className="dk-saring" role="tablist" aria-label="Saring peluang pantul">
                 {SARING.map((t) => <button key={t.k || 'semua'} role="tab" aria-selected={saring === t.k} className={saring === t.k ? 'on' : ''} onClick={() => setSaring(t.k)}>{t.label} <span>{semua.filter((b) => cocok(b, t.k)).length}</span></button>)}
             </div>
+            {sektorList.length > 0 && (
+                <div className="dk-sektor"><span>Sektor</span><div className="sb-chips small">{['Semua', ...sektorList].map((x) => <button key={x} className={sektorAktif === x ? 'on' : ''} onClick={() => setSektor(x)}>{x}{x !== 'Semua' && <small> {semuaSektor.filter((b) => b.sektor === x).length}</small>}</button>)}</div></div>
+            )}
             {!tampil.length ? (
-                <div className="fin-empty">{semua.length ? 'Tidak ada saham di saringan ini sekarang.' : 'Belum ada saham yang sedang berpeluang pantul.'}</div>
+                <div className="fin-empty">{semua.length || sektorAktif !== 'Semua' ? 'Tidak ada saham di saringan ini sekarang.' : 'Belum ada saham yang sedang berpeluang pantul.'}</div>
             ) : (
                 <div className="sb-grid">{tampil.map((b) => <Kartu key={b.s} b={b} faktor="semua" onOpen={onOpen} />)}</div>
             )}

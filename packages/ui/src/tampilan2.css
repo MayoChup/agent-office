@@ -615,3 +615,11 @@
 .ks-aksi { display: flex; flex-wrap: wrap; gap: 8px; } .ks-aksi a.btn { text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
 .ks-pesan { color: var(--muted); }
 @media (max-width: 767px) { .ks-latar { padding: 12px; align-items: flex-end; } .ks-aksi .btn { flex: 1 1 calc(50% - 8px); justify-content: center; } }
+.dk-sektor { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; } .dk-sektor > span { font-size: 13px; color: var(--muted); flex: none; } .dk-sektor .sb-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .dk-sektor small { opacity: .6; margin-left: 2px; }
+/* Penyaring · filter paket (bisa ditumpuk) */
+.scr-paket { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.scr-paket:hover { border-color: var(--accent); }
+.scr-paket.on { background: var(--aksen-lembut); border-color: var(--accent); color: var(--accent); font-weight: 500; }
+.scr-paket.hapus { color: var(--muted); border-style: dashed; }
+.scr-paket-ringkas { display: block; color: var(--muted); margin: 8px 0 4px; line-height: 18px; }
+.scr-sig.paket { opacity: .75; border-style: dashed; }
