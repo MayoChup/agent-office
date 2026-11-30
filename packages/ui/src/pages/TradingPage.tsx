@@ -129,7 +129,18 @@ export function TradingPage() {
     );
     const terlihat = useAktif();
     React.useEffect(() => { if (!scData?.sibuk || !terlihat) return; const t = setInterval(() => sc.reload(), 8000); return () => clearInterval(t); }, [scData?.sibuk, terlihat]);
-    const setTab = (t: Tab) => { setSaham(null); setTabState(t); try { localStorage.setItem(LS_TAB, t); } catch { /* */ } document.querySelector('.page:not([hidden]) .pg')?.scrollTo({ top: 0 }); };
+    // Posisi gulir diingat per tab: pindah Pasar → Sinyal → Pasar kembali ke posisi terakhir, bukan ke atas.
+    const gulirTab = useRef<Partial<Record<Tab, number>>>({});
+    const gulirKini = () => { const el = pgEl(); const y = el?.scrollTop || 0; return y || window.scrollY || 0; };
+    const gulirKe = (y: number) => { const el = pgEl(); el?.scrollTo({ top: y }); if (!el || el.scrollHeight <= el.clientHeight + 4) window.scrollTo({ top: y }); };
+    const setTab = (t: Tab) => {
+        gulirTab.current[tab] = saham ? gulirDaftar.current : gulirKini();
+        gulirDaftar.current = 0; // jangan sampai pemulihan gulir halaman saham ikut menimpa
+        setSaham(null); setTabState(t); try { localStorage.setItem(LS_TAB, t); } catch { /* */ }
+        const y = t === tab && !saham ? gulirKini() : gulirTab.current[t] || 0;
+        // Tunggu isi tab tampil (dua frame) baru gulir, supaya tinggi halaman sudah benar.
+        requestAnimationFrame(() => requestAnimationFrame(() => gulirKe(y)));
+    };
     // Menu bawah HP: yang paling sering dipakai di depan, sisanya masuk "Lainnya".
     const IKON: Record<Tab, string> = { beranda: '🏠', pilihan: '🎯', diskon: '🔄', watchlist: '⭐', panas: '🟩', berita: '🪐', rekap: '📰', pasar: '🌐', penyaring: '🔍', investigasi: '🕵️', posisi: '💼', history: '📜', uji: '🧪', status: '🩺' };
     const PENDEK: Partial<Record<Tab, string>> = { pilihan: 'Sinyal', panas: 'Heatmap', berita: 'Berita', posisi: 'Portofolio' };
