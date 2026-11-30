@@ -3,7 +3,7 @@ import { apiGet, apiPost } from '../../kantor/connection';
 import { Ikon } from '../../components/Ikon';
 import { konfirmasi } from '../../components/Konfirmasi';
 import { useKembali } from '../../kantor/kembali';
-import { NAMA_HARI_RAYA } from './data';
+import { NAMA_HARI_RAYA, tglPanjang } from './data';
 import { DataCrm, EventCrm, Produk, Segmen, SEGMEN, KELOMPOK, KATEGORI, masukKelompok, Avatar, Kosong, Lembar, tglPendek, jamDari } from './data';
 
 /* ── Event nasabah ─────────────────────────────────────── */
