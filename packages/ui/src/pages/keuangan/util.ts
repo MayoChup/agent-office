@@ -13,15 +13,28 @@ export const WARNA: Record<string, string> = {
 const PALET = ['#2563eb', '#f97316', '#10b981', '#ec4899', '#8b5cf6', '#eab308', '#06b6d4', '#ef4444', '#84cc16', '#64748b'];
 export const warnaDari = (k: string, i: number) => WARNA[k] || PALET[i % PALET.length];
 export const ikon = (k: string) => IKON[k] || '🔖';
+export const ikonKat = (k: string) => IKON_GARIS[k] || IKON_SENDIRI[k] || tebakIkon(k);
 /** Ikon garis (Lucide) per kategori — pengganti emoji di daftar. */
 export const IKON_GARIS: Record<string, string> = {
     'Makan & Minum': 'utensils', 'Transport': 'car', 'Belanja': 'shopping-cart', 'Tagihan & Langganan': 'receipt', 'Pulsa & Internet': 'smartphone',
     'Kesehatan': 'pill', 'Hiburan': 'film', 'Investasi': 'trending-up', 'Transfer Keluarga': 'users', 'Pendapatan': 'briefcase', 'Gaji': 'briefcase',
     'Gaji/Pemasukan': 'briefcase', 'Top Up E-Wallet': 'wallet', 'Transfer masuk': 'repeat', 'Transfer keluar': 'repeat', 'Lainnya': 'bookmark'
 };
+/** Ikon kategori buatan sendiri (diisi dari pengaturan anggaran). */
+export const IKON_SENDIRI: Record<string, string> = {};
+export function aturIkonSendiri(m: Record<string, string> | undefined) { for (const k of Object.keys(IKON_SENDIRI)) delete IKON_SENDIRI[k]; Object.assign(IKON_SENDIRI, m || {}); }
+/** Tebak ikon dari nama kategori baru. */
+export function tebakIkon(nama: string): string {
+    const n = nama.toLowerCase();
+    const T: Array<[RegExp, string]> = [[/kos|sewa|rumah|kontrak/, 'house'], [/bensin|bbm|parkir|tol/, 'fuel'], [/kuota|pulsa|internet|wifi/, 'smartphone'], [/listrik|pln|air|pdam/, 'zap'],
+        [/laundry|cuci/, 'package'], [/darurat/, 'shield'], [/invest|saham|reksa/, 'trending-up'], [/tabung/, 'piggy-bank'], [/cicil|kredit|utang|pinjam/, 'landmark'], [/makan|minum|kopi|jajan/, 'utensils'],
+        [/sehat|obat|dokter/, 'pill'], [/hibur|nonton|game|hobi/, 'gamepad-2'], [/belanja|groceries|sembako/, 'shopping-cart'], [/sedekah|zakat|donasi|keluarga|orang ?tua/, 'heart'], [/olahraga|gym/, 'dumbbell'],
+        [/langganan|tagihan/, 'receipt'], [/jalan|liburan|travel/, 'plane'], [/pendidikan|kursus|buku/, 'graduation-cap'], [/hadiah|kado/, 'gift'], [/mobil|motor|servis|transport/, 'car']];
+    return T.find(([r]) => r.test(n))?.[1] || 'bookmark';
+}
 /** Warna kategori untuk ikon transaksi (pindah dana tetap netral). */
 export const warnaTx = (t: { jenis: string; kat: string }) => (t.jenis === 'Antar Rekening' ? '' : t.jenis === 'Masuk' ? '#22c55e' : WARNA[t.kat] || '#94a3b8');
-export const ikonGaris = (t: { jenis: string; kat: string }) => (t.jenis === 'Antar Rekening' ? 'repeat' : t.jenis === 'Masuk' ? 'arrow-down' : IKON_GARIS[t.kat] || 'bookmark');
+export const ikonGaris = (t: { jenis: string; kat: string }) => (t.jenis === 'Antar Rekening' ? 'repeat' : t.jenis === 'Masuk' ? 'arrow-down' : IKON_GARIS[t.kat] || IKON_SENDIRI[t.kat] || tebakIkon(t.kat));
 /** Rupiah ringkas untuk tabel & sumbu: 11,2 jt · 850 rb. */
 export const rpRingkas = (n: number) => { const a = Math.abs(n), t = n < 0 ? '−' : ''; return a >= 1e9 ? `${t}${(a / 1e9).toLocaleString('id-ID', { maximumFractionDigits: 1 })} M` : a >= 1e6 ? `${t}${(a / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt` : a >= 1e3 ? `${t}${Math.round(a / 1e3)} rb` : `${t}${Math.round(a)}`; };
 /**

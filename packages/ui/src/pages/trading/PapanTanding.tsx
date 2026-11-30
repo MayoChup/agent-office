@@ -16,7 +16,7 @@ const INFO_TANDING = 'Uji tanding memakai data ±5 tahun. Tiap bulan (20 hari bu
 
 /** Papan peringkat 4 pola + S&P 500 (dipakai juga di kotak Sisi jual). */
 export function PapanTanding({ t }: { t: Record<string, RaporTanding | null> | null | undefined }) {
-    if (!t) return <p className="dk-uji">Uji tanding belum ada. Tekan "Uji semua sekarang" di kotak Sisi jual (Pilihan sinyal), atau tunggu uji mingguan.</p>;
+    if (!t) return <p className="dk-uji">Uji tanding belum ada. Tekan "Uji semua sekarang" di kotak Sisi jual (Trend Signal), atau tunggu uji mingguan.</p>;
     const urut = [...POLA].filter((x) => t[x.k]).sort((a, b) => (t[b.k]!.total) - (t[a.k]!.total));
     const juara = urut.find((x) => x.k !== 'spy');
     const spy = t.spy;

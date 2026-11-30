@@ -18,7 +18,7 @@ export function RencanaPagi({ onOpen }: { onOpen: (s: string) => void }) {
     const [atas, bawah] = [r.pasar.sektor[0], r.pasar.sektor[1]];
     return (
         <section className="sb-card rp">
-            <header className="rp-kepala"><h3>☀️ Rencana hari ini</h3><small>dirangkum dari posisi, alert, sinyal, dan pasar · juga dikirim lewat chat tiap pagi</small></header>
+            <header className="rp-kepala"><h3>Rencana hari ini</h3><small>dirangkum dari posisi, alert, sinyal, dan pasar · juga dikirim lewat chat tiap pagi</small></header>
             <div className="rp-grid">
                 <div className="rp-blok">
                     <h4>Posisi perlu perhatian</h4>

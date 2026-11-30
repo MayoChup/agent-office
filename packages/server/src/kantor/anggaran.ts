@@ -4,7 +4,13 @@ import { extractJson } from './freeLlm';
 
 /** Anggaran per kategori + awal periode gajian (mis. tanggal 25), disimpan di VPS. */
 export interface Saldo { nilai: number; tanggal: string; sumber: string }
-export interface Anggaran { mulai: number; batas: Record<string, number>; akun: string[]; saldo?: Record<string, Saldo>; /** Nama Pak Rico seperti tertulis di rekening — transfer dari/ke nama ini = pindah dana, bukan pengeluaran. */ namaSendiri?: string[] }
+export interface Anggaran { mulai: number; batas: Record<string, number>; akun: string[]; saldo?: Record<string, Saldo>; /** Nama Pak Rico seperti tertulis di rekening — transfer dari/ke nama ini = pindah dana, bukan pengeluaran. */ namaSendiri?: string[];
+    /** Kategori buatan Pak Rico (sekaligus nama anggaran). */ kategoriSendiri?: string[];
+    /** Kategori bawaan yang disembunyikan dari pilihan. */ kategoriSembunyi?: string[];
+    /** Ikon garis per kategori buatan sendiri. */ ikonKat?: Record<string, string>;
+    /** Rencana anggaran terakhir yang disetujui (dari konsultan AI). */ rencana?: RencanaAnggaran | null }
+export interface RencanaBaris { kategori: string; nominal: number; jenis: 'kebutuhan' | 'keinginan' | 'tabungan'; alasan?: string }
+export interface RencanaAnggaran { gaji: number; baris: RencanaBaris[]; ringkas: string; disetujui?: string }
 const BAWAAN: Anggaran = { mulai: 1, batas: {}, akun: ['Cash', 'BCA', 'Mandiri', 'Jago', 'Krom'] };
 
 export class AnggaranStore {
@@ -18,7 +24,13 @@ export class AnggaranStore {
         for (const [k, v] of Object.entries(x?.batas ?? cur.batas)) { const n = Math.round(Number(v)); if (k && n > 0) batas[String(k).slice(0, 40)] = n; }
         const akun = Array.isArray(x?.akun) ? x.akun.map((a: any) => String(a).trim().slice(0, 30)).filter(Boolean).slice(0, 20) : cur.akun;
         const namaSendiri = Array.isArray(x?.namaSendiri) ? x.namaSendiri.map((a: any) => String(a).replace(/\s+/g, ' ').trim().slice(0, 50)).filter((a: string) => a.length >= 3).slice(0, 6) : (cur.namaSendiri || []);
-        const out: Anggaran = { mulai, batas, akun, saldo: cur.saldo || {}, namaSendiri };
+        const bersih = (a: any) => String(a).replace(/\s+/g, ' ').trim().slice(0, 40);
+        const kategoriSendiri = Array.isArray(x?.kategoriSendiri) ? [...new Set<string>(x.kategoriSendiri.map(bersih).filter(Boolean))].slice(0, 40) : (cur.kategoriSendiri || []);
+        const kategoriSembunyi = Array.isArray(x?.kategoriSembunyi) ? [...new Set<string>(x.kategoriSembunyi.map(bersih).filter(Boolean))].slice(0, 40) : (cur.kategoriSembunyi || []);
+        const ikonKat: Record<string, string> = {};
+        for (const [k, v] of Object.entries(x?.ikonKat ?? cur.ikonKat ?? {})) if (/^[a-z0-9-]{2,30}$/.test(String(v))) ikonKat[bersih(k)] = String(v);
+        const rencana = x?.rencana !== undefined ? x.rencana : (cur.rencana ?? null);
+        const out: Anggaran = { mulai, batas, akun, saldo: cur.saldo || {}, namaSendiri, kategoriSendiri, kategoriSembunyi, ikonKat, rencana };
         fs.writeFileSync(this.file, JSON.stringify(out, null, 1));
         return out;
     }

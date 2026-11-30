@@ -74,6 +74,7 @@ import { SupplyWeb, rambatan } from './kantor/supplyWeb';
 import { mulaiStatusSumber, daftarSumber } from './kantor/statusSumber';
 import { nilaiExit, type ExitPosisi } from './kantor/sinyalExit';
 import { hitungPutusan } from './kantor/putusan';
+import { susunRencana, bacaDaftarBiaya, angka as angkaRp } from './kantor/rencanaAnggaran';
 import { HistorySinyal, type StatusH, type Profil } from './kantor/historySinyal';
 import { telegramKirim } from './kantor/telegram';
 import { HermesBridge } from './kantor/hermes';
@@ -403,13 +404,38 @@ const anggaran = new AnggaranStore(config.dataDir);
 const namaAwalConfig = [...config.pencatat.ownerNames];
 const sinkronNamaSendiri = () => { const a = anggaran.get(); config.pencatat.ownerNames = [...new Set([...namaAwalConfig, ...(a.namaSendiri || [])])]; config.pencatat.akunSendiri = a.akun; };
 sinkronNamaSendiri();
-app.get('/api/kantor/keuangan/anggaran', requireToken, (_req, res) => { res.json({ ok: true, ...anggaran.get(), kategori: Object.keys(config.pencatat.kategori).concat(['Lainnya']) }); });
+/* Kategori = anggaran: kategori bawaan (kata kunci dari config) − yang disembunyikan + kategori buatan Pak Rico. Dipakai pencatat, struk, impor mutasi & AI. */
+const kategoriAwal = { ...config.pencatat.kategori };
+const sinkronKategori = () => {
+    const a = anggaran.get(); const sembunyi = new Set(a.kategoriSembunyi || []);
+    const baru: Record<string, string[]> = {};
+    for (const [k, v] of Object.entries(kategoriAwal)) if (!sembunyi.has(k)) baru[k] = v;
+    for (const k of a.kategoriSendiri || []) if (!baru[k] && k !== 'Lainnya' && k !== 'Pendapatan') baru[k] = [k.toLowerCase()];
+    config.pencatat.kategori = baru;
+};
+sinkronKategori();
+app.get('/api/kantor/keuangan/anggaran', requireToken, (_req, res) => { res.json({ ok: true, ...anggaran.get(), kategori: daftarKategori(), kategoriBawaan: Object.keys(kategoriAwal) }); });
 app.post('/api/kantor/keuangan/anggaran', requireToken, (req, res) => {
     const lama = JSON.stringify(anggaran.get().namaSendiri || []);
-    const a = anggaran.set(req.body); sinkronNamaSendiri();
+    const a = anggaran.set(req.body); sinkronNamaSendiri(); sinkronKategori();
     if (JSON.stringify(a.namaSendiri || []) !== lama) void rapikanTransfer();
-    res.json({ ok: true, ...a, kategori: Object.keys(config.pencatat.kategori).concat(['Lainnya']) });
+    res.json({ ok: true, ...a, kategori: daftarKategori(), kategoriBawaan: Object.keys(kategoriAwal) });
 });
+// Konsultan anggaran: jawaban Pak Rico → rencana per kategori (AI + rumus 50/30/20). Belum mengubah apa pun sampai Pak Rico menekan Setujui.
+app.post('/api/kantor/keuangan/rencana', requireToken, async (req, res) => {
+    try {
+        const b = req.body || {};
+        const num = (v: any) => (typeof v === 'number' ? Math.round(v) : angkaRp(String(v ?? '')));
+        const gaji = num(b.gaji);
+        if (!(gaji >= 100_000)) return res.status(400).json({ ok: false, error: 'Gaji belum terbaca. Tulis misalnya 8,5jt.' });
+        const tetap = Array.isArray(b.tetap) ? b.tetap.map((t: any) => ({ nama: String(t?.nama || '').slice(0, 40), nominal: num(t?.nominal) })).filter((t: any) => t.nama && t.nominal > 0).slice(0, 15) : bacaDaftarBiaya(String(b.tetapTeks || ''));
+        const riwayat: Record<string, number> = {};
+        for (const [k, v] of Object.entries(b.riwayat || {})) { const n = Math.round(Number(v)); if (n > 0) riwayat[String(k).slice(0, 40)] = n; }
+        const hasil = await susunRencana({ gaji, tetap, cicilan: num(b.cicilan), targetTabung: b.targetTabung != null && String(b.targetTabung).trim() !== '' ? num(b.targetTabung) : null, danaDarurat: b.danaDarurat != null && String(b.danaDarurat).trim() !== '' ? num(b.danaDarurat) : null, riwayat, kategoriAda: daftarKategori() }, llmRekap());
+        res.json({ ok: true, rencana: hasil, tetap });
+    } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
+});
+app.post('/api/kantor/keuangan/baca-biaya', requireToken, (req, res) => { res.json({ ok: true, tetap: bacaDaftarBiaya(String(req.body?.teks || '')), angka: angkaRp(String(req.body?.teks || '')) }); });
 const pocket = new PocketStore(config.dataDir);
 const pocketJawab = (res: express.Response, f: () => any) => { try { res.json({ ok: true, ...(f() || {}), pocket: pocket.daftar() }); } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); } };
 app.get('/api/kantor/keuangan/pocket', requireToken, (_req, res) => pocketJawab(res, () => ({})));

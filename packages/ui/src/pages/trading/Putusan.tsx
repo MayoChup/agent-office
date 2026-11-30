@@ -73,7 +73,7 @@ export function Putusan({ s, harga, horizon, skor, rsi, proyeksi, onPegang, dipe
         : remRsi ? 'Tunggu harga istirahat dulu — masuk saat RSI kembali di bawah 70.'
         : remHarapan ? 'Untuk gaya ini targetnya belum menguntungkan. Coba gaya posisi lain di atas.'
         : 'Masuk kalau skor naik ke Beli. Pasang Alert sinyal supaya dikabari.';
-    const J: [string, string] = putus === 'masuk' ? ['✅', modePantul ? 'Layak masuk · pantul' : 'Layak masuk'] : putus === 'hindari' ? ['⛔', 'Hindari'] : ['⏸', 'Tunggu dulu'];
+    const J: [string, string] = putus === 'masuk' ? ['✅', modePantul ? 'Layak masuk · reversal' : 'Layak masuk'] : putus === 'hindari' ? ['⛔', 'Hindari'] : ['⏸', 'Tunggu dulu'];
     const catatan = [
         proyeksi && proyeksi.stop.pct <= -15 && putus !== 'hindari' ? `Stop cukup jauh (${pct1(proyeksi.stop.pct)}%) — kecilkan jumlah lembar.` : '',
         modePantul ? 'Di pola pantul, teknikal Jual itu wajar karena harga baru jatuh. Wajib pakai stop.' : '',
@@ -82,7 +82,7 @@ export function Putusan({ s, harga, horizon, skor, rsi, proyeksi, onPegang, dipe
     return (
         <section className={`sb-card pt pt-${putus}`}>
             <div className="pt-vonis">
-                <small>Putusan · {modePantul ? 'pola pantul' : NAMA_GAYA[horizon] || `±${horizon} hari`} <Info judul="Putusan" teks={INFO} /></small>
+                <small>Putusan · {modePantul ? 'reversal' : NAMA_GAYA[horizon] || `±${horizon} hari`} <Info judul="Putusan" teks={INFO} /></small>
                 <b><span aria-hidden>{J[0]}</span> {J[1]}</b>
                 <span>{kapan}</span>
             </div>

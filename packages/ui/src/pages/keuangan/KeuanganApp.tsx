@@ -9,14 +9,15 @@ import { ImporMutasi, UnggahMutasi, AntreMutasiKartu, type ItemAntre } from './I
 import { RichText } from '../../components/common/RichText';
 import { Batang } from './Grafik';
 import { ArusKas } from './ArusKas';
-import { Tx, rp, ikon, warnaDari, periode, dalam, keluar, masuk, sum, kelompok, hariIni, tglPanjang, tglPendek, transfer, transferMasuk, tujuanTransfer, saldoKini, ikonGaris, warnaTx, arusTotal, samaAkun } from './util';
+import { Tx, rp, ikon, warnaDari, periode, dalam, keluar, masuk, sum, kelompok, hariIni, tglPanjang, tglPendek, transfer, transferMasuk, tujuanTransfer, saldoKini, ikonGaris, warnaTx, arusTotal, samaAkun, aturIkonSendiri } from './util';
 import { PocketBagian } from './Pocket';
+import { AnggaranView, type Anggaran } from './AnggaranBaru';
+import { IkonWarna } from '../../components/IkonWarna';
 
 import { Ikon } from '../../components/Ikon';
 import { Hidup } from '../../components/Hidup';
 import { konfirmasi } from '../../components/Konfirmasi';
 interface Report { transaksi: Tx[]; sheetUrl: string; pencatat: { lastRun: number; lastError: string } }
-interface Anggaran { mulai: number; batas: Record<string, number>; akun: string[]; kategori: string[]; saldo?: Record<string, { nilai: number; tanggal: string; sumber: string }>; namaSendiri?: string[] }
 type Tab = 'beranda' | 'arus' | 'pengeluaran' | 'anggaran' | 'transaksi' | 'chat';
 const TABS: Array<{ k: Tab; ico: string; label: string }> = [
     { k: 'beranda', ico: '🏠', label: 'Ringkasan' }, { k: 'arus', ico: '📊', label: 'Arus kas' }, { k: 'pengeluaran', ico: '🛒', label: 'Keluar' },
@@ -29,6 +30,7 @@ const persen = (a: number, b: number) => (b ? Math.round((a / b - 1) * 100) : nu
 export function KeuanganApp() {
     const rep = useApi<Report>('/api/kantor/keuangan', 120_000);
     const ang = useApi<Anggaran>('/api/kantor/keuangan/anggaran', 0);
+    aturIkonSendiri(ang.data?.ikonKat);
     const [tab, setTabS] = useState<Tab>(() => (TABS.some((t) => t.k === bacaLokal('kantor:keu-tab')) ? bacaLokal('kantor:keu-tab') as Tab : 'beranda'));
     const setTab = (t: Tab) => { setTabS(t); simpanLokal('kantor:keu-tab', t); document.querySelector('.page:not([hidden]) .pg')?.scrollTo({ top: 0 }); };
     useSubNav(TABS.map((t) => ({ k: t.k, ico: t.ico, label: t.label })), tab, (k) => { setTab(k as Tab); if (k !== 'transaksi') setFilter({}); });
@@ -36,6 +38,7 @@ export function KeuanganApp() {
     const setAkun = (a: string) => { setAkunS(a); simpanLokal('kantor:keu-akun', a); };
     const [geser, setGeser] = useState(0);
     const [tambah, setTambah] = useState(false);
+    const [konsulAwal, setKonsulAwal] = useState(false);
     const [ubah, setUbah] = useState<Tx | null>(null);
     const [impor, setImpor] = useState(false);
     const [tinjau, setTinjau] = useState<ItemAntre | null>(null);
@@ -87,7 +90,7 @@ export function KeuanganApp() {
                         </button>
                     ))}
                 </div>
-                <div className="ku-ringkas">
+                {tab === 'beranda' && <div className="ku-ringkas">
                     <div className="ku-bersih">
                         <small>Arus kas bersih{akunAktif ? ` · ${akunAktif}` : ''}</small>
                         <b className={`mono ${kini.bersih < 0 ? 'neg' : ''}`}>{kini.bersih >= 0 ? '+' : ''}{rp(kini.bersih)}</b>
@@ -97,7 +100,15 @@ export function KeuanganApp() {
                         <div><small><i className="ku-dot out" />Keluar</small><b className="mono">{rp(kini.keluar)}</b>{ubahKeluar !== null && <em className={ubahKeluar > 0 ? 'buruk' : ''}>{ubahKeluar >= 0 ? '+' : ''}{ubahKeluar}% vs periode lalu</em>}</div>
                     </div>
                     {!akunAktif && <p className="ku-cat">Pindah dana antar rekening sendiri tidak dihitung. Pilih satu rekening untuk melihat arus masuk-keluarnya.</p>}
-                </div>
+                </div>}
+                {tab === 'beranda' && (
+                    <nav className="ku-akses" aria-label="Akses cepat">
+                        <button onClick={() => setTambah(true)}><IkonWarna n="catat" size={36} /><b>Catat</b></button>
+                        <button onClick={() => setImpor(true)}><IkonWarna n="mutasi" size={36} /><b>Mutasi PDF</b></button>
+                        <button onClick={() => setTab('anggaran')}><IkonWarna n="anggaran" size={36} /><b>Anggaran</b></button>
+                        <button onClick={() => { setKonsulAwal(true); setTab('anggaran'); }}><IkonWarna n="ai" size={36} /><b>Susun anggaran</b></button>
+                    </nav>
+                )}
             </header>
 
             {rep.error && <div className="error">Data keuangan belum bisa dibaca: {rep.error}</div>}
@@ -107,11 +118,11 @@ export function KeuanganApp() {
             {rep.data && tab === 'beranda' && <Beranda tx={tx} semua={semua} akun={akunAktif} p={p} ang={ang.data} onTx={setDetail} go={setTab} lihat={bukaTransaksi} pilihAkun={setAkun} />}
             {rep.data && tab === 'arus' && <ArusKas tx={semua} akun={akunAktif} mulai={mulai} geser={geser} lihat={bukaTransaksi} />}
             {rep.data && tab === 'pengeluaran' && <Pengeluaran tx={tx} mulai={mulai} geser={geser} akun={akunAktif} lihat={bukaTransaksi} />}
-            {rep.data && tab === 'anggaran' && <AnggaranView tx={tx.filter((t) => dalam(t, p))} p={p} ang={ang.data} simpan={async (x) => { await apiPost('/api/kantor/keuangan/anggaran', x); ang.reload(); }} lihat={bukaTransaksi} />}
+            {rep.data && tab === 'anggaran' && <AnggaranView konsulAwal={konsulAwal} onKonsulTutup={() => setKonsulAwal(false)} tx={tx.filter((t) => dalam(t, p))} semua={semua} NamaSendiri={NamaSendiri} p={p} ang={ang.data} simpan={async (x) => { await apiPost('/api/kantor/keuangan/anggaran', x); ang.reload(); }} lihat={bukaTransaksi} />}
             {rep.data && tab === 'transaksi' && <Transaksi tx={tx} akun={akunAktif} filter={filter} setFilter={setFilter} onTx={setDetail} />}
             <Hidup aktif={tab === 'chat'}><ChatUang ang={ang.data} onSaved={muat} /></Hidup>
 
-            {tab !== 'chat' && <button className="k-fab ku-fab" onClick={() => setTambah(true)} aria-label="Tambah transaksi"><Ikon n="plus" size={22} /></button>}
+            {tab !== 'chat' && tab !== 'anggaran' && <button className="k-fab ku-fab" onClick={() => setTambah(true)} aria-label="Tambah transaksi"><Ikon n="plus" size={22} /></button>}
             {tambah && <Tambah ang={ang.data} onClose={() => setTambah(false)} onSaved={() => { setTambah(false); muat(); }} />}
             {detail && <Detail t={detail} all={semua} mulai={mulai} onClose={() => setDetail(null)} lihat={(f) => { setDetail(null); bukaTransaksi(f); }}
                 onUbah={() => { setUbah(detail); setDetail(null); }} onHapus={async () => { await apiPost('/api/kantor/keuangan/hapus', { ids: [detail.id] }); setDetail(null); muat(); }} />}
@@ -249,58 +260,6 @@ function Pengeluaran({ tx, mulai, geser, akun, lihat }: { tx: Tx[]; mulai: numbe
                         <span className="ku-rank-n"><b className="mono">{rp(g.v)}</b><small className="mono">{total ? Math.round((g.v / total) * 100) : 0}%</small></span>
                     </button>
                 ))}
-            </section>
-        </div>
-    );
-}
-
-/* ── Anggaran ─────────────────────────────────────────────── */
-function AnggaranView({ tx, p, ang, simpan, lihat }: { tx: Tx[]; p: ReturnType<typeof periode>; ang: Anggaran | null; simpan: (x: any) => Promise<void>; lihat: (f: any) => void }) {
-    const [edit, setEdit] = useState(false);
-    const [draft, setDraft] = useState<Record<string, string>>({});
-    const [mulai, setMulai] = useState(1);
-    useEffect(() => { if (ang) { setDraft(Object.fromEntries(Object.entries(ang.batas).map(([k, v]) => [k, String(v)]))); setMulai(ang.mulai); } }, [ang, edit]);
-    if (!ang) return <div className="fin-empty">Memuat…</div>;
-    const pakai = (k: string) => sum(tx.filter((t) => keluar(t) && t.kat === k));
-    const total = Object.values(ang.batas).reduce((a, b) => a + b, 0);
-    const terpakai = Object.keys(ang.batas).reduce((a, k) => a + pakai(k), 0);
-    const sisaHari = Math.max(1, Math.round((Date.parse(p.end) - Date.parse(hariIni())) / 86400_000) + 1);
-    const pct = total ? Math.min(100, Math.round((terpakai / total) * 100)) : 0;
-    return (
-        <div className="k-grid2">
-            <section className="k-card k-span2 k-budget-head">
-                <div className="k-card-h"><h3>Sisa anggaran</h3><button className="k-link" onClick={() => setEdit(!edit)}>{edit ? 'Tutup' : 'Ubah'}</button></div>
-                <b className="k-big mono">{rp(total - terpakai)}</b>
-                <div className="k-meter big"><i style={{ width: `${pct}%`, background: pct > 90 ? 'var(--down)' : pct > 70 ? 'var(--warn, #d97706)' : 'var(--accent)' }} /></div>
-                <div className="k-row-sb"><small>Terpakai {rp(terpakai)} ({pct}%)</small><small>dari {rp(total)}</small></div>
-                {total > 0 && <div className="k-tip">Sisa {sisaHari} hari. Kamu bisa belanja <b className="mono">{rp(Math.max(0, (total - terpakai) / sisaHari))}</b> per hari sampai {tglPendek(p.end)}.</div>}
-            </section>
-            {edit && (
-                <section className="k-card k-span2">
-                    <div className="k-card-h"><h3>Atur anggaran</h3></div>
-                    <label className="k-field"><span>Periode mulai tiap tanggal (mis. tanggal gajian)</span><input className="input" type="number" min={1} max={28} value={mulai} onChange={(e) => setMulai(Number(e.target.value))} /></label>
-                    <div className="k-edit-list">
-                        {ang.kategori.map((k) => (
-                            <label key={k} className="k-edit-row"><span>{k}</span><input className="input" inputMode="numeric" placeholder="0" value={draft[k] || ''} onChange={(e) => setDraft({ ...draft, [k]: e.target.value.replace(/\D/g, '') })} /></label>
-                        ))}
-                    </div>
-                    <button className="btn primary" onClick={async () => { await simpan({ mulai, batas: Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, Number(v)])) }); setEdit(false); }}>Simpan anggaran</button>
-                </section>
-            )}
-            <NamaSendiri ang={ang} simpan={simpan} />
-            <section className="k-card k-span2">
-                <div className="k-card-h"><h3>Anggaran per kategori</h3><small>{p.label}</small></div>
-                {Object.keys(ang.batas).length === 0 && <div className="fin-empty">Belum ada anggaran. Tekan <b>Ubah</b> untuk mengatur batas per kategori.</div>}
-                {Object.entries(ang.batas).map(([k, b]) => {
-                    const u = pakai(k), pc = Math.round((u / b) * 100);
-                    return (
-                        <button key={k} className="k-budget" onClick={() => lihat({ kat: k, jenis: 'Keluar' })}>
-                            <div className="k-row-sb"><b>{k}</b><span className={`mono ${pc > 100 ? 'down' : ''}`}>{pc}%</span></div>
-                            <div className="k-meter"><i style={{ width: `${Math.min(100, pc)}%`, background: pc > 100 ? 'var(--down)' : pc > 80 ? 'var(--warn, #d97706)' : warnaDari(k, 0) }} /></div>
-                            <small>Terpakai {rp(u)} dari {rp(b)}{pc > 100 ? ` · lebih ${rp(u - b)}` : ` · sisa ${rp(b - u)}`}</small>
-                        </button>
-                    );
-                })}
             </section>
         </div>
     );

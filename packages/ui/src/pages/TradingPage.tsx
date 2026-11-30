@@ -1,5 +1,6 @@
 import { DiskonView, RingkasUji, PapanTanding } from './trading/DiskonView';
 import { StatusData } from './trading/StatusData';
+import { BerandaTrading } from './trading/BerandaTrading';
 import { NewsRadar } from './trading/NewsRadar';
 import { useAktif } from '../kantor/aktif';
 import { useKembali } from '../kantor/kembali';
@@ -56,9 +57,9 @@ export function TradingPage() {
     const agents = useKantor((s) => s.agents);
     const team = agents.filter((a) => a.id === 'trading' || a.id.startsWith('trading-'));
     const [lap, setLap] = useState(0);
-    type Tab = 'pasar' | 'pilihan' | 'diskon' | 'panas' | 'berita' | 'rekap' | 'watchlist' | 'penyaring' | 'investigasi' | 'posisi' | 'uji' | 'history' | 'status';
-    const TABS: Array<{ k: Tab; label: string }> = [{ k: 'pasar', label: 'Pasar' }, { k: 'pilihan', label: 'Pilihan sinyal' }, { k: 'diskon', label: 'Pantul' }, { k: 'panas', label: 'Peta panas' }, { k: 'berita', label: 'Berita' }, { k: 'rekap', label: 'Daily Recap' }, { k: 'watchlist', label: 'Watchlist' }, { k: 'penyaring', label: 'Penyaring' }, { k: 'investigasi', label: 'Investigasi' }, { k: 'posisi', label: 'Portofolio' }, { k: 'history', label: 'History' }, { k: 'uji', label: 'Uji & bukti' }, { k: 'status', label: 'Status data' }];
-    const [tab, setTabState] = useState<Tab>(() => { try { const v = localStorage.getItem(LS_TAB) as Tab; return TABS.some((t) => t.k === v) ? v : 'pilihan'; } catch { return 'pilihan'; } });
+    type Tab = 'beranda' | 'pasar' | 'pilihan' | 'diskon' | 'panas' | 'berita' | 'rekap' | 'watchlist' | 'penyaring' | 'investigasi' | 'posisi' | 'uji' | 'history' | 'status';
+    const TABS: Array<{ k: Tab; label: string }> = [{ k: 'beranda', label: 'Home' }, { k: 'pasar', label: 'Pasar' }, { k: 'pilihan', label: 'Trend Signal' }, { k: 'diskon', label: 'Reversal Signal' }, { k: 'panas', label: 'Peta panas' }, { k: 'berita', label: 'Berita' }, { k: 'rekap', label: 'Daily Recap' }, { k: 'watchlist', label: 'Watchlist' }, { k: 'penyaring', label: 'Penyaring' }, { k: 'investigasi', label: 'Investigasi' }, { k: 'posisi', label: 'Portofolio' }, { k: 'history', label: 'History' }, { k: 'uji', label: 'Uji & bukti' }, { k: 'status', label: 'Status data' }];
+    const [tab, setTabState] = useState<Tab>(() => { try { const v = localStorage.getItem(LS_TAB) as Tab; return TABS.some((t) => t.k === v) ? v : 'beranda'; } catch { return 'beranda'; } });
     // Tab yang pernah dibuka tetap hidup (disembunyikan, bukan dibongkar): pindah tab tidak memuat ulang & filter tidak hilang.
     const [pernah, setPernah] = useState<Set<Tab>>(() => new Set([tab]));
     useEffect(() => { setPernah((p) => (p.has(tab) ? p : new Set([...p, tab]))); }, [tab]);
@@ -129,10 +130,11 @@ export function TradingPage() {
     React.useEffect(() => { if (!scData?.sibuk || !terlihat) return; const t = setInterval(() => sc.reload(), 8000); return () => clearInterval(t); }, [scData?.sibuk, terlihat]);
     const setTab = (t: Tab) => { setSaham(null); setTabState(t); try { localStorage.setItem(LS_TAB, t); } catch { /* */ } document.querySelector('.page:not([hidden]) .pg')?.scrollTo({ top: 0 }); };
     // Menu bawah HP: yang paling sering dipakai di depan, sisanya masuk "Lainnya".
-    const IKON: Record<Tab, string> = { pilihan: '🎯', diskon: '🔄', watchlist: '⭐', panas: '🟩', berita: '🪐', rekap: '📰', pasar: '🌐', penyaring: '🔍', investigasi: '🕵️', posisi: '💼', history: '📜', uji: '🧪', status: '🩺' };
+    const IKON: Record<Tab, string> = { beranda: '🏠', pilihan: '🎯', diskon: '🔄', watchlist: '⭐', panas: '🟩', berita: '🪐', rekap: '📰', pasar: '🌐', penyaring: '🔍', investigasi: '🕵️', posisi: '💼', history: '📜', uji: '🧪', status: '🩺' };
     const PENDEK: Partial<Record<Tab, string>> = { pilihan: 'Sinyal', panas: 'Heatmap', berita: 'Berita', posisi: 'Portofolio' };
     // 10 tab dikelompokkan jadi 4 supaya tidak membingungkan; isi tiap tab tetap sama.
     const GRUP: Array<{ g: string; label: string; ico: string; tabs: Tab[] }> = [
+        { g: 'home', label: 'Home', ico: '🏠', tabs: ['beranda'] },
         { g: 'sinyal', label: 'Sinyal', ico: '🎯', tabs: ['pilihan', 'diskon', 'watchlist'] },
         { g: 'pasar', label: 'Pasar', ico: '🌐', tabs: ['pasar', 'panas'] },
         { g: 'berita', label: 'News Radar', ico: '📰', tabs: ['berita'] },
@@ -181,7 +183,7 @@ export function TradingPage() {
                     {grupAktif.tabs.map((k) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{TABS.find((t) => t.k === k)!.label}</button>)}
                 </div>
             )}
-            {saham && <><HorisonBar h={horison} setH={setHorison} bobot={infoDetail?.bobot} bukti={infoDetail?.bukti ?? (scData as any)?.teknikalBukti} /><SahamDetail key={saham} onInfo={setInfoDetail} onMemuat={setDetailMemuat} simbol={saham} H={H} q={qApi} preset={preset} setPreset={setPreset} mode={modeAktif} pd={pd.data} onBack={() => setSaham(null)} /></>}
+            {saham && <><button className="back" onClick={() => setSaham(null)}>‹ Kembali</button><HorisonBar h={horison} setH={setHorison} bobot={infoDetail?.bobot} bukti={infoDetail?.bukti ?? (scData as any)?.teknikalBukti} /><SahamDetail key={saham} tanpaKembali onInfo={setInfoDetail} onMemuat={setDetailMemuat} simbol={saham} H={H} q={qApi} preset={preset} setPreset={setPreset} mode={modeAktif} pd={pd.data} onBack={() => setSaham(null)} /></>}
             {!saham && ['pasar', 'pilihan', 'diskon', 'panas', 'watchlist'].includes(tab) && !scData && <div className="fin-empty">{sc.error ? `Gagal memuat: ${sc.error}` : 'Memuat data pasar…'}</div>}
             {!saham && ['pasar', 'pilihan', 'diskon', 'panas'].includes(tab) && scData && scData.baris.length === 0 && (
                 <div className="sb-card sb-kosong">
@@ -214,6 +216,7 @@ export function TradingPage() {
             {!saham && tab === 'watchlist' && scData && <WatchlistView data={scData} faktor={faktor} onOpen={buka} />}
             {simpanHidup('investigasi', <InvestigasiView />)}
             {!saham && tab === 'status' && <StatusData />}
+            {!saham && tab === 'beranda' && <BerandaTrading sc={scData} data={data || null} ke={(t) => setTab(t)} onOpen={buka} />}
             {simpanHidup('uji', <UjiMundur sisipan={<>
                 <SaranUji mode={modeAktif} presetAktif={preset.t} pakaiPreset={(t) => setPreset({ ...preset, t })} />
                 <SisiJual mode={modeAktif} tanding={scData?.diskonUji?.tanding} tanpaTombol />

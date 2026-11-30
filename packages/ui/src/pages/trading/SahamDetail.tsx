@@ -34,7 +34,7 @@ interface FaktorFull { skor: number; label: Label; alasan: string[] }
 interface Profil { nama: string; ringkas: string; deskripsi: string; situs: string; sektor: string; industri: string; alamat: string }
 interface Detail { buktiTeknikal?: Array<{ status: 'naik' | 'turun' | 'tidak' | 'belum'; cocok: boolean } | null> | null; preset?: PresetEval[]; baris: Baris; skor: Record<FaktorKey, FaktorFull | null>; berita: { n: number; judul: Array<{ t: string; s: number; tgl: string; url: string }> } | null; orang: { net: number; beli: number; jual: number; n: number } | null }
 
-export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPreset, mode = 'swing', pd, onMemuat, onInfo }: { simbol: string; onBack: () => void; H?: number; q?: string; preset?: { t: string; f: string }; setPreset?: (x: { t: string; f: string }) => void; mode?: string; pd?: PresetData | null; onMemuat?: (x: boolean) => void; onInfo?: (x: { bukti: any; bobot: any }) => void }) {
+export function SahamDetail({ tanpaKembali, simbol, onBack, H = 20, q = 'h=20', preset, setPreset, mode = 'swing', pd, onMemuat, onInfo }: { tanpaKembali?: boolean; simbol: string; onBack: () => void; H?: number; q?: string; preset?: { t: string; f: string }; setPreset?: (x: { t: string; f: string }) => void; mode?: string; pd?: PresetData | null; onMemuat?: (x: boolean) => void; onInfo?: (x: { bukti: any; bobot: any }) => void }) {
     const [prof, setProf] = useState<Profil | null>(null);
     const [profErr, setProfErr] = useState('');
     const [sim, setSim] = useState(false);
@@ -45,7 +45,12 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
     const [qKunci, setQKunci] = useState(0);
     type Tab = 'overview' | 'fundamental' | 'teknikal' | 'berita' | 'whales' | 'splc' | 'aksi' | 'musiman';
     const [tab, setTabS] = useState<Tab>(() => { try { return (localStorage.getItem('kantor:saham:tab') as Tab) || 'overview'; } catch { return 'overview'; } });
-    const setTab = (t: Tab) => { setTabS(t); try { localStorage.setItem('kantor:saham:tab', t); } catch { /* */ } };
+    const tabRef = React.useRef<HTMLElement>(null);
+    const setTab = (t: Tab, gulir = false) => {
+        setTabS(t); try { localStorage.setItem('kantor:saham:tab', t); } catch { /* */ }
+        // Pindah tab: tab bar tetap di posisi yang sama (menempel di atas), isi baru mulai tepat di bawahnya.
+        requestAnimationFrame(() => { const el = tabRef.current; const pg = el?.closest('.pg') as HTMLElement | null; if (!el || !pg) return; const top = el.getBoundingClientRect().top - pg.getBoundingClientRect().top; if (gulir || top < 0) pg.scrollTo({ top: pg.scrollTop + top, behavior: gulir ? 'smooth' : 'auto' }); });
+    };
     const ek = useApi<DataEkstra>(`/api/kantor/saham-ekstra/${encodeURIComponent(simbol)}`, 0);
     const [ext, setExt] = useState<DataCandle['ext']>(null);
     useEffect(() => { let a = true; setExt(null); apiGet<DataCandle>(`/api/kantor/candle/${encodeURIComponent(simbol)}?r=1D`).then((r) => a && setExt(r.ext)).catch(() => { /* tidak wajib */ }); return () => { a = false; }; }, [simbol]);
@@ -80,7 +85,7 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
     const TABS: Array<[Tab, string]> = [['overview', 'Overview'], ['fundamental', 'Fundamentals'], ['teknikal', 'Technical'], ['berita', 'News'], ['whales', 'Whales'], ['splc', 'SPLC'], ['aksi', 'Corporate actions'], ['musiman', 'Seasonality']];
     return (
         <>
-            <button className="back" onClick={onBack}>‹ Kembali</button>
+            {!tanpaKembali && <button className="back" onClick={onBack}>‹ Kembali</button>}
             <section className="sb-card sd-hero">
                 <div className="sd-id">
                     <div className="sd-kick">{b.sektor || 'Saham AS'}</div>
@@ -100,33 +105,40 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
                     <div className="sd-pegang">
                         {dipegang
                             ? <span className="sd-dipegang"><Ikon e="📌" /> Dipegang {dipegang.shares} lembar @ {usd(dipegang.entry)}{dipegang.pnl != null && <b className={dipegang.pnl >= 0 ? 'up' : 'down'}> {dipegang.pnl >= 0 ? '+' : '−'}{usd(Math.abs(dipegang.pnl))}</b>} · target {usd(dipegang.target)} · stop {usd(dipegang.stop)}</span>
-                            : <button className="btn primary" onClick={() => setPegang(true)}><Ikon e="📌" /> Pegang posisi</button>}
+                            : !all && <button className="btn primary" onClick={() => setPegang(true)}><Ikon n="pin" /> Pegang posisi</button>}
                     </div>
                     <div className="sd-sub mono">1B {persen(b.chg1m, 1)} · 3B {persen(b.chg3m, 1)} · 1T {persen(b.chg1y, 1)} · RSI {b.rsi ?? '–'} · vol {b.volX}×</div>
                     {(d as any).diskon && <BarisDiskon b={{ ...b, diskon: (d as any).diskon }} />}
                 </div>
-                {all && (
-                    <div className="sd-score">
-                        <div className={`sd-gauge ${kelas(all.label)}`} style={{ ['--p' as any]: skorBar(all.skor) }}><b className="mono">{skorBar(all.skor)}</b><small>/100</small></div>
-                        <span className={`lb big ${kelas(all.label)}`}>{kalimat(all.label)}</span>
-                        <div className="sd-mini">{FAKTOR.filter((x) => x.k !== 'semua').map((x) => { const s = d.skor[x.k]; return <span key={x.k} className={`lb sm sd-mini-f ${kelas(s?.label)}`} title={x.info}><Ikon e={x.ico} /><small>{x.label}</small><b>{s ? s.label : '–'}</b></span>; })}</div>
-                    </div>
-                )}
             </section>
 
             {banding && <Bandingkan awal={b.s} onTutup={() => setBanding(false)} onOpen={(x) => { setBanding(false); eventBus.dispatchEvent(new CustomEvent('buka-saham', { detail: { s: x } })); }} />}
+            <section className="sb-card gs-card"><GrafikSaham key={b.s} simbol={b.s} /></section>
             <Putusan pantul={(d as any).diskon || b.diskon || null} s={b.s} harga={b.harga} horizon={(d as any).horizon || pr?.horizon || 20} skor={d.skor as any} rsi={b.rsi} proyeksi={pr as any} dipegang={!!dipegang} onPegang={() => setPegang(true)} />
             {pegang && <PegangPosisi simbol={b.s} harga={b.harga} proyeksi={pr as any} kas={null}
                 ai={{ label: all?.label, skor: all?.skor, mode, H, pt: preset?.t || '', pf: preset?.f || '' }}
                 onTutup={() => setPegang(false)} onSelesai={(m) => { setPegang(false); setMsg(m); td.reload(); }} />}
-            <section className="sb-card gs-card"><GrafikSaham key={b.s} simbol={b.s} /></section>
+            {pr && <SemuaTarget pr={pr} />}
+            {all && (
+                <div className="sd-fk-row" role="list" aria-label="Skor per faktor">
+                    {FAKTOR.filter((x) => x.k !== 'semua').map((x) => { const sk = d.skor[x.k]; return (
+                        <button key={x.k} role="listitem" className={`sd-fk fk-${kelas(sk?.label)} ${tab === x.k ? 'on' : ''}`} onClick={() => setTab(x.k as Tab, true)}>
+                            <small><Ikon e={x.ico} /> {x.label}</small>
+                            <b>{sk ? kalimat(sk.label) : '–'}</b>
+                            <span className="sd-fk-bar"><i style={{ width: `${sk ? skorBar(sk.skor) : 0}%` }} /></span>
+                        </button>
+                    ); })}
+                </div>
+            )}
 
-            <nav className="hs-tabs" role="tablist" aria-label="Bagian halaman saham">
+            <nav ref={tabRef} className="hs-tabs sd-tabs" role="tablist" aria-label="Bagian halaman saham">
                 {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
             </nav>
 
             {tab === 'overview' && (<>
                 <Lipat id="weekly" judul="Insight AI mingguan" ringkas="ringkasan & Fundamental Judge"><WeeklyInsight key={b.s} s={b.s} /></Lipat>
+                <Experts a={ek.data?.analis} galat={ek.data?.analisGalat || ek.error} harga={b.harga} />
+                <Lipat id="stats" judul="Statistik pasar" ringkas={`kapitalisasi, volume, 52 minggu`}><MarketStats b={b} e={ek.data?.ekstra} /></Lipat>
             {sim ? <Simulasi simbol={b.s} q={q.replace(/&p[tf]=[^&]*/g, '')} onTutup={() => setSim(false)} /> : (
                 <section className="sb-card sim-cta">
                     <div><b><Ikon e="🔮" /> Prediksi Kronos</b><small>Model AI candlestick memperkirakan jalur harga ke depan: peluang naik, perkiraan tengah, serta peluang kena target/stop untuk profil Konservatif, Moderat & Agresif.</small></div>
@@ -134,35 +146,7 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
                 </section>
             )}
 
-                <Lipat id="stats" judul="Statistik pasar" ringkas={`kapitalisasi, volume, 52 minggu`}><MarketStats b={b} e={ek.data?.ekstra} /></Lipat>
                 <SplcRingkas key={`se-${b.s}`} s={b.s} onBuka={() => setTab('splc')} />
-            {pr && (<Lipat id="proj" judul="Eksekusi & proyeksi" ringkas={best ? `target ★ ${usd(best.harga)} · peluang ${best.peluang}% · R:R 1:${pr.rr}` : undefined}>
-                <section className="sb-card sd-proj">
-                    <div className="sd-h"><h3>Eksekusi & proyeksi <small>posisi ≤{pr.horizon} hari bursa · peluang dari pola harga 1 tahun terakhir</small></h3></div>
-                    {best && (
-                        <div className={`sd-plan ${/Jual/.test(all?.label || '') ? 'warn' : ''}`}>
-                            <div><small>Masuk sekitar</small><b className="mono">{usd(b.harga - atr * 0.5)} – {usd(b.harga)}</b></div>
-                            <div><small>Stop loss</small><b className="mono down">{usd(pr.stop.harga)} <em>{pr.stop.pct}%</em></b><span>tersentuh {pr.stop.peluang}% kasus</span></div>
-                            <div className="hl"><small>Target utama ★ {best.nama}</small><b className="mono up">{usd(best.harga)} <em>+{best.pct}%</em></b><span>peluang {best.peluang}%{best.harapan != null ? ` · harapan ${harapanTeks(best.harapan)}` : ''}</span></div>
-                            <div><small>Risiko : hasil</small><b className="mono">1 : {pr.rr}</b><span>peluang naik {pr.peluangNaik}%</span></div>
-                        </div>
-                    )}
-                    {/Jual/.test(all?.label || '') && <p className="sd-warn"><Ikon e="⚠" /> Sinyal gabungan sedang <b>{all?.label}</b>. Proyeksi di bawah murni statistik pola harga, bukan alasan untuk masuk.</p>}
-                    <div className="sd-targets">
-                        {pr.target.map((t) => (
-                            <div key={t.nama} className={t.nama === pr.terbaik ? 'best' : ''}>
-                                <div className="top"><b>{t.nama}{t.nama === pr.terbaik ? ' ★' : ''}</b><span className="mono">{usd(t.harga)}</span></div>
-                                <div className="mono up">+{t.pct.toFixed(1)}%</div>
-                                <div className="bar"><i style={{ width: `${t.peluang}%` }} /></div>
-                                <small>peluang tercapai <b>{t.peluang}%</b>{t.rr != null ? <> · R:R {rrTeks(t.rr)} · harapan <b className={(t.harapan ?? 0) < 0 ? 'down' : 'up'}>{harapanTeks(t.harapan)}</b></> : <> · nilai harapan +{t.nilai.toFixed(2)}%</>}</small>
-                            </div>
-                        ))}
-                    </div>
-                    <p className="sb-note">★ = target dengan <b>harapan</b> tertinggi. Peluang = seberapa sering, dalam setahun terakhir, harga menyentuh target lebih dulu sebelum batas rugi dalam {pr.horizon} sesi. Harapan = rata-rata hasil per transaksi (target, batas rugi, atau akhir horison). Bukan jaminan.</p>
-                </section></Lipat>
-            )}
-
-                <Experts a={ek.data?.analis} galat={ek.data?.analisGalat || ek.error} harga={b.harga} />
             <section className="sb-card sd-prof">
                 <div className="sd-h"><h3>Tentang {prof?.nama || b.nama}</h3></div>
                 {prof ? (<>
@@ -244,8 +228,8 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
                             {tab === 'fundamental' && <FundLengkap b={b} e={ek.data?.ekstra} />}
                             {tab === 'fundamental' && <Lipat id="kas" judul="Arus kas perusahaan" ringkas="operasi, investasi, pendanaan, arus kas bebas"><ArusKasPerusahaan key={b.s} s={b.s} /></Lipat>}
                             {tab === 'fundamental' && <Lipat id="ep" judul="Earnings Pulse" ringkas="reaksi harga di 8 laporan laba terakhir"><EarningsPulse key={`ep-${b.s}`} s={b.s} /></Lipat>}
-                            {(tab === 'fundamental' || tab === 'teknikal' || tab === 'berita' || tab === 'whales') && <InsightFaktor key={`${b.s}-${tab}`} s={b.s} jenis={tab} />}
                             {tab === 'fundamental' && <Lipat id="h2h" judul="Head to Head" ringkas="dibanding pesaing terdekat"><HeadToHead key={`h2h-${b.s}`} s={b.s} /></Lipat>}
+                            {(tab === 'fundamental' || tab === 'teknikal' || tab === 'berita' || tab === 'whales') && <InsightFaktor key={`${b.s}-${tab}`} s={b.s} jenis={tab} />}
                         </div>
                     );
                 })()}
@@ -261,5 +245,26 @@ export function SahamDetail({ simbol, onBack, H = 20, q = 'h=20', preset, setPre
                 <p className="sb-note">Kantor tidak tersambung ke broker. Untuk riset, bukan saran beli/jual.</p>
             </section>
         </>
+    );
+}
+
+/** Semua target & peluang (rincian di balik rencana Putusan) — tertutup, dibuka kalau perlu. */
+function SemuaTarget({ pr }: { pr: NonNullable<Baris['x']>['proyeksi'] }) {
+    if (!pr || !pr.target.length) return null;
+    return (
+        <details className="sb-card sd-semua">
+            <summary><span>Semua target &amp; peluang</span><small>{pr.target.length} target · stop {usd(pr.stop.harga)} ({pr.stop.pct}%) · peluang naik {pr.peluangNaik}%</small></summary>
+            <div className="sd-targets">
+                {pr.target.map((t) => (
+                    <div key={t.nama} className={t.nama === pr.terbaik ? 'best' : ''}>
+                        <div className="top"><b>{t.nama}{t.nama === pr.terbaik ? ' ★' : ''}</b><span className="mono">{usd(t.harga)}</span></div>
+                        <div className="mono up">+{t.pct.toFixed(1)}%</div>
+                        <div className="bar"><i style={{ width: `${t.peluang}%` }} /></div>
+                        <small>peluang tercapai <b>{t.peluang}%</b>{t.rr != null ? <> · R:R {rrTeks(t.rr)} · harapan <b className={(t.harapan ?? 0) < 0 ? 'down' : 'up'}>{harapanTeks(t.harapan)}</b></> : null}</small>
+                    </div>
+                ))}
+            </div>
+            <p className="sb-note">Peluang = seberapa sering, dalam setahun terakhir, harga menyentuh target lebih dulu sebelum stop dalam {pr.horizon} sesi. Harapan = rata-rata hasil per transaksi. ★ = harapan tertinggi. Bukan jaminan.</p>
+        </details>
     );
 }

@@ -32,7 +32,7 @@ function alasanUrut(b: Baris, urut: Urut, faktor: FaktorKey, laba?: Record<strin
     return 'urut abjad';
 }
 /** Putusan untuk satu baris penyaring (aturan sama dengan kartu Putusan). */
-function putusanBaris(b: Baris, laba?: Record<string, { tgl: string }>) {
+export function putusanBaris(b: Baris, laba?: Record<string, { tgl: string }>) {
     const pr = b.x?.proyeksi, best = pr?.target.find((t) => t.nama === pr.terbaik), l = laba?.[b.s];
     return hitungPutusan({ label: b.skor?.semua?.label, labelFund: b.skor?.fundamental?.label, rsi: b.rsi, peluang: best?.peluang ?? null, harapan: best?.harapan ?? null, stopPct: pr?.stop.pct ?? null, labaHari: l ? hariLagi(l.tgl) : null, pantul: b.diskon?.tahap || null });
 }
@@ -79,7 +79,7 @@ export function PilihanView({ data, faktor, setFaktor, onOpen, watchlist }: { da
         <>
             <section className="sb-hero row-hero">
                 <div>
-                    <h1>Pilihan sinyal</h1>
+                    <h1>Trend Signal</h1>
                     <p>Sinyal beli, tahan, dan jual tiap saham — dari teknikal, fundamental, berita, dan whales — lengkap dengan target harga dan peluang tercapainya. Data penutupan {data.teknikalSesi || '–'}.</p>
                 </div>
                 <div className="sb-counts">{ringkas.map((r) => <button key={r.l} className={`sb-count ${kelas(r.l)} ${label === r.l ? 'on' : ''}`} onClick={() => setLabel(label === r.l ? 'Semua' : r.l)}><b>{r.n}</b><span>{r.l}</span></button>)}</div>
@@ -171,7 +171,7 @@ export function BarisDiskon({ b }: { b: Baris }) {
     const alasan = d.alasan.filter((x) => !/puncak|tren panjang/.test(x));
     return (
         <div className={`sb-diskon t-${d.tahap}`}>
-            <span><i aria-hidden /> Pantul · <b>{NAMA_TAHAP[d.tahap]}</b> · {jenis} <Info judul="Peluang pantul" teks={INFO_DISKON} kini={`${b.s}: ${NAMA_TAHAP[d.tahap]}, ${jenis} — ${d.alasan.join(', ')}.`} /></span>
+            <span><i aria-hidden /> Reversal · <b>{NAMA_TAHAP[d.tahap]}</b> · {jenis} <Info judul="Peluang pantul" teks={INFO_DISKON} kini={`${b.s}: ${NAMA_TAHAP[d.tahap]}, ${jenis} — ${d.alasan.join(', ')}.`} /></span>
             {alasan.length > 0 && <small>{alasan.slice(0, 2).join(' · ')}</small>}
         </div>
     );

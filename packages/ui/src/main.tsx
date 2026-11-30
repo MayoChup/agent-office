@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './styles.css';
 import './tampilan.css';
+import './tampilan2.css';
 import { App } from './App';
 import { Pengaman } from './components/Pengaman';
 import { setupPhaser } from './game/Game';
