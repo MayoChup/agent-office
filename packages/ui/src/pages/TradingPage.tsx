@@ -1,4 +1,5 @@
 import { DiskonView, RingkasUji, PapanTanding } from './trading/DiskonView';
+import { StatusData } from './trading/StatusData';
 import { NewsRadar } from './trading/NewsRadar';
 import { useAktif } from '../kantor/aktif';
 import { useKembali } from '../kantor/kembali';
@@ -55,8 +56,8 @@ export function TradingPage() {
     const agents = useKantor((s) => s.agents);
     const team = agents.filter((a) => a.id === 'trading' || a.id.startsWith('trading-'));
     const [lap, setLap] = useState(0);
-    type Tab = 'pasar' | 'pilihan' | 'diskon' | 'panas' | 'berita' | 'rekap' | 'watchlist' | 'penyaring' | 'investigasi' | 'posisi' | 'uji' | 'history';
-    const TABS: Array<{ k: Tab; label: string }> = [{ k: 'pasar', label: 'Pasar' }, { k: 'pilihan', label: 'Pilihan sinyal' }, { k: 'diskon', label: 'Pantul' }, { k: 'panas', label: 'Peta panas' }, { k: 'berita', label: 'Berita' }, { k: 'rekap', label: 'Daily Recap' }, { k: 'watchlist', label: 'Watchlist' }, { k: 'penyaring', label: 'Penyaring' }, { k: 'investigasi', label: 'Investigasi' }, { k: 'posisi', label: 'Portofolio' }, { k: 'history', label: 'History' }, { k: 'uji', label: 'Uji & bukti' }];
+    type Tab = 'pasar' | 'pilihan' | 'diskon' | 'panas' | 'berita' | 'rekap' | 'watchlist' | 'penyaring' | 'investigasi' | 'posisi' | 'uji' | 'history' | 'status';
+    const TABS: Array<{ k: Tab; label: string }> = [{ k: 'pasar', label: 'Pasar' }, { k: 'pilihan', label: 'Pilihan sinyal' }, { k: 'diskon', label: 'Pantul' }, { k: 'panas', label: 'Peta panas' }, { k: 'berita', label: 'Berita' }, { k: 'rekap', label: 'Daily Recap' }, { k: 'watchlist', label: 'Watchlist' }, { k: 'penyaring', label: 'Penyaring' }, { k: 'investigasi', label: 'Investigasi' }, { k: 'posisi', label: 'Portofolio' }, { k: 'history', label: 'History' }, { k: 'uji', label: 'Uji & bukti' }, { k: 'status', label: 'Status data' }];
     const [tab, setTabState] = useState<Tab>(() => { try { const v = localStorage.getItem(LS_TAB) as Tab; return TABS.some((t) => t.k === v) ? v : 'pilihan'; } catch { return 'pilihan'; } });
     // Tab yang pernah dibuka tetap hidup (disembunyikan, bukan dibongkar): pindah tab tidak memuat ulang & filter tidak hilang.
     const [pernah, setPernah] = useState<Set<Tab>>(() => new Set([tab]));
@@ -132,12 +133,12 @@ export function TradingPage() {
     const PENDEK: Partial<Record<Tab, string>> = { pilihan: 'Sinyal', panas: 'Heatmap', berita: 'Berita', posisi: 'Portofolio' };
     // 10 tab dikelompokkan jadi 4 supaya tidak membingungkan; isi tiap tab tetap sama.
     const GRUP: Array<{ g: string; label: string; ico: string; tabs: Tab[] }> = [
-        { g: 'sinyal', label: 'Sinyal', ico: '🎯', tabs: ['pilihan', 'diskon', 'penyaring', 'watchlist'] },
+        { g: 'sinyal', label: 'Sinyal', ico: '🎯', tabs: ['pilihan', 'diskon', 'watchlist'] },
         { g: 'pasar', label: 'Pasar', ico: '🌐', tabs: ['pasar', 'panas'] },
         { g: 'berita', label: 'News Radar', ico: '📰', tabs: ['berita'] },
         { g: 'rekap', label: 'Daily Recap', ico: '📜', tabs: ['rekap'] },
         { g: 'porto', label: 'Portofolio', ico: '💼', tabs: ['posisi', 'history'] },
-        { g: 'riset', label: 'Riset', ico: '🧪', tabs: ['investigasi', 'uji'] }
+        { g: 'riset', label: 'Riset', ico: '🧪', tabs: ['penyaring', 'investigasi', 'uji', 'status'] }
     ];
     const grupDari = (t: Tab) => GRUP.find((x) => x.tabs.includes(t))!;
     const grupAktif = grupDari(tab);
@@ -212,6 +213,7 @@ export function TradingPage() {
             {simpanHidup('berita', <NewsRadar onOpen={buka} onUbah={() => sc.reload()} />)}
             {!saham && tab === 'watchlist' && scData && <WatchlistView data={scData} faktor={faktor} onOpen={buka} />}
             {simpanHidup('investigasi', <InvestigasiView />)}
+            {!saham && tab === 'status' && <StatusData />}
             {simpanHidup('uji', <UjiMundur sisipan={<>
                 <SaranUji mode={modeAktif} presetAktif={preset.t} pakaiPreset={(t) => setPreset({ ...preset, t })} />
                 <SisiJual mode={modeAktif} tanding={scData?.diskonUji?.tanding} tanpaTombol />

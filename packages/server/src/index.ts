@@ -19,7 +19,7 @@ import { KantorAuth } from './kantor/auth';
 import { KategoriAi } from './kantor/kategoriAi';
 import { Rem } from './kantor/rem';
 import { Pencatat, telegramNotifier, telegramRahasia, ringkasanKeuangan, telegramSebagai, sambilMengetik, kategoriOf, namaSendiri, topUpDompet, KAT_TRANSFER_MASUK, KAT_TRANSFER_KELUAR } from './kantor/pencatat';
-import { TradingDesk, tradingCli, fetchPrice, marketOpen } from './kantor/trading';
+import { TradingDesk, tradingCli, fetchPrice, marketOpen, masaPegang } from './kantor/trading';
 import { Kalender } from './kantor/kalender';
 import { Percakapan, Anggota, KuotaBerat, hermesSekali, jalankan as jalankanHermes } from './kantor/percakapan';
 import { Investigasi } from './kantor/investigasi';
@@ -71,6 +71,8 @@ import { hitungHeadToHead } from './kantor/headToHead';
 import { ambilShort, bacaSqueeze, simpanSqueeze } from './kantor/shortPressure';
 import { ambilFedOdds, kalimatFed } from './kantor/fedOdds';
 import { SupplyWeb, rambatan } from './kantor/supplyWeb';
+import { mulaiStatusSumber, daftarSumber } from './kantor/statusSumber';
+import { nilaiExit, type ExitPosisi } from './kantor/sinyalExit';
 import { HistorySinyal, type StatusH, type Profil } from './kantor/historySinyal';
 import { telegramKirim } from './kantor/telegram';
 import { HermesBridge } from './kantor/hermes';
@@ -733,6 +735,7 @@ app.post('/api/kantor/push/uji', requireToken, (_req, res) => { notif?.uji().cat
 
 // ── Penyaring saham (fundamental SEC + teknikal) ─────────────────────
 // Semesta tambahan penyaring: posisi, Watchlist Utama, DAN semua folder watchlist (supaya saham di luar S&P 500 di folder mana pun ikut dianalisis).
+mulaiStatusSumber(config.dataDir);
 const screener = new Screener(config.dataDir, () => { const st = tradingDesk.load(); let fol: string[] = []; try { fol = watchFolder.list().flatMap((f) => f.simbol); } catch { /* belum siap */ } return Array.from(new Set([...st.positions.map((p) => p.symbol), ...st.watchlist, ...fol])); }, tradingDeskDir);
 // Alert per saham (harga tembus, gerak tajam, sinyal berubah, berita penting) → kabar dari AI tim Trading (chat + push).
 const alertSaham = new AlertStore(config.dataDir, {
@@ -1926,6 +1929,54 @@ app.get('/api/kantor/risk-cek/:s', requireToken, async (req, res) => {
             nilaiSaham: Math.round((pos.find((p) => p.symbol === sym)?.nilai || 0) * 100) / 100, korelasi: korelasi.slice(0, 5) });
     } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
 });
+// Status data: sumber luar (berhasil/gagal terakhir) + umur data utama kantor.
+app.get('/api/kantor/status-data', requireToken, async (_req, res) => {
+    try {
+        const d: any = screener.data(20);
+        let fed: any = null; try { fed = JSON.parse(fs.readFileSync(path.join(config.dataDir, 'fed-odds.json'), 'utf8')); } catch { /* */ }
+        res.json({ ok: true, sekarang: Date.now(), sumber: daftarSumber(),
+            data: [
+                { nama: 'Harga & teknikal (penyaring)', at: d.teknikalAt || null, galat: d.galat || null },
+                { nama: 'Fundamental', at: d.fundamentalAt || null },
+                { nama: 'Berita (news direct)', at: d.beritaAt || null },
+                { nama: 'History sinyal', at: historyS.data.at || null },
+                { nama: 'Fed Odds', at: fed?.at || null, galat: fed?.galat || null },
+            ], sibuk: d.sibuk || null });
+    } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
+});
+// Sinyal exit untuk posisi yang dipegang (+ kabar sekali saat tanda keluar/waspada baru muncul).
+async function hitungExit(): Promise<ExitPosisi[]> {
+    const pos = tradingDesk.load().positions;
+    const laba = await petaLaba().catch(() => new Map<string, { tgl: string }>());
+    const hariKe = (t: string) => Math.round((Date.parse(`${t}T00:00:00Z`) - Date.parse(`${new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 10)}T00:00:00Z`)) / 86400_000);
+    const out: ExitPosisi[] = [];
+    for (const p of pos) {
+        let d: any = null; try { d = screener.detail(p.symbol); } catch { /* di luar penyaring */ }
+        const harga = await hargaKiniPorto(p.symbol).catch(() => null);
+        const l: any = (laba as any).get?.(p.symbol);
+        out.push(nilaiExit(p as any, { harga, labelKini: d?.skor?.semua?.label ?? null, skorKini: d?.skor?.semua?.skor ?? null, rsi: d?.baris?.rsi ?? null, labaHari: l?.tgl ? hariKe(l.tgl) : null, ambilUntung: !!d?.baris?.ambilUntung && d.baris.ambilUntung.tahap !== 'pantau', masa: masaPegang(p as any) }));
+    }
+    return out;
+}
+app.get('/api/kantor/posisi-exit', requireToken, async (_req, res) => {
+    try { res.json({ ok: true, posisi: await hitungExit() }); } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
+});
+{
+    const fileExit = path.join(config.dataDir, 'posisi-exit-kabar.json');
+    let terkirim: Record<string, string> = {}; try { terkirim = JSON.parse(fs.readFileSync(fileExit, 'utf8')); } catch { /* */ }
+    setInterval(async () => {
+        if (!marketOpen()) return;
+        try {
+            for (const e of await hitungExit()) for (const t of e.tanda) {
+                if (t.tingkat === 'aman' || t.kode === 'dekatStop' || t.kode === 'durasi') continue; // dekat stop & durasi sudah dikabari mesin posisi
+                const kunci = `${e.symbol}|${e.openedAt}|${t.kode}`; if (terkirim[kunci]) continue;
+                terkirim[kunci] = new Date().toISOString();
+                await kabarDari('trading')(`${t.tingkat === 'keluar' ? '🔴' : '🟡'} **Sinyal exit ${e.symbol}**: ${t.judul}\n${t.teks}\nHarga $${e.harga?.toFixed(2) ?? '—'}${e.pnlPct != null ? ` (${e.pnlPct >= 0 ? '+' : ''}${e.pnlPct}% dari harga beli)` : ''}. Bukan saran jual — keputusan tetap di Bapak.`).catch(() => {});
+            }
+            fs.writeFileSync(fileExit, JSON.stringify(terkirim));
+        } catch (er: any) { console.warn('[Sinyal exit]', er?.message || er); }
+    }, 30 * 60_000);
+}
 app.get('/api/kantor/risk-xray', requireToken, async (_req, res) => {
     try {
         const lap: any = await porto.laporan(tradingDesk, config.dataDir, hargaKiniPorto, 'harian');

@@ -4541,3 +4541,32 @@ body.no-office #phaser-container { visibility: hidden; }
 .k-sheet-in.pp .pp-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 .k-sheet-in.pp .pp-grid > label { min-width: 0; }
 .k-sheet-in.pp .pp-grid .tgl-tombol { width: 100%; min-width: 0; }
+
+/* ── Status data ─────────────────────────────────────────── */
+.sd-ringkas { display: flex; flex-direction: column; gap: 2px; border-left: 4px solid var(--up); } .sd-ringkas.buruk { border-left-color: var(--down); }
+.sd-ringkas b { font-size: 15px; } .sd-ringkas span { color: var(--muted); font-size: 12.5px; }
+.sdt h3 { margin: 0 0 10px; font-size: 15px; }
+.sdt-gulir { overflow-x: auto; } .sdt table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 13px; }
+.sdt th { text-align: left; font-weight: 500; color: var(--muted); font-size: 11.5px; padding: 6px 8px; border-bottom: 1px solid var(--line-strong); }
+.sdt td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: top; } .sdt td small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+.sdt-pakai { color: var(--muted); font-size: 12.5px; max-width: 280px; }
+.sdt-st { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; } .sdt-st i { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.sdt-st.ok i { background: var(--up); } .sdt-st.lama i { background: #f59e0b; } .sdt-st.gagal i, .sdt-st.mati i { background: var(--down); }
+.sdt-st.gagal, .sdt-st.mati { color: var(--down); }
+.sdt-umur { display: flex; flex-direction: column; } .sdt-umur > div { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.sdt-umur span:not(.sdt-st) { color: var(--muted); font-size: 12.5px; } .sdt-umur small { grid-column: 2 / -1; color: var(--down); font-size: 11.5px; }
+
+/* ── Sinyal exit (Portofolio) ────────────────────────────── */
+.ex-ringkas { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; background: var(--sb-soft); font-size: 13px; margin-bottom: 10px; border-left: 4px solid var(--up); }
+.ex-ringkas.waspada { border-left-color: #f59e0b; } .ex-ringkas.keluar { border-left-color: var(--down); }
+.ex-ringkas > b { display: inline-flex; align-items: center; gap: 4px; } .ex-ringkas .ex-k { color: #d97706; }
+.ex-baris { margin: 8px 0 2px; border-radius: 10px; border: 1px solid var(--line); }
+.ex-baris > button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: none; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.ex-chip { display: inline-flex; align-items: center; gap: 6px; flex: none; font-weight: 600; font-size: 12px; padding: 2px 9px; border-radius: 10px; background: color-mix(in srgb, var(--up) 14%, transparent); color: var(--up); }
+.ex-chip i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.ex-baris.waspada .ex-chip { background: rgba(245,158,11,.15); color: #d97706; } .ex-baris.keluar .ex-chip { background: color-mix(in srgb, var(--down) 14%, transparent); color: var(--down); }
+.ex-baris.keluar { border-color: color-mix(in srgb, var(--down) 40%, transparent); }
+.ex-teks { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); } .ex-baris em { font-style: normal; color: var(--muted); }
+.ex-baris ul { list-style: none; margin: 0; padding: 0 10px 10px; display: flex; flex-direction: column; gap: 8px; }
+.ex-baris li { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; border-left: 3px solid var(--up); font-size: 13px; line-height: 1.45; }
+.ex-baris li.waspada { border-left-color: #f59e0b; } .ex-baris li.keluar { border-left-color: var(--down); } .ex-baris li span { color: var(--muted); }

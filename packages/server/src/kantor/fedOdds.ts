@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { sumberOk, sumberGagal } from './statusSumber';
 import path from 'path';
 import { yahooChart } from './harga';
 import { semuaMakro } from './acara';
@@ -52,8 +53,10 @@ export function hitungOdds(rapat: string[], efektif: number, hargaZQ: (y: number
 }
 
 async function effr(): Promise<{ efektif: number; dari: number | null; ke: number | null; tgl: string }> {
-    const res = await fetch('https://markets.newyorkfed.org/api/rates/unsecured/effr/last/1.json', { signal: AbortSignal.timeout(15_000) });
-    if (!res.ok) throw new Error(`NY Fed HTTP ${res.status}`);
+    let res: Response;
+    try { res = await fetch('https://markets.newyorkfed.org/api/rates/unsecured/effr/last/1.json', { signal: AbortSignal.timeout(15_000) }); } catch (e: any) { sumberGagal('NY Fed', `tidak bisa dihubungi (${e?.cause?.code || e?.name || e?.message || e})`); throw e; }
+    if (!res.ok) { sumberGagal('NY Fed', `HTTP ${res.status}`); throw new Error(`NY Fed HTTP ${res.status}`); }
+    sumberOk('NY Fed');
     const r = (await res.json())?.refRates?.[0];
     if (!r || !(r.percentRate > 0)) throw new Error('EFFR kosong');
     return { efektif: +r.percentRate, dari: r.targetRateFrom != null ? +r.targetRateFrom : null, ke: r.targetRateTo != null ? +r.targetRateTo : null, tgl: String(r.effectiveDate || '') };

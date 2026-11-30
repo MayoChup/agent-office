@@ -1,4 +1,5 @@
 import { execFile } from 'child_process';
+import { sumberOk, sumberGagal } from './statusSumber';
 
 /**
  * Harga saham AS dari beberapa sumber gratis (tanpa kunci API), bergantian otomatis:
@@ -35,12 +36,13 @@ const istirahat = new Map<string, number>();
 const gagalBeruntun = new Map<string, number>();
 const galatSumber = new Map<string, string>();
 function catatGagal(sumber: string, pesan: string, keras: boolean) {
+    sumberGagal(sumber, pesan);
     galatSumber.set(sumber, pesan);
     const n = (gagalBeruntun.get(sumber) || 0) + 1;
     gagalBeruntun.set(sumber, n);
     if (keras || n >= 3) istirahat.set(sumber, Date.now() + 20 * 60_000);
 }
-function catatBerhasil(sumber: string) { gagalBeruntun.set(sumber, 0); istirahat.delete(sumber); galatSumber.delete(sumber); }
+function catatBerhasil(sumber: string) { sumberOk(sumber); gagalBeruntun.set(sumber, 0); istirahat.delete(sumber); galatSumber.delete(sumber); }
 const sedangIstirahat = (sumber: string) => (istirahat.get(sumber) || 0) > Date.now();
 
 class Galat extends Error { constructor(msg: string, public keras = false, public tetap = false) { super(msg); } }

@@ -1,4 +1,5 @@
 import { UA } from './harga';
+import { sumberOk, sumberGagal } from './statusSumber';
 import type { Fund } from './preset';
 
 /**
@@ -9,9 +10,11 @@ import type { Fund } from './preset';
  */
 const H = { 'User-Agent': UA, Accept: 'application/json, text/plain, */*', 'Accept-Language': 'en-US,en;q=0.9', Origin: 'https://www.nasdaq.com', Referer: 'https://www.nasdaq.com/' };
 export async function j(url: string): Promise<any> {
-    const res = await fetch(url, { headers: H, signal: AbortSignal.timeout(20_000) });
-    if (!res.ok) throw new Error(`Nasdaq HTTP ${res.status}`);
+    let res: Response;
+    try { res = await fetch(url, { headers: H, signal: AbortSignal.timeout(20_000) }); } catch (e: any) { sumberGagal('Nasdaq', `tidak bisa dihubungi (${e?.cause?.code || e?.name || e?.message || e})`); throw e; }
+    if (!res.ok) { sumberGagal('Nasdaq', `HTTP ${res.status}`); throw new Error(`Nasdaq HTTP ${res.status}`); }
     const d: any = await res.json();
+    sumberOk('Nasdaq'); // terhubung; "tidak ada data" untuk satu saham bukan berarti sumbernya mati
     if (d?.status?.rCode && d.status.rCode !== 200) throw new Error(`Nasdaq: ${d.status?.bCodeMessage?.[0]?.errorMessage || 'tidak ada data'}`);
     return d?.data;
 }

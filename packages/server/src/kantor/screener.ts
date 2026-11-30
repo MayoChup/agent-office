@@ -1,4 +1,5 @@
 import { buktiAlasan } from './ujimundur';
+import { sumberOk, sumberGagal } from './statusSumber';
 import fs from 'fs';
 import { PresetAi, aturanDari, maskTeknikal, maskFundamental } from './presetAi';
 import path from 'path';
@@ -159,9 +160,9 @@ export const galatSec = () => secGalat;
 export async function secJson(url: string): Promise<any | null> {
     try {
         const res = await fetch(url, { headers: { 'User-Agent': SEC_UA, Accept: 'application/json' }, signal: AbortSignal.timeout(30_000) });
-        if (!res.ok) { if (res.status !== 404) secGalat = `SEC HTTP ${res.status}${res.status === 403 || res.status === 429 ? ' (server diblokir/dibatasi SEC)' : ''}`; return null; }
-        return await res.json();
-    } catch (e: any) { secGalat = `SEC tidak bisa dihubungi (${e?.cause?.code || e?.name || e?.message || e})`; return null; }
+        if (!res.ok) { if (res.status !== 404) { secGalat = `SEC HTTP ${res.status}${res.status === 403 || res.status === 429 ? ' (server diblokir/dibatasi SEC)' : ''}`; sumberGagal('SEC', secGalat); } else sumberOk('SEC'); return null; }
+        sumberOk('SEC'); return await res.json();
+    } catch (e: any) { secGalat = `SEC tidak bisa dihubungi (${e?.cause?.code || e?.name || e?.message || e})`; sumberGagal('SEC', secGalat); return null; }
 }
 
 /** Kapitalisasi pasar semua saham AS dalam SATU permintaan (Nasdaq screener). */

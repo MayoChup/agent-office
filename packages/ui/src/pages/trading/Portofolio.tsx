@@ -1,4 +1,5 @@
 import { LencanaKronos } from './Kronos';
+import { BarisExit, RingkasExit } from './SinyalExit';
 import { TandaLaba } from './Acara';
 import { RiskXray } from './RiskXray';
 import { TandaLemah } from './SisiJual';
@@ -84,6 +85,7 @@ export function Portofolio({ onBuka }: { onBuka?: (s: string) => void }) {
 
             <section className="sb-card">
                 <div className="sd-h"><h3>Posisi terbuka <small>{d.data.posisi.length} saham · modal terpakai {usd(r!.modalTerpakai)}</small></h3></div>
+                <RingkasExit />
                 {!d.data.posisi.length && <div className="fin-empty">Belum ada. Buka halaman saham → <b><Ikon e="📌" /> Pegang posisi</b> setelah Bapak membeli di broker.</div>}
                 {d.data.posisi.map((p) => (
                     <div key={p.symbol} className="porto-pos">
@@ -92,6 +94,7 @@ export function Portofolio({ onBuka }: { onBuka?: (s: string) => void }) {
                             <div className="pp-pnl"><b className={`mono ${kls(p.pnl)}`}>{tanda(p.pnl)}</b><small className={kls(p.pnlPct)}>{pc(p.pnlPct)}</small></div>
                         </div>
                         <Rentang p={p} />
+                        <BarisExit s={p.symbol} />
                         <div className="pp-meta">
                             <span>modal {usd(p.modal)} → {usd(p.nilai)}</span>
                             {p.keTarget != null && <span>ke target {pc(p.keTarget)}</span>}
