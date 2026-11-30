@@ -617,3 +617,82 @@ async function arusKasSec(s: string): Promise<ArusKas> {
         return { tahunan: thn, kuartal: kw, ttm, sumber: 'SEC (10-K / 10-Q)' };
     }
 }
+
+/* ── Tren fundamental 5 tahun: pendapatan, laba bersih, ROE + CAGR & konsistensi ── */
+export interface TahunTren { label: string; akhir: string; rev: number | null; ni: number | null; eq: number | null; roe: number | null }
+export interface TrenFund { tahun: TahunTren[]; cagrRev: number | null; cagrNi: number | null; roeRata: number | null; revNaik: [number, number]; niNaik: [number, number]; roeBagus: [number, number]; status: 'kuat' | 'campur' | 'lemah'; kesimpulan: string; sumber: string }
+
+/** Dari deret tahunan (lama → baru) → CAGR, hitungan konsistensi, dan satu kalimat kesimpulan. */
+export function nilaiTren(xs: Array<Omit<TahunTren, 'roe'>>, sumber: string, maks = 5): TrenFund {
+    const tahun: TahunTren[] = xs.map((x, i) => {
+        const eqLalu = i > 0 ? xs[i - 1].eq : null;
+        const eqRata = x.eq != null && eqLalu != null ? (x.eq + eqLalu) / 2 : x.eq;
+        return { ...x, roe: x.ni != null && eqRata != null && eqRata > 0 ? +((x.ni / eqRata) * 100).toFixed(1) : null };
+    }).slice(-maks); // tahun ekstra di depan hanya untuk ekuitas awal (ROE pakai rata-rata ekuitas awal & akhir tahun)
+    const cagr = (k: 'rev' | 'ni') => {
+        const ada = tahun.filter((t) => t[k] != null); if (ada.length < 3) return null;
+        const a = ada[0][k]!, b = ada[ada.length - 1][k]!, n = ada.length - 1;
+        return a > 0 && b > 0 ? +((Math.pow(b / a, 1 / n) - 1) * 100).toFixed(1) : null;
+    };
+    const naik = (k: 'rev' | 'ni'): [number, number] => { let y = 0, n = 0; for (let i = 1; i < tahun.length; i++) { const a = tahun[i - 1][k], b = tahun[i][k]; if (a == null || b == null) continue; n++; if (b > a) y++; } return [y, n]; };
+    const roeAda = tahun.map((t) => t.roe).filter((v): v is number => v != null);
+    const roeBagus: [number, number] = [roeAda.filter((v) => v >= 15).length, roeAda.length];
+    const roeRata = roeAda.length ? +(roeAda.reduce((a, b) => a + b, 0) / roeAda.length).toFixed(1) : null;
+    const revNaik = naik('rev'), niNaik = naik('ni');
+    const cagrRev = cagr('rev'), cagrNi = cagr('ni');
+    const rugi = tahun.slice(-3).filter((t) => t.ni != null && t.ni < 0).length;
+    const skor = (revNaik[1] ? revNaik[0] / revNaik[1] : 0.5) + (niNaik[1] ? niNaik[0] / niNaik[1] : 0.5) + (roeAda.length ? roeBagus[0] / roeBagus[1] : 0.5) - (rugi >= 2 ? 1 : 0);
+    const status: TrenFund['status'] = skor >= 2.2 && rugi === 0 ? 'kuat' : skor <= 1.1 || rugi >= 2 ? 'lemah' : 'campur';
+    const pct = (v: number) => `${v >= 0 ? '' : '−'}${Math.abs(v).toLocaleString('id-ID', { maximumFractionDigits: 1 })}%`;
+    const bagian: string[] = [];
+    if (revNaik[1]) bagian.push(revNaik[0] === revNaik[1] ? `pendapatan naik terus ${revNaik[1]} tahun${cagrRev != null ? ` (rata-rata ${pct(cagrRev)}/tahun)` : ''}` : `pendapatan naik ${revNaik[0]} dari ${revNaik[1]} tahun${cagrRev != null ? ` (rata-rata ${pct(cagrRev)}/tahun)` : ''}`);
+    if (rugi >= 2) bagian.push(`rugi di ${rugi} dari 3 tahun terakhir`);
+    else if (niNaik[1]) bagian.push(niNaik[0] === niNaik[1] ? 'laba ikut naik tiap tahun' : `laba naik ${niNaik[0]} dari ${niNaik[1]} tahun`);
+    if (roeAda.length) bagian.push(roeBagus[0] === roeBagus[1] ? `ROE selalu di atas 15% (rata-rata ${pct(roeRata!)})` : roeBagus[0] === 0 ? `ROE belum pernah mencapai 15% (rata-rata ${pct(roeRata!)})` : `ROE di atas 15% pada ${roeBagus[0]} dari ${roeBagus[1]} tahun`);
+    const awal = status === 'kuat' ? 'Konsisten' : status === 'lemah' ? 'Kurang konsisten' : 'Campuran';
+    const kesimpulan = bagian.length ? `${awal}: ${bagian.join(', ')}.` : 'Data tahunan belum cukup untuk menilai tren.';
+    return { tahun, cagrRev, cagrNi, roeRata, revNaik, niNaik, roeBagus, status, kesimpulan, sumber };
+}
+
+export async function ambilTrenFund(s: string): Promise<TrenFund> {
+    return simpan(`tren:${s}`, 12 * 3600_000, async () => {
+        try { return await trenSec(s); } catch (eSec: any) {
+            try { return await trenNasdaq(s); } catch (eN: any) { throw new Error(`Tren fundamental belum bisa diambil — SEC: ${eSec?.message || eSec}; Nasdaq: ${eN?.message || eN}`); }
+        }
+    });
+}
+async function trenSec(s: string): Promise<TrenFund> {
+    const cik = await cikDari(s.toUpperCase());
+    if (!cik) throw new Error(galatSec() || 'kode tidak ditemukan di daftar SEC');
+    const j = await secJson(`https://data.sec.gov/api/xbrl/companyfacts/CIK${String(cik).padStart(10, '0')}.json`);
+    if (!j) throw new Error(galatSec() || 'laporan SEC belum bisa diambil');
+    const g = j.facts?.['us-gaap'] || {};
+    const seri = (...konsep: string[]): Fakta[] => { for (const k of konsep) { const u = g[k]?.units?.USD; if (Array.isArray(u) && u.length) return u.filter((x: any) => Number.isFinite(x.val) && /^10-K/.test(x.form || '')); } return []; };
+    const terbaru = (xs: Fakta[], kunci: (x: Fakta) => string | null) => { const m = new Map<string, Fakta>(); for (const x of xs) { const k = kunci(x); if (!k) continue; const a = m.get(k); if (!a || String(x.filed) > String(a.filed)) m.set(k, x); } return m; };
+    const tahunan = (xs: Fakta[]) => terbaru(xs, (x) => (x.start && hariAntara(x.start, x.end) >= 350 && hariAntara(x.start, x.end) <= 380 ? x.end : null));
+    // Pendapatan: konsep bisa berganti antar tahun (mis. SalesRevenueNet → RevenueFromContract…), jadi gabungkan semuanya.
+    const revM = new Map<string, Fakta>();
+    for (const k of ['SalesRevenueNet', 'Revenues', 'RevenueFromContractWithCustomerExcludingAssessedTax']) for (const [t, x] of tahunan(seri(k))) revM.set(t, x);
+    const niM = tahunan(seri('NetIncomeLoss', 'ProfitLoss'));
+    const eqM = terbaru(seri('StockholdersEquity', 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest').filter((x) => !x.start), (x) => x.end);
+    const akhir = [...niM.keys()].sort().slice(-6);
+    if (akhir.length < 2) throw new Error('laporan tahunan di SEC kurang dari 2 tahun');
+    const dekat = (m: Map<string, Fakta>, t: string) => { if (m.has(t)) return m.get(t)!.val; for (const [k, v] of m) if (Math.abs(hariAntara(k, t)) <= 10) return v.val; return null; };
+    const xs = akhir.map((t) => ({ label: `FY${t.slice(2, 4)}`, akhir: t, rev: dekat(revM, t), ni: dekat(niM, t), eq: dekat(eqM, t) }));
+    return nilaiTren(xs, 'SEC (laporan tahunan 10-K)');
+}
+async function trenNasdaq(s: string): Promise<TrenFund> {
+    const { j: nj, sym, tabel, cari } = await import('./nasdaq');
+    const fin = await nj(`https://api.nasdaq.com/api/company/${sym(s)}/financials?frequency=1`);
+    const h = fin?.incomeStatementTable?.headers || {};
+    const kunci = Object.keys(h).filter((k) => /^value\d+$/.test(k)).sort((a, b) => +a.slice(5) - +b.slice(5)).slice(1);
+    const iso = (t: string) => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(t || '').trim()); return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : ''; };
+    const tgl = kunci.map((k) => iso(h[k]));
+    const is = tabel(fin?.incomeStatementTable), bs = tabel(fin?.balanceSheetTable);
+    const rev = cari(is, /^total revenue/, /^revenue/), ni = cari(is, /^net income$/, /^net income applicable to common/, /^net income/);
+    const te = cari(bs, /^total equity/, /^total stockholders.? equity/, /^total shareholders.? equity/);
+    const X = 1000, v = (a: Array<number | null>, i: number) => (a[i] != null ? a[i]! * X : null);
+    const xs = tgl.map((t, i) => ({ label: `FY${t.slice(2, 4)}`, akhir: t, rev: v(rev, i), ni: v(ni, i), eq: v(te, i) })).filter((x) => x.akhir && (x.rev != null || x.ni != null)).reverse();
+    if (xs.length < 2) throw new Error('laporan tahunan Nasdaq kurang dari 2 tahun');
+    return nilaiTren(xs, 'Nasdaq (laporan keuangan tahunan)');
+}

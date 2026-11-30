@@ -12,7 +12,7 @@ import { apiGet, apiPost } from '../../kantor/connection';
 import { useApi, apiGetSimpan, simpanApi } from '../../kantor/api';
 import { GrafikSaham, DataCandle } from '../../components/GrafikSaham';
 import { TandaLaba } from './Acara';
-import { WeeklyInsight, MarketStats, FundLengkap, Experts, NewsSentiment, Seasonality, CorporateActions, DataEkstra, InsightFaktor, ArusKasPerusahaan } from './HalamanSaham';
+import { WeeklyInsight, MarketStats, FundLengkap, Experts, NewsSentiment, Seasonality, CorporateActions, DataEkstra, InsightFaktor, ArusKasPerusahaan, TrenFundamental } from './HalamanSaham';
 import { Baris, FAKTOR, FaktorKey, Label, kelas, usd, persen, kap, skorBar, rrTeks, harapanTeks } from './types';
 import { PresetPilih, PresetCek, PresetData, PresetEval } from './Preset';
 import { Simulasi } from './Simulasi';
@@ -226,6 +226,7 @@ export function SahamDetail({ tanpaKembali, simbol, onBack, H = 20, q = 'h=20', 
                             )}
                             {tab === 'whales' && <ShortPressure key={`sp-${b.s}`} s={b.s} />}
                             {tab === 'fundamental' && <FundLengkap b={b} e={ek.data?.ekstra} />}
+                            {tab === 'fundamental' && <Lipat id="tren" judul="Tren 5 tahun" ringkas="pendapatan, laba, ROE dari tahun ke tahun"><TrenFundamental key={`tf-${b.s}`} s={b.s} /></Lipat>}
                             {tab === 'fundamental' && <Lipat id="kas" judul="Arus kas perusahaan" ringkas="operasi, investasi, pendanaan, arus kas bebas"><ArusKasPerusahaan key={b.s} s={b.s} /></Lipat>}
                             {tab === 'fundamental' && <Lipat id="ep" judul="Earnings Pulse" ringkas="reaksi harga di 8 laporan laba terakhir"><EarningsPulse key={`ep-${b.s}`} s={b.s} /></Lipat>}
                             {tab === 'fundamental' && <Lipat id="h2h" judul="Head to Head" ringkas="dibanding pesaing terdekat"><HeadToHead key={`h2h-${b.s}`} s={b.s} /></Lipat>}

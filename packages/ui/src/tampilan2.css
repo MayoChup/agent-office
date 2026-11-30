@@ -583,3 +583,23 @@
 .cr-oto h5 { margin: 0 0 6px; font-size: 13px; display: flex; gap: 8px; align-items: center; } .cr-oto h5 small { color: var(--faint); font-weight: 400; }
 .cr-oto-baris { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
 .cr-oto-baris small { color: var(--faint); } .cr-oto-baris .cr-link { flex: none; }
+/* Trading · Tren 5 tahun */
+.tf { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+.tf-status { font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 999px; background: var(--naik); color: var(--muted); }
+.tf-status.kuat { background: color-mix(in srgb, var(--up) 16%, transparent); color: var(--up); }
+.tf-status.lemah { background: color-mix(in srgb, var(--down) 16%, transparent); color: var(--down); }
+.tf-kesimpulan { margin: 0; font-size: 14px; line-height: 21px; }
+.tf-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.tf-panel { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px 8px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tf-panel-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+.tf-panel-h b { font-size: 13px; color: var(--text); font-weight: 600; flex-basis: 100%; }
+.tf-panel-h span { display: inline-flex; align-items: center; gap: 6px; } .tf-panel-h em { font-style: normal; color: var(--text); }
+.tf-panel-h i { width: 14px; height: 2px; border-radius: 2px; display: inline-block; }
+.tf-l-rev { background: var(--accent); } .tf-l-ni { background: var(--up); }
+.tf-batas { color: var(--faint); }
+.tf-garis { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.tf-garis.tf-rev { stroke: var(--accent); } .tf-garis.tf-ni { stroke: var(--up); } .tf-garis.tf-roe { stroke: #e2a53a; }
+.tf-titik { stroke-width: 1.8; fill: var(--panel-solid, var(--bg)); }
+.tf-titik.tf-rev { stroke: var(--accent); } .tf-titik.tf-ni { stroke: var(--up); } .tf-titik.tf-roe { stroke: #e2a53a; }
+.tf-garis-batas { stroke: color-mix(in srgb, var(--text) 40%, transparent); stroke-dasharray: 4 4; }
+@media (max-width: 900px) { .tf-grid { grid-template-columns: minmax(0, 1fr); } }

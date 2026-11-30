@@ -1,4 +1,5 @@
 import React from 'react';
+import { useApi } from '../../kantor/api';
 import { useAcara, hariLagi } from './Acara';
 import { FAKTOR, usd, type Proyeksi, type Target } from './types';
 import { Info } from './InfoI';
@@ -31,6 +32,7 @@ export function Putusan({ s, harga, horizon, skor, rsi, proyeksi, onPegang, dipe
     s: string; harga: number; horizon: number; skor: Partial<Record<'semua' | Fk, Skor | null>>; rsi: number | null | undefined; proyeksi: Proyeksi | null | undefined; onPegang: () => void; dipegang: boolean;
 }) {
     const acara = useAcara();
+    const tren = useApi<{ status: 'kuat' | 'campur' | 'lemah' }>(`/api/kantor/tren-fund/${encodeURIComponent(s)}`, 0).data;
     const all = skor.semua;
     if (!all) return null;
     const bintang: Target | undefined = proyeksi?.target.find((t) => t.nama === proyeksi.terbaik);
@@ -68,6 +70,9 @@ export function Putusan({ s, harga, horizon, skor, rsi, proyeksi, onPegang, dipe
     const pendek = putus === 'masuk' && fundLemah;
     if (pendek) menahan = ['Bisnisnya lemah — hanya untuk trading pendek, jangan dipegang lama', ...menahan.filter((m) => m !== besar(FRASA2.fundamental[1]))];
     if (remFund) menahan = menahan.filter((m) => m !== besar(FRASA2.fundamental[1]));
+    // Tren laporan tahunan (5 th): menambah alasan/catatan, tidak mengubah putusan (supaya sama dengan daftar & alert).
+    if (tren?.status === 'kuat' && putus !== 'hindari') alasan = ['Pendapatan & laba tumbuh konsisten bertahun-tahun', ...alasan];
+    if (tren?.status === 'lemah' && horizon >= 20 && putus !== 'hindari') menahan = [...menahan, 'Pendapatan/laba kurang konsisten beberapa tahun terakhir'];
     alasan = alasan.slice(0, 3); menahan = menahan.slice(0, 3);
 
     // Kapan masuk: satu kalimat langkah berikutnya.

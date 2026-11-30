@@ -233,6 +233,70 @@ function GrafikKas({ xs }: { xs: PeriodeKas[] }) {
     );
 }
 
+/* ── Tren 5 tahun: pendapatan, laba bersih, ROE ── */
+interface TahunTren { label: string; akhir: string; rev: number | null; ni: number | null; eq: number | null; roe: number | null }
+export interface TrenFund { tahun: TahunTren[]; cagrRev: number | null; cagrNi: number | null; roeRata: number | null; revNaik: [number, number]; niNaik: [number, number]; roeBagus: [number, number]; status: 'kuat' | 'campur' | 'lemah'; kesimpulan: string; sumber: string }
+const pctTh = (v: number | null) => (v == null ? '–' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('id-ID', { maximumFractionDigits: 1 })}%/th`);
+export function TrenFundamental({ s }: { s: string }) {
+    const q = useApi<TrenFund>(`/api/kantor/tren-fund/${encodeURIComponent(s)}`, 0);
+    const d = q.data;
+    const STATUS = { kuat: 'Konsisten', campur: 'Campuran', lemah: 'Kurang konsisten' } as const;
+    const INFO = 'Satu tahun bagus bisa kebetulan. Yang dicari: tumbuh rutin dari tahun ke tahun.\n\nCAGR = rata-rata pertumbuhan per tahun dari tahun pertama ke terakhir di grafik.\n\nROE = laba bersih ÷ modal pemegang saham (rata-rata awal & akhir tahun). Di atas 15% secara konsisten = bisnis yang efisien memutar modal. ROE yang tiba-tiba melonjak bisa karena modal menyusut (utang naik / beli kembali saham), bukan bisnisnya membaik.\n\nSumber: laporan tahunan resmi (SEC 10-K), cadangan Nasdaq.';
+    return (
+        <div className="tf">
+            <div className="hs-kas-h"><h4>Tren 5 tahun <Info judul="Tren 5 tahun" teks={INFO} /></h4>{d && <span className={`tf-status ${d.status}`}>{STATUS[d.status]}</span>}</div>
+            {q.error && <p className="sb-note">{q.error}</p>}
+            {!d && !q.error && <p className="sb-note">Memuat laporan tahunan…</p>}
+            {d && d.tahun.length >= 2 && (<>
+                <p className="tf-kesimpulan">{d.kesimpulan}</p>
+                <div className="tf-grid">
+                    <div className="tf-panel">
+                        <div className="tf-panel-h"><b>Pendapatan &amp; laba bersih</b><span><i className="tf-l-rev" />Pendapatan <em className="mono">{pctTh(d.cagrRev)}</em></span><span><i className="tf-l-ni" />Laba <em className="mono">{pctTh(d.cagrNi)}</em></span></div>
+                        <GrafikGaris xs={d.tahun} seri={[{ k: 'rev', c: 'tf-rev', nama: 'Pendapatan' }, { k: 'ni', c: 'tf-ni', nama: 'Laba bersih' }]} fmt={miliar} />
+                    </div>
+                    <div className="tf-panel">
+                        <div className="tf-panel-h"><b>ROE</b><span>rata-rata <em className="mono">{d.roeRata == null ? '–' : `${d.roeRata.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%`}</em></span><span className="tf-batas">garis putus = 15%</span></div>
+                        <GrafikGaris xs={d.tahun} seri={[{ k: 'roe', c: 'tf-roe', nama: 'ROE' }]} fmt={(v) => (v == null ? '–' : `${v.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%`)} batas={15} />
+                    </div>
+                </div>
+                <small className="sb-note">Sumber: {d.sumber}</small>
+            </>)}
+        </div>
+    );
+}
+function GrafikGaris({ xs, seri, fmt, batas }: { xs: TahunTren[]; seri: Array<{ k: 'rev' | 'ni' | 'roe'; c: string; nama: string }>; fmt: (v: number | null) => string; batas?: number }) {
+    const ref = React.useRef<HTMLDivElement>(null);
+    const [W, setW] = useState(320);
+    React.useEffect(() => { const el = ref.current; if (!el) return; const u = () => setW(Math.max(240, el.clientWidth)); u(); const ro = new ResizeObserver(u); ro.observe(el); return () => ro.disconnect(); }, []);
+    const H = 180, kiri = 52, kanan = 12, atas = 12, bawah = 22;
+    const nilai = xs.flatMap((x) => seri.map((sr) => x[sr.k])).filter((v): v is number => v != null).concat(batas != null ? [batas] : []);
+    if (!nilai.length) return <p className="sb-note">Data belum ada.</p>;
+    let maks = Math.max(...nilai), min = Math.min(0, ...nilai); if (maks === min) maks = min + 1;
+    const pad = (maks - min) * 0.08; maks += pad; if (min < 0) min -= pad;
+    const tinggi = H - atas - bawah, y = (v: number) => atas + ((maks - v) / (maks - min)) * tinggi;
+    const lebar = (W - kiri - kanan) / Math.max(1, xs.length - 1), x = (i: number) => kiri + i * lebar;
+    return (
+        <div ref={ref} className="hs-kas-g">
+            <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={seri.map((sr) => sr.nama).join(' dan ')}>
+                {[maks - pad, (maks - pad + Math.max(0, min)) / 2].map((v) => <g key={v}><line x1={kiri} x2={W - kanan} y1={y(v)} y2={y(v)} className="hk-kisi" /><text x={kiri - 6} y={y(v) + 4} textAnchor="end" className="hk-sumbu">{fmt(v)}</text></g>)}
+                {min < 0 && <><line x1={kiri} x2={W - kanan} y1={y(0)} y2={y(0)} className="hk-nol" /><text x={kiri - 6} y={y(0) + 4} textAnchor="end" className="hk-sumbu">0</text></>}
+                {batas != null && <line x1={kiri} x2={W - kanan} y1={y(batas)} y2={y(batas)} className="tf-garis-batas" />}
+                {xs.map((t, i) => <text key={t.akhir} x={x(i)} y={H - 6} textAnchor="middle" className="hk-sumbu">{t.label}</text>)}
+                {seri.map((sr) => {
+                    const titik = xs.map((t, i) => (t[sr.k] == null ? null : [x(i), y(t[sr.k] as number)] as const));
+                    const garis = titik.filter(Boolean).map((p) => p!.join(',')).join(' ');
+                    return (
+                        <g key={sr.k}>
+                            <polyline points={garis} className={`tf-garis ${sr.c}`} />
+                            {titik.map((p, i) => p && <circle key={i} cx={p[0]} cy={p[1]} r={3.5} className={`tf-titik ${sr.c}`}><title>{`${xs[i].label} · ${sr.nama} ${fmt(xs[i][sr.k])}`}</title></circle>)}
+                        </g>
+                    );
+                })}
+            </svg>
+        </div>
+    );
+}
+
 /* ── Market stats (ringkas) ── */
 export function MarketStats({ b, e }: { b: Baris; e: K.EkstraData | null | undefined }) {
     const mc = K.kapitalisasi(b, kap(b.mcap ?? b.f?.mcap));

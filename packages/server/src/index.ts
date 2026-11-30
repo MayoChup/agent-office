@@ -83,7 +83,7 @@ import { HermesBridge } from './kantor/hermes';
 import { slidesCli } from './kantor/slides';
 import { WaJanji, WaReader, waLoginCli, waLogoutCli, waLinked, waNomor, akunCrm, AkunWa } from './kantor/wa';
 import { FreeLlm } from './kantor/freeLlm';
-import { ambilEkstra, ambilAnalis, ambilSentimen, ambilMusiman, bacaInsight, buatInsight, ambilArusKas, ambilAksi, petaLaba } from './kantor/sahamEkstra';
+import { ambilEkstra, ambilAnalis, ambilSentimen, ambilMusiman, bacaInsight, buatInsight, ambilArusKas, ambilTrenFund, ambilAksi, petaLaba } from './kantor/sahamEkstra';
 import { spawn } from 'child_process';
 import os from 'os';
 
@@ -889,6 +889,9 @@ app.get('/api/kantor/musiman/:s', requireToken, async (req, res) => {
 app.get('/api/kantor/aksi-korporasi/:s', requireToken, async (req, res) => {
     const s = kodeOk(req.params.s);
     try { res.json({ ok: true, ...(await ambilAksi(s, (screener.detail(s)?.baris as any)?.harga ?? null)) }); } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
+});
+app.get('/api/kantor/tren-fund/:s', requireToken, async (req, res) => {
+    try { res.json({ ok: true, ...(await ambilTrenFund(kodeOk(req.params.s))) }); } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
 });
 app.get('/api/kantor/arus-kas/:s', requireToken, async (req, res) => {
     try { res.json({ ok: true, ...(await ambilArusKas(kodeOk(req.params.s))) }); } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
