@@ -72,7 +72,8 @@ export function ekstra(o: number[], h: number[], l: number[], c: number[], v: nu
  *   harapan = rata-rata hasil per transaksi (target, batas rugi, atau harga penutupan di akhir horison)
  * Kalau target & batas rugi tersentuh di hari yang sama, dianggap kena batas rugi (konservatif).
  */
-export function proyeksi(h: number[], l: number[], c: number[], atr: number, H = 20, ringan = false): Proyeksi | null {
+/** opsiStop (opsional): stop = yang lebih dekat antara k×ATR dan titik terendah belakangan, dibatasi maksimal `cap` (mis. 0,06 = −6%). */
+export function proyeksi(h: number[], l: number[], c: number[], atr: number, H = 20, ringan = false, opsiStop?: { k: number; cap: number }): Proyeksi | null {
     const n = c.length;
     const awal: number[] = []; let naik = 0;
     for (let i = Math.max(0, n - 1 - 250); i < n - H; i++) { awal.push(i); if (c[i + H] > c[i]) naik++; }
@@ -82,7 +83,9 @@ export function proyeksi(h: number[], l: number[], c: number[], atr: number, H =
     // Batas rugi: di bawah titik terendah belakangan (min. 1 ATR di bawah harga), maksimal 25%.
     const jendela = Math.max(10, Math.min(60, H * 2));
     let rendah = Infinity; for (let i = Math.max(0, n - jendela); i < n; i++) rendah = Math.min(rendah, l[i]);
-    const stopHarga = Math.min(last - atr, rendah - 0.25 * atr);
+    const stopHarga = opsiStop
+        ? Math.max(last * (1 - opsiStop.cap), Math.min(last - 0.5 * atr, Math.max(last - opsiStop.k * atr, rendah - 0.25 * atr)))
+        : Math.min(last - atr, rendah - 0.25 * atr);
     const risk = Math.min(0.25, Math.max(0.005, 1 - stopHarga / last));
     // Satuan target: gerak wajar dalam H sesi ≈ ATR × √H × 0,6.
     const u = (atr / last) * Math.sqrt(H) * 0.6;

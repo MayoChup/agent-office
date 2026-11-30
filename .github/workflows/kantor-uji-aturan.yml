@@ -1,0 +1,27 @@
+name: Kantor Virtual - uji aturan sinyal
+
+# Uji mundur usulan aturan baru (stop ATR, R:R, RSI, distribusi, volume, reversal) di data harga nyata.
+# Hanya jalan saat ada push ke cabang uji-aturan; tidak memasang apa pun ke VPS.
+on:
+  push:
+    branches: [uji-aturan]
+
+jobs:
+  uji:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Rakit skrip uji
+        run: npx --yes esbuild@0.24.2 packages/server/src/uji-aturan.ts --bundle --platform=node --outfile=ua.js
+      - name: Jalankan uji (4 tahun, H=5 & H=20)
+        run: node ua.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hasil-uji-aturan
+          path: |
+            hasil-uji-aturan.json
+            hasil-uji-aturan.md
