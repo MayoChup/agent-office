@@ -42,7 +42,7 @@ export function HariIni({ d, buka, keChat, ke }: { d: DataCrm; buka: (id: string
             <div className="cr-hari-grid">
                 <section className="sb-card">
                     <h3 className="cr-h3"><Ikon n="calendar" /> Jadwal hari ini <button className="cr-link" onClick={() => ke('jadwal')}>Semua</button></h3>
-                    {x?.janji.length ? <ol className="cr-timeline">{x.janji.map((j) => <li key={j.id}>{j.tempuh != null && <span className="cr-tempuh"><Ikon n="car" /> ±{j.tempuh} menit perjalanan</span>}<button onClick={() => j.nasabahId && buka(j.nasabahId)}><b className="mono">{jamDari(j.mulai)}</b><span><b>{j.judul}</b><small>{j.tempat || j.nama || ''}</small></span></button></li>)}</ol> : <p className="cr-redup">Tidak ada janji. Lihat daftar "perlu disapa" untuk mengisi hari.</p>}
+                    {x?.janji.length ? <ol className="cr-timeline">{x.janji.map((j) => <li key={j.id}>{j.tempuh != null && <span className="cr-tempuh"><Ikon n="car" /> ±{j.tempuh} menit perjalanan</span>}<button onClick={() => j.nasabahId && buka(j.nasabahId)}><b className="mono">{jamDari(j.mulai)}</b><span><b>{j.judul}</b><small>{j.tempat || ''}</small></span></button></li>)}</ol> : <p className="cr-redup">Tidak ada janji. Lihat daftar "perlu disapa" untuk mengisi hari.</p>}
                 </section>
                 <section className="sb-card">
                     <h3 className="cr-h3"><Ikon n="message-circle" /> Belum dibalas</h3>
@@ -290,7 +290,7 @@ export function Relasi({ d, muat, buka, pusatAwal }: { d: DataCrm; muat: () => v
                         }))}
                         <g className="pusat"><circle cx={cx} cy={cy} r={46} /><text x={cx} y={cy - 2} textAnchor="middle">{(n?.panggilan || n?.nama || '').split(' ').slice(0, 2).join(' ')}</text><text x={cx} y={cy + 16} textAnchor="middle" className="sub">pusat</text></g>
                         {orbit.dalam.map((o, i) => { const p = titik(i, orbit.dalam.length, 120); return <g key={`d${i}`} className="planet keluarga"><circle cx={p.x} cy={p.y} r={24} /><text x={p.x} y={p.y + 4} textAnchor="middle">{o.label.split(' ')[0].slice(0, 9)}</text><text x={p.x} y={p.y + 40} textAnchor="middle" className="sub">{o.sub}</text></g>; })}
-                        {orbit.luar.map((o, i) => { const p = titik(i, orbit.luar.length, 215, 0.3); return <g key={`l${i}`} className={`planet ${o.id ? 'nasabah' : ''} ${o.segmen === 'prioritas' ? 'prio' : ''}`} onClick={() => o.id && setPusat(o.id)} style={{ cursor: o.id ? 'pointer' : 'default' }}><circle cx={p.x} cy={p.y} r={28} /><text x={p.x} y={p.y + 4} textAnchor="middle">{o.label.split(' ')[0].slice(0, 10)}</text><text x={p.x} y={p.y + 44} textAnchor="middle" className="sub">{o.sub}</text></g>; })}
+                        {orbit.luar.map((o, i) => { const p = titik(i, orbit.luar.length, 215, 0.3); return <g key={`l${i}`} className={`planet ${o.id ? 'nasabah' : ''} ${o.segmen === 'prioritas' ? 'prio' : ''}`} onClick={() => o.id && setPusat(o.id)} style={{ cursor: o.id ? 'pointer' : 'default' }}><circle cx={p.x} cy={p.y} r={28} /><text x={p.x} y={p.y + 4} textAnchor="middle">{(o.id ? o.label.split(' ')[0] : o.label.replace(/\s*\(.*\)/, '')).slice(0, 11)}</text><text x={p.x} y={p.y + 44} textAnchor="middle" className="sub">{o.sub}</text></g>; })}
                     </svg>
                     <p className="cr-redup">Orbit dalam = keluarga · orbit luar = relasi · garis merah = mereka juga saling kenal. Ketuk planet nasabah untuk pindah ke tengah.</p>
                 </div>

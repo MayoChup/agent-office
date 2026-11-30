@@ -72,22 +72,28 @@ export class CrmStore {
         const lama = x.id ? this.nasabah(String(x.id)) : null;
         const now = Date.now();
         const wa = str(x.wa, 20)?.replace(/[^\d+]/g, '');
+        const ada = (k: string) => x[k] !== undefined;
+        const pakai = <T,>(k: string, f: () => T, awal: T): T => (ada(k) ? f() : (lama ? (lama as any)[k] : awal));
         const n: Nasabah = {
             ...(lama || { id: idBaru('n'), dibuat: now, hobi: [], keluarga: [], relasi: [], produk: [] } as any),
             nama: str(x.nama, 80) || lama?.nama || 'Tanpa nama',
-            panggilan: str(x.panggilan, 40), jenis: (['perorangan', 'usaha', 'perusahaan'].includes(x.jenis) ? x.jenis : lama?.jenis || 'perorangan'),
-            segmen: (['prioritas', 'aktif', 'prospek'].includes(x.segmen) ? x.segmen : lama?.segmen || 'prospek'),
-            wa, jid: str(x.jid, 60) || lama?.jid || (wa ? `${wa.replace(/^\+/, '').replace(/^0/, '62')}@s.whatsapp.net` : undefined),
-            pekerjaan: str(x.pekerjaan, 80), kantor: str(x.kantor, 80), ultah: /^\d{4}-\d{2}-\d{2}$|^--\d{2}-\d{2}$/.test(String(x.ultah || '')) ? String(x.ultah) : undefined,
-            alamat: str(x.alamat, 200), lat: num(x.lat), lng: num(x.lng), foto: x.foto !== undefined ? str(x.foto, 80) : lama?.foto,
-            hobi: x.hobi !== undefined ? arr(x.hobi) : lama?.hobi || [],
+            panggilan: pakai('panggilan', () => str(x.panggilan, 40), undefined),
+            jenis: ['perorangan', 'usaha', 'perusahaan'].includes(x.jenis) ? x.jenis : lama?.jenis || 'perorangan',
+            segmen: ['prioritas', 'aktif', 'prospek'].includes(x.segmen) ? x.segmen : lama?.segmen || 'prospek',
+            wa: pakai('wa', () => wa, undefined),
+            jid: str(x.jid, 60) || (ada('wa') && wa ? `${wa.replace(/^\+/, '').replace(/^0/, '62')}@s.whatsapp.net` : lama?.jid || (wa ? `${wa.replace(/^\+/, '').replace(/^0/, '62')}@s.whatsapp.net` : undefined)),
+            pekerjaan: pakai('pekerjaan', () => str(x.pekerjaan, 80), undefined), kantor: pakai('kantor', () => str(x.kantor, 80), undefined),
+            ultah: pakai('ultah', () => (/^\d{4}-\d{2}-\d{2}$/.test(String(x.ultah || '')) ? String(x.ultah) : undefined), undefined),
+            alamat: pakai('alamat', () => str(x.alamat, 200), undefined), lat: pakai('lat', () => num(x.lat), undefined), lng: pakai('lng', () => num(x.lng), undefined),
+            foto: pakai('foto', () => str(x.foto, 80), undefined),
+            hobi: pakai('hobi', () => arr(x.hobi), []),
             keluarga: Array.isArray(x.keluarga) ? x.keluarga.map((k: any) => ({ nama: str(k?.nama, 60) || '', hubungan: str(k?.hubungan, 30) || '', ultah: str(k?.ultah, 10), catatan: str(k?.catatan, 120) })).filter((k: Keluarga) => k.nama).slice(0, 20) : lama?.keluarga || [],
             relasi: Array.isArray(x.relasi) ? x.relasi.map((r: any) => ({ ke: str(r?.ke, 80) || '', jenis: str(r?.jenis, 30) || 'kenal' })).filter((r: Relasi) => r.ke).slice(0, 40) : lama?.relasi || [],
-            produk: x.produk !== undefined ? arr(x.produk) : lama?.produk || [],
-            catatan: x.catatan !== undefined ? sensorAngka(str(x.catatan, 3000)) : lama?.catatan, minat: x.minat !== undefined ? arr(x.minat) : lama?.minat,
-            sensitif: x.sensitif !== undefined ? sensorAngka(str(x.sensitif, 500)) : lama?.sensitif,
-            gayaSapa: x.gayaSapa !== undefined ? str(x.gayaSapa, 120) : lama?.gayaSapa, otomatis: x.otomatis !== undefined ? !!x.otomatis : lama?.otomatis || false,
-            jamKunjung: x.jamKunjung !== undefined ? str(x.jamKunjung, 60) : lama?.jamKunjung,
+            produk: pakai('produk', () => arr(x.produk), []),
+            catatan: pakai('catatan', () => sensorAngka(str(x.catatan, 3000)), undefined), minat: pakai('minat', () => arr(x.minat), undefined),
+            sensitif: pakai('sensitif', () => sensorAngka(str(x.sensitif, 500)), undefined),
+            gayaSapa: pakai('gayaSapa', () => str(x.gayaSapa, 120), undefined), otomatis: pakai('otomatis', () => !!x.otomatis, false),
+            jamKunjung: pakai('jamKunjung', () => str(x.jamKunjung, 60), undefined),
             terakhirChat: lama?.terakhirChat, terakhirKunjungan: lama?.terakhirKunjungan,
             diubah: now,
         };

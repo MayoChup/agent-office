@@ -113,7 +113,7 @@ function Percakapan({ jid, nama, d, muat, kembali, bukaNasabah, menunggu }: { ji
                     {n && (
                         <div className="cr-usulan">
                             <div className="cr-usulan-h">
-                                <span><Ikon n="wand-sparkles" /> Usulan balasan {analisis && !segar && <em>(ada pesan baru)</em>}</span>
+                                <span><Ikon n="wand-sparkles" /> Usulan AI {analisis && !segar && <em>(ada pesan baru)</em>}</span>
                                 <button className="cr-link" disabled={mikir} onClick={() => setNiatBuka(true)}>Mau bilang apa?</button>
                                 <button className="cr-link" disabled={mikir} onClick={() => void mintaUsulan()}>{mikir ? 'Menyusun…' : analisis ? 'Susun ulang' : 'Minta usulan'}</button>
                             </div>
@@ -124,7 +124,7 @@ function Percakapan({ jid, nama, d, muat, kembali, bukaNasabah, menunggu }: { ji
                         </div>
                     )}
                     <form className="cr-tulis" onSubmit={(e) => { e.preventDefault(); void kirim(); }}>
-                        <textarea rows={Math.min(5, Math.max(1, teks.split('\n').length))} placeholder="Tulis pesan… (ketuk usulan di atas untuk mengisi)" value={teks} onChange={(e) => setTeks(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(min-width: 768px)').matches) { e.preventDefault(); void kirim(); } }} />
+                        <textarea rows={Math.min(5, Math.max(1, teks.split('\n').length))} placeholder="Tulis pesan…" value={teks} onChange={(e) => setTeks(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(min-width: 768px)').matches) { e.preventDefault(); void kirim(); } }} />
                         <button className="btn primary" type="submit" disabled={!teks.trim()} aria-label="Kirim"><Ikon n="arrow-right" /> <span className="cr-hp-sembunyi">Kirim</span></button>
                     </form>
                     {err && <div className="error">{err}</div>}
