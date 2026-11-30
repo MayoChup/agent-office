@@ -315,7 +315,7 @@ export function FundLengkap({ b, e }: { b: Baris; e: K.EkstraData | null | undef
     const X = (k: Parameters<typeof K.ekstra>[2], j: string) => ({ ...K.ekstra(b, e, k), judul: j });
     const grup: Array<[string, K.Bacaan[]]> = [
         ['Valuation', [{ ...K.kapitalisasi(b, kap(b.mcap ?? b.f?.mcap)), judul: 'Market cap' }, F('ps', 'Price-to-sales ratio'), F('pbv', 'Price-to-book value'), F('per', 'Price-earnings ratio'), X('fwdPe', 'Forward P/E'), X('peg', 'PEG ratio')]],
-        ['Profitability', [F('roe', 'Return on Equity'), F('npm', 'Return on Sales'), F('roa', 'Return on Assets'), X('gm', 'Gross margin')]],
+        ['Profitability', [F('roe', 'Return on Equity'), F('roa', 'Return on Assets'), X('gm', 'Gross margin'), F('npm', 'Net profit margin')]],
         ['Earnings', [X('eps', 'Earnings per share'), F('epsCagr3', 'EPS growth (3y)'), F('revGrowth', 'Revenue growth')]],
         ['Income statement', [X('ebitda', 'EBITDA'), F('fcf', 'Free cash flow'), X('avgVol', 'Average volume'), X('hi52', '1 year high (52w)'), X('lo52', '1 year low (52w)'), X('beta', 'Beta')]],
         ['Dividend', [X('yieldDiv', 'Dividend yield')]],
