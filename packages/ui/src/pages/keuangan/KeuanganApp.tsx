@@ -20,8 +20,8 @@ import { konfirmasi } from '../../components/Konfirmasi';
 interface Report { transaksi: Tx[]; sheetUrl: string; pencatat: { lastRun: number; lastError: string } }
 type Tab = 'beranda' | 'arus' | 'pengeluaran' | 'anggaran' | 'transaksi' | 'chat';
 const TABS: Array<{ k: Tab; ico: string; label: string }> = [
-    { k: 'beranda', ico: '🏠', label: 'Ringkasan' }, { k: 'arus', ico: '📊', label: 'Arus kas' }, { k: 'pengeluaran', ico: '🛒', label: 'Keluar' },
-    { k: 'anggaran', ico: '🥧', label: 'Anggaran' }, { k: 'transaksi', ico: '🧾', label: 'Transaksi' }, { k: 'chat', ico: '💬', label: 'Catat' }
+    { k: 'beranda', ico: '🏠', label: 'Ringkasan' }, { k: 'chat', ico: '💬', label: 'Catat' }, { k: 'anggaran', ico: '🥧', label: 'Anggaran' },
+    { k: 'transaksi', ico: '🧾', label: 'Transaksi' }, { k: 'pengeluaran', ico: '🛒', label: 'Keluar' }, { k: 'arus', ico: '📊', label: 'Arus kas' }
 ];
 const simpanLokal = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } };
 const bacaLokal = (k: string) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
@@ -70,7 +70,7 @@ export function KeuanganApp() {
             <nav className="ku-tabs" role="tablist" aria-label="Bagian keuangan">
                 {TABS.map((t) => <button key={t.k} role="tab" aria-selected={tab === t.k} className={tab === t.k ? 'on' : ''} onClick={() => { setTab(t.k); if (t.k !== 'transaksi') setFilter({}); }}>{t.label}</button>)}
             </nav>
-            <header className="ku-head">
+            <header className="ku-head" hidden={tab === 'chat'}>
                 <div className="ku-bar">
                     <div className="ku-per">
                         <button onClick={() => setGeser(geser - 1)} aria-label="Periode sebelumnya"><Ikon n="chevron-left" /></button>
@@ -103,8 +103,8 @@ export function KeuanganApp() {
                 </div>}
                 {tab === 'beranda' && (
                     <nav className="ku-akses" aria-label="Akses cepat">
-                        <button onClick={() => setTambah(true)}><IkonWarna n="catat" size={36} /><b>Catat</b></button>
-                        <button onClick={() => setImpor(true)}><IkonWarna n="mutasi" size={36} /><b>Mutasi PDF</b></button>
+                        <button onClick={() => setTab('chat')}><IkonWarna n="catat" size={36} /><b>Catat (ketik)</b></button>
+                        <button onClick={() => setTambah(true)}><IkonWarna n="struk" size={36} /><b>Isi form / struk</b></button>
                         <button onClick={() => setTab('anggaran')}><IkonWarna n="anggaran" size={36} /><b>Anggaran</b></button>
                         <button onClick={() => { setKonsulAwal(true); setTab('anggaran'); }}><IkonWarna n="ai" size={36} /><b>Susun anggaran</b></button>
                     </nav>
