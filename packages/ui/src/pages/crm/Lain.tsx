@@ -156,11 +156,60 @@ function FormProduk({ awal, onTutup, onSimpan }: { awal: Partial<Produk>; onTutu
     );
 }
 
+/* ── Nomor WhatsApp: pegawai (catat janji) & nasabah (CRM) ── */
+interface InfoWa { crm: 'utama' | 'nasabah'; akun: Array<{ akun: 'utama' | 'nasabah'; tertaut: boolean; nomor: string | null; status: string }>; pair: { status: 'minta' | 'kode' | 'ok' | 'gagal'; kode?: string; pesan?: string; nomor: string } | null }
+const fmtNomor = (n: string | null) => (n ? `0${n.replace(/^62/, '')}`.replace(/(\d{4})(\d{4})(\d+)/, '$1-$2-$3') : '–');
+function NomorWa() {
+    const [info, setInfo] = useState<InfoWa | null>(null); const [nomor, setNomor] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+    const muat = () => apiGet<InfoWa>('/api/kantor/crm/wa').then(setInfo).catch(() => undefined);
+    React.useEffect(() => { void muat(); }, []);
+    const menunggu = info?.pair && (info.pair.status === 'minta' || info.pair.status === 'kode');
+    React.useEffect(() => { const t = setInterval(() => void muat(), menunggu ? 2500 : 30_000); return () => clearInterval(t); }, [menunggu]);
+    const tautkan = async () => { setErr(''); setBusy(true); try { await apiPost('/api/kantor/crm/wa/tautkan', { nomor }); await muat(); } catch (e: any) { setErr(String(e.message || e)); } setBusy(false); };
+    const ST: Record<string, string> = { tersambung: 'Tersambung', menyambung: 'Menyambung…', mati: 'Tidak tersambung', keluar: 'Terlepas dari HP', belum: 'Belum disambungkan' };
+    const baris = (a: InfoWa['akun'][number], judul: string, guna: string) => (
+        <div className="cr-wa-akun">
+            <span className={`cr-wa-titik ${a.status}`} />
+            <div><b>{judul}</b><small>{guna}</small></div>
+            <div className="cr-wa-nomor"><span className="mono">{fmtNomor(a.nomor)}</span><small>{ST[a.status] || a.status}</small></div>
+        </div>
+    );
+    if (!info) return null;
+    const [utama, nas] = [info.akun.find((a) => a.akun === 'utama')!, info.akun.find((a) => a.akun === 'nasabah')!];
+    return (
+        <div className="sb-card">
+            <h3 className="cr-h3"><Ikon n="message-circle" /> Nomor WhatsApp</h3>
+            {baris(utama, 'Nomor pegawai', info.crm === 'utama' ? 'Catat janji ke Kalender · sementara juga dipakai CRM' : 'Catat janji ke Kalender · chat tidak masuk CRM')}
+            {baris(nas, 'Nomor nasabah', 'Khusus CRM · janji yang disetujui masuk Kalender')}
+            {nas.tertaut ? (
+                <div className="cr-alat"><span className="cr-redup">Semua chat nomor ini otomatis masuk CRM.</span><button className="cr-link bahaya" onClick={async () => { if (await konfirmasi('Lepas nomor nasabah dari kantor? CRM kembali memakai nomor pegawai. Hapus juga "Kantor" di WhatsApp → Perangkat tertaut di HP itu.', { ok: 'Lepas', bahaya: true })) { await apiPost('/api/kantor/crm/wa/lepas', {}); void muat(); } }}>Lepas nomor</button></div>
+            ) : info.pair?.status === 'kode' && info.pair.kode ? (
+                <div className="cr-wa-kode">
+                    <p>Di HP nomor <b>{fmtNomor(info.pair.nomor)}</b>: buka WhatsApp → <b>Perangkat tertaut</b> → <b>Tautkan perangkat</b> → <b>Tautkan dengan nomor telepon saja</b>, lalu ketik kode ini:</p>
+                    <div className="cr-wa-kode-isi mono">{info.pair.kode.slice(0, 4)}-{info.pair.kode.slice(4)}</div>
+                    <small className="cr-redup">Kode berganti tiap 2 menit — pakai yang tampil di sini. Halaman ini menunggu sampai tersambung.</small>
+                    <div><button className="btn" onClick={async () => { await apiPost('/api/kantor/crm/wa/batal', {}); void muat(); }}>Batal</button></div>
+                </div>
+            ) : info.pair?.status === 'minta' ? (
+                <p className="cr-redup"><Ikon n="hourglass" /> Meminta kode tautan ke WhatsApp…</p>
+            ) : (
+                <div className="cr-wa-form">
+                    {info.pair?.status === 'ok' && <p className="cr-catatan-kecil"><Ikon n="circle-check" /> {info.pair.pesan}</p>}
+                    {info.pair?.status === 'gagal' && <div className="error">{info.pair.pesan}</div>}
+                    <label className="cr-f"><span>Sambungkan nomor nasabah</span><div className="cr-baris-input"><input className="input mono" inputMode="tel" placeholder="0812xxxxxxxx" value={nomor} onChange={(e) => setNomor(e.target.value)} /><button className="btn primary" disabled={busy || nomor.replace(/\D/g, '').length < 9} onClick={() => void tautkan()}>Minta kode</button></div></label>
+                    {err && <div className="error">{err}</div>}
+                </div>
+            )}
+        </div>
+    );
+}
+
 /* ── Pengaturan kecil: gaya chat & jadwal sapa ─────────── */
 export function Pengaturan({ d, muat }: { d: DataCrm; muat: () => void }) {
     const [jarak, setJarak] = useState(d.jarak); const [gaya, setGaya] = useState(d.gaya.catatan || ''); const [ok, setOk] = useState('');
     return (
         <section className="cr-sec cr-atur">
+            <NomorWa />
             <div className="sb-card">
                 <h3 className="cr-h3"><Ikon n="message-circle-more" /> Gaya chat saya</h3>
                 <p className="cr-redup">AI belajar dari {d.gaya.jumlahContoh} pesan yang Bapak kirim. Tulis aturan tambahan di sini kalau ada yang ingin dipaksa.</p>

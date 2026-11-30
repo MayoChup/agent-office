@@ -568,3 +568,13 @@
 .cr-raya { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 .cr-raya > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
 .cr-raya span { font-size: 12.5px; color: var(--muted); } .cr-raya b { font-size: 13.5px; font-weight: 500; } .cr-raya b + b { color: var(--faint); font-weight: 400; font-size: 12.5px; }
+/* CRM · nomor WhatsApp */
+.cr-wa-akun { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.cr-wa-akun > div:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } .cr-wa-akun small { color: var(--muted); font-size: 12.5px; }
+.cr-wa-nomor { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; } .cr-wa-nomor .mono { font-size: 14px; }
+.cr-wa-titik { width: 10px; height: 10px; border-radius: 50%; background: var(--faint); flex: none; }
+.cr-wa-titik.tersambung { background: var(--up); } .cr-wa-titik.menyambung { background: #e2a53a; } .cr-wa-titik.keluar, .cr-wa-titik.mati { background: var(--down); }
+.cr-wa-form, .cr-wa-kode { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.cr-wa-kode p { margin: 0; font-size: 14px; line-height: 21px; }
+.cr-wa-kode-isi { font-size: 34px; letter-spacing: 6px; font-weight: 600; padding: 14px 18px; border-radius: 14px; background: var(--aksen-lembut); color: var(--accent); align-self: flex-start; }
+@media (max-width: 767px) { .cr-wa-akun { flex-wrap: wrap; } .cr-wa-nomor { align-items: flex-start; width: 100%; padding-left: 22px; } .cr-wa-kode-isi { font-size: 28px; } }

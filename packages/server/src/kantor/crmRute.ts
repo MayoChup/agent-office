@@ -7,13 +7,13 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import type { Express, RequestHandler, Request, Response } from 'express';
-import { CrmStore, jarakKm, menitTempuh, type Nasabah } from './crm';
+import { CrmStore, jarakKm, menitTempuh, type Nasabah, type Janji } from './crm';
 import { Brankas } from './crmBrankas';
 import { analisisChat, usulSlot, statusKontak, ringkasChat, ucapanMomen, bahanObrolan, type Analisis, type Momen } from './crmAi';
 import { NAMA_HARI_RAYA } from './crm';
 import { daftarChat, ambilChat, antreKirim, batalKirim, hasilKirim, antreanKirim } from './crmWa';
 
-export interface DepsCrm { app: Express; requireToken: RequestHandler; dataDir: string; tanya: (prompt: string) => Promise<string>; kabari: (t: string) => Promise<any>; waStatus: () => boolean }
+export interface DepsCrm { app: Express; requireToken: RequestHandler; dataDir: string; tanya: (prompt: string) => Promise<string>; kabari: (t: string) => Promise<any>; waStatus: () => boolean; kalender?: { adaYangSama(mulai: string, judul: string): Promise<boolean>; tambah(a: { judul: string; mulai: string; menit?: number; tempat?: string; catatan?: string }): Promise<{ link: string }> }; akunCrm?: () => string }
 
 const hariWib = (t = Date.now()) => new Date(t + 7 * 3600_000).toISOString().slice(0, 10);
 const jawab = (res: Response, f: () => any) => { try { res.json({ ok: true, ...(f() || {}) }); } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); } };
@@ -74,7 +74,19 @@ export function pasangCrm(d: DepsCrm) {
         if (n?.jid) void siapkanUcapan(n, { jenis: 'terimakasih', untuk: k.id, konteks: [k.hasil, k.catatan].filter(Boolean).join('. ').slice(0, 300) }, 'Terima kasih atas kunjungan hari ini (kirim sore/malam)', false).catch(() => undefined);
         return { kunjungan: k };
     }));
-    app.post('/api/kantor/crm/janji', rt, (req, res) => jawab(res, () => ({ janji: crm.simpanJanji(req.body || {}) })));
+    /** Janji baru di CRM (manual atau disetujui dari chat) ikut masuk Google Calendar. */
+    const keKalender = (j: Janji) => {
+        if (!d.kalender || j.kalender || j.status !== 'rencana') return;
+        const n = j.nasabahId ? crm.nasabah(j.nasabahId) : null;
+        void (async () => {
+            try {
+                if (await d.kalender!.adaYangSama(j.mulai, j.judul)) { j.kalender = 'ada'; crm.simpan(); return; }
+                const e = await d.kalender!.tambah({ judul: j.judul, mulai: j.mulai, menit: j.menit, tempat: j.tempat, catatan: `[dari CRM]${n ? ` dengan ${n.nama}` : ''}` });
+                j.kalender = e.link || 'ada'; crm.simpan();
+            } catch (e: any) { console.warn('[CRM] kalender:', e?.message || e); }
+        })();
+    };
+    app.post('/api/kantor/crm/janji', rt, (req, res) => jawab(res, () => { const j = crm.simpanJanji(req.body || {}); if (!req.body?.id) keKalender(j); return { janji: j }; }));
     app.post('/api/kantor/crm/janji/:id/hapus', rt, (req, res) => jawab(res, () => { crm.data.janji = crm.data.janji.filter((j) => j.id !== req.params.id); crm.simpan(); }));
     app.get('/api/kantor/crm/usul-slot/:id', rt, (req, res) => jawab(res, () => { const n = crm.nasabah(String(req.params.id)); if (!n) throw new Error('Nasabah tidak ditemukan.'); return { slot: usulSlot(crm, n, { menit: Number(req.query.menit) || 60 }) }; }));
     app.post('/api/kantor/crm/produk', rt, (req, res) => jawab(res, () => ({ produk: crm.simpanProduk(req.body || {}) })));
@@ -100,7 +112,7 @@ export function pasangCrm(d: DepsCrm) {
                 if (u.jenis === 'hobi' && dt.hobi && !n.hobi.includes(dt.hobi)) n.hobi.push(String(dt.hobi).slice(0, 60));
                 else if (u.jenis === 'minat' && dt.minat) n.minat = [...new Set([...(n.minat || []), String(dt.minat).slice(0, 60)])];
                 else if (u.jenis === 'keluarga' && dt.nama) { const k = n.keluarga.find((x) => x.nama.toLowerCase() === String(dt.nama).toLowerCase()); if (k) Object.assign(k, { hubungan: dt.hubungan || k.hubungan, catatan: dt.catatan || k.catatan }); else n.keluarga.push({ nama: String(dt.nama).slice(0, 60), hubungan: String(dt.hubungan || 'keluarga').slice(0, 30), catatan: dt.catatan ? String(dt.catatan).slice(0, 120) : undefined }); }
-                else if (u.jenis === 'janji' && dt.mulai) hasil = crm.simpanJanji({ nasabahId: n.id, judul: dt.judul, mulai: dt.mulai, menit: dt.menit, tempat: dt.tempat, dariChat: true });
+                else if (u.jenis === 'janji' && dt.mulai) { const j = crm.simpanJanji({ nasabahId: n.id, judul: dt.judul, mulai: dt.mulai, menit: dt.menit, tempat: dt.tempat, dariChat: true }); keKalender(j); hasil = j; }
                 else if (u.jenis === 'ucapan') {
                     const teks = String(dt.teks || '').trim(); if (!teks || !n.jid) throw new Error(n.jid ? 'Ucapan kosong.' : 'Nomor WA nasabah belum ada.');
                     hasil = { idKirim: antreKirim(dataDir, n.jid, teks) }; crm.catatGaya(teks, u.isi?.teks);

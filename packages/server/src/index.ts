@@ -81,7 +81,7 @@ import { HistorySinyal, type StatusH, type Profil } from './kantor/historySinyal
 import { telegramKirim } from './kantor/telegram';
 import { HermesBridge } from './kantor/hermes';
 import { slidesCli } from './kantor/slides';
-import { WaJanji, WaReader, waLoginCli, waLogoutCli, waLinked } from './kantor/wa';
+import { WaJanji, WaReader, waLoginCli, waLogoutCli, waLinked, waNomor, akunCrm, AkunWa } from './kantor/wa';
 import { FreeLlm } from './kantor/freeLlm';
 import { ambilEkstra, ambilAnalis, ambilSentimen, ambilMusiman, bacaInsight, buatInsight, ambilArusKas, ambilAksi, petaLaba } from './kantor/sahamEkstra';
 import { spawn } from 'child_process';
@@ -190,6 +190,13 @@ if (process.argv.includes('--baca-mutasi')) {
     waLoginCli(config.dataDir, process.argv[process.argv.indexOf('--wa-login') + 1])
         .then((out) => { console.log(out); process.exit(0); })
         .catch((e) => { console.error('GAGAL:', e?.message || e); process.exit(1); });
+} else if (process.argv.includes('--wa-pair')) {
+    // Dipanggil server dari halaman CRM: node kantor-server.js --wa-pair nasabah 628xxxx → baris "KODE:xxxxxxxx" lalu "OK:…" / "GAGAL:…".
+    const i = process.argv.indexOf('--wa-pair');
+    const akun = (process.argv[i + 1] === 'nasabah' ? 'nasabah' : 'utama') as AkunWa;
+    waLoginCli(config.dataDir, process.argv[i + 2], akun, (kode) => console.log(`KODE:${kode}`))
+        .then((out) => { console.log(`OK:${out}`); process.exit(0); })
+        .catch((e) => { console.log(`GAGAL:${e?.message || e}`); process.exit(1); });
 } else if (process.argv.includes('--wa-reader')) {
     // Proses terpisah untuk WhatsApp: kalau modul WhatsApp crash, kantor tetap jalan. Kabarnya lewat antrean → chat aplikasi.
     const notify = kabarAntre(config.dataDir);
@@ -200,7 +207,11 @@ if (process.argv.includes('--baca-mutasi')) {
     fs.mkdirSync(path.join(config.dataDir, 'wa'), { recursive: true });
     const kal = new Kalender(config.hermesHome, config.dataDir, notify);
     const janji = new WaJanji(config.dataDir, () => (llm.enabled || config.llmBackups.length ? llm : null), kal, notify, { abaikan: config.whatsapp.abaikan.map((n) => n.replace(/^0/, '62')) });
-    new WaReader(config.dataDir, janji, notify, { grup: config.whatsapp.grup, abaikan: config.whatsapp.abaikan.map((n) => n.replace(/^0/, '62')) }).start();
+    // Dua nomor dalam satu proses: nomor pegawai (catat janji ke Kalender) + nomor nasabah (CRM). Tanpa nomor nasabah, CRM memakai nomor utama.
+    const crmAkun = akunCrm(config.dataDir);
+    const abaikan = config.whatsapp.abaikan.map((n) => n.replace(/^0/, '62'));
+    if (waLinked(config.dataDir, 'utama')) new WaReader(config.dataDir, janji, notify, { grup: config.whatsapp.grup, abaikan, akun: 'utama', crm: crmAkun === 'utama' }).start();
+    if (crmAkun === 'nasabah') new WaReader(config.dataDir, janji, notify, { grup: false, abaikan, akun: 'nasabah', crm: true, catatJanji: false }).start();
 } else if (process.argv.includes('--wa-logout')) {
     console.log(waLogoutCli(config.dataDir));
     process.exit(0);
@@ -237,21 +248,28 @@ if (process.argv.includes('--baca-mutasi')) {
 }
 
 /** Jalankan pembaca WhatsApp sebagai proses anak; hidupkan ulang kalau mati (jeda makin lama). */
+let ulangWa: () => void = () => { if (config.whatsapp.enabled) startWaChild(); };
 function startWaChild() {
     let fails = 0;
     let current: ReturnType<typeof spawn> | null = null;
+    let jeda: NodeJS.Timeout | null = null;
+    let sengaja = false;
     process.once('exit', () => current?.kill());
+    // Dipakai halaman CRM setelah menautkan / melepas nomor: hidupkan ulang pembaca sekarang juga.
+    ulangWa = () => { fails = 0; if (jeda) { clearTimeout(jeda); jeda = null; } if (current) { sengaja = true; current.kill(); } else run(); };
     const run = () => {
-        if (!waLinked(config.dataDir)) { console.log('[WA] Belum ditautkan (jalankan --wa-login). Pembaca WhatsApp mati.'); return; }
+        if (!waLinked(config.dataDir, 'utama') && !waLinked(config.dataDir, 'nasabah')) { console.log('[WA] Belum ada nomor yang ditautkan. Pembaca WhatsApp mati.'); return; }
         const started = Date.now();
         const child = spawn(process.execPath, [process.argv[1], '--wa-reader'], { stdio: 'inherit', env: process.env });
         current = child;
         child.on('exit', (code, signal) => {
+            current = null;
+            if (sengaja) { sengaja = false; jeda = setTimeout(run, 1500); return; }
             if (Date.now() - started > 10 * 60_000) fails = 0;
             fails++;
             const wait = Math.min(30 * 60_000, 15_000 * 2 ** Math.min(fails, 7));
             console.warn(`[WA] Proses WhatsApp berhenti (${signal || code}). Dicoba lagi dalam ${Math.round(wait / 60_000) || 1} menit.`);
-            setTimeout(run, wait);
+            jeda = setTimeout(run, wait);
         });
     };
     run();
@@ -1395,7 +1413,50 @@ app.post('/api/kantor/hr/usulan/:id', requireToken, async (req, res) => {
 });
 
 // ── CRM (nasabah, chat WA + usulan AI, pipeline, proses, jadwal): lihat kantor/crmRute.ts. AI hanya jalur privat (Hermes). ──
-pasangCrm({ app, requireToken, dataDir: config.dataDir, tanya: (p) => percakapan.sekali(roster().some((a) => a.id === 'crm') ? 'crm' : 'default', p), kabari: kabarDari(() => 'default'), waStatus: () => statusWa(config.dataDir) });
+pasangCrm({ app, requireToken, dataDir: config.dataDir, tanya: (p) => percakapan.sekali(roster().some((a) => a.id === 'crm') ? 'crm' : 'default', p), kabari: kabarDari(() => 'default'), waStatus: () => statusWa(config.dataDir), kalender, akunCrm: () => akunCrm(config.dataDir) });
+
+/* ── CRM · nomor WhatsApp: tautkan nomor nasabah dari halaman Pengaturan (kode 8 huruf, tanpa perintah di VPS) ── */
+let pairWa: { akun: AkunWa; nomor: string; status: 'minta' | 'kode' | 'ok' | 'gagal'; kode?: string; pesan?: string; at: number; proc?: ReturnType<typeof spawn> } | null = null;
+const statusAkunWa = (akun: AkunWa) => {
+    try { const s = JSON.parse(fs.readFileSync(path.join(config.dataDir, 'wa', `status-${akun}.json`), 'utf8')); return Date.now() - s.at < 120_000 ? String(s.status) : 'mati'; } catch { return 'mati'; }
+};
+app.get('/api/kantor/crm/wa', requireToken, (_req, res) => {
+    res.json({
+        ok: true, crm: akunCrm(config.dataDir),
+        akun: (['utama', 'nasabah'] as AkunWa[]).map((a) => ({ akun: a, tertaut: waLinked(config.dataDir, a), nomor: waNomor(config.dataDir, a), status: waLinked(config.dataDir, a) ? statusAkunWa(a) : 'belum' })),
+        pair: pairWa && Date.now() - pairWa.at < 20 * 60_000 ? { akun: pairWa.akun, nomor: pairWa.nomor, status: pairWa.status, kode: pairWa.kode, pesan: pairWa.pesan } : null,
+    });
+});
+app.post('/api/kantor/crm/wa/tautkan', requireToken, express.json(), (req, res) => {
+    try {
+        const akun: AkunWa = 'nasabah';
+        const nomor = String(req.body?.nomor || '').replace(/\D/g, '').replace(/^0/, '62');
+        if (!/^62\d{8,13}$/.test(nomor)) throw new Error('Nomor tidak valid. Tulis seperti 0812xxxx.');
+        if (waLinked(config.dataDir, akun)) throw new Error('Nomor nasabah sudah tertaut. Lepas dulu kalau ingin mengganti.');
+        if (nomor === waNomor(config.dataDir, 'utama')) throw new Error('Itu nomor pegawai yang sudah tertaut. Pakai nomor lain untuk nasabah.');
+        if (pairWa?.proc && pairWa.status !== 'ok' && pairWa.status !== 'gagal') pairWa.proc.kill();
+        const proc = spawn(process.execPath, [process.argv[1], '--wa-pair', akun, nomor], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+        const st = { akun, nomor, status: 'minta' as const, at: Date.now(), proc } as NonNullable<typeof pairWa>; pairWa = st;
+        let sisa = '';
+        proc.stdout!.on('data', (b: Buffer) => {
+            sisa += b.toString(); const baris = sisa.split('\n'); sisa = baris.pop() || '';
+            for (const l of baris) {
+                if (l.startsWith('KODE:')) { st.kode = l.slice(5).trim(); st.status = 'kode'; st.at = Date.now(); }
+                else if (l.startsWith('OK:')) { st.status = 'ok'; st.pesan = 'WhatsApp nasabah tersambung.'; setTimeout(() => ulangWa(), 2000); }
+                else if (l.startsWith('GAGAL:')) { st.status = 'gagal'; st.pesan = l.slice(6).trim(); }
+            }
+        });
+        proc.on('exit', () => { if (st.status !== 'ok' && st.status !== 'gagal') { st.status = 'gagal'; st.pesan = st.pesan || 'Proses tautan berhenti. Coba lagi.'; } });
+        res.json({ ok: true });
+    } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
+});
+app.post('/api/kantor/crm/wa/batal', requireToken, (_req, res) => { if (pairWa?.proc && pairWa.status !== 'ok') pairWa.proc.kill(); pairWa = null; res.json({ ok: true }); });
+app.post('/api/kantor/crm/wa/lepas', requireToken, (_req, res) => {
+    waLogoutCli(config.dataDir, 'nasabah');
+    try { fs.unlinkSync(path.join(config.dataDir, 'wa', 'status-nasabah.json')); } catch { /* */ }
+    pairWa = null; ulangWa();
+    res.json({ ok: true });
+});
 // ── Divisi Social Media (banyak akun & platform): lihat kantor/sosmedRute.ts ──
 const sosmedTim = pasangSosmed({
     app, requireToken, dataDir: config.dataDir, hermesHome: config.hermesHome, skillDir: path.join(__dirname, 'hermes-skills'),

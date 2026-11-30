@@ -127,14 +127,22 @@ async function baileys(): Promise<{ B: any; logger: any } | null> {
     }
     return cache;
 }
-export const waAuthDir = (dataDir: string) => path.join(dataDir, 'wa-auth');
+/** Dua akun: "utama" (nomor untuk pegawai — catat janji ke Kalender) dan "nasabah" (nomor kerja khusus CRM, juga catat janji). */
+export type AkunWa = 'utama' | 'nasabah';
+export const waAuthDir = (dataDir: string, akun: AkunWa = 'utama') => path.join(dataDir, akun === 'nasabah' ? 'wa-auth-nasabah' : 'wa-auth');
 /** Sudah tertaut sungguhan (bukan sisa percobaan login yang gagal). */
-export const waLinked = (dataDir: string) => {
+export const waLinked = (dataDir: string, akun: AkunWa = 'utama') => {
     try {
-        const c = JSON.parse(fs.readFileSync(path.join(waAuthDir(dataDir), 'creds.json'), 'utf8'));
+        const c = JSON.parse(fs.readFileSync(path.join(waAuthDir(dataDir, akun), 'creds.json'), 'utf8'));
         return Boolean(c.account); // "account" baru terisi setelah WhatsApp benar-benar menyetujui tautan
     } catch { return false; }
 };
+/** Nomor yang tertaut (62…), untuk ditampilkan di Pengaturan. */
+export const waNomor = (dataDir: string, akun: AkunWa = 'utama'): string | null => {
+    try { const c = JSON.parse(fs.readFileSync(path.join(waAuthDir(dataDir, akun), 'creds.json'), 'utf8')); return c.account ? String(c.me?.id || '').split(/[:@]/)[0] || null : null; } catch { return null; }
+};
+/** Akun yang dipakai CRM: nomor nasabah kalau sudah tertaut, selain itu nomor utama (seperti sebelumnya). */
+export const akunCrm = (dataDir: string): AkunWa => (waLinked(dataDir, 'nasabah') ? 'nasabah' : 'utama');
 
 function jenisMedia(m: any): string {
     const msg = m.message?.ephemeralMessage?.message || m.message?.viewOnceMessage?.message || m.message || {};
@@ -145,13 +153,13 @@ function teksDari(m: any): string {
     return msg.conversation || msg.extendedTextMessage?.text || msg.imageMessage?.caption || msg.videoMessage?.caption || '';
 }
 
-async function socket(dataDir: string, onOpen?: (sock: any) => void, onClose?: (code: number) => void, onQr?: (sock: any) => void, qrTimeout?: number) {
+async function socket(dataDir: string, akun: AkunWa, onOpen?: (sock: any) => void, onClose?: (code: number) => void, onQr?: (sock: any) => void, qrTimeout?: number) {
     const mod = await baileys();
     if (!mod) throw new Error('Modul WhatsApp belum terpasang di paket kantor (tunggu update berikutnya).');
     const B = mod.B;
     const makeWASocket = B.makeWASocket || B.default;
     const { useMultiFileAuthState, Browsers } = B;
-    const { state, saveCreds } = await useMultiFileAuthState(waAuthDir(dataDir));
+    const { state, saveCreds } = await useMultiFileAuthState(waAuthDir(dataDir, akun));
     let version: number[] | undefined;
     try { version = (await B.fetchLatestBaileysVersion()).version; } catch { /* pakai bawaan */ }
     const sock = makeWASocket({
@@ -182,7 +190,9 @@ export class WaReader {
     private retry = 0;
     status: 'mati' | 'menyambung' | 'tersambung' | 'keluar' = 'mati';
 
-    constructor(private dataDir: string, private janji: WaJanji, private notify: (t: string) => Promise<void>, private opts: { grup?: boolean; abaikan?: string[] } = {}) {}
+    constructor(private dataDir: string, private janji: WaJanji, private notify: (t: string) => Promise<void>, private opts: { grup?: boolean; abaikan?: string[]; akun?: AkunWa; crm?: boolean; catatJanji?: boolean } = {}) {}
+    private get akun(): AkunWa { return this.opts.akun || 'utama'; }
+    private get label() { return this.akun === 'nasabah' ? 'WhatsApp nasabah' : 'WhatsApp kantor'; }
     private sock: any = null;
     private pollKirim: NodeJS.Timeout | null = null;
 
@@ -190,16 +200,24 @@ export class WaReader {
     private alerted = false;
 
     start() {
-        if (!waLinked(this.dataDir)) { console.log('[WA] Belum ditautkan (jalankan --wa-login). Pembaca WhatsApp mati.'); return; }
+        if (!waLinked(this.dataDir, this.akun)) { console.log(`[WA:${this.akun}] Belum ditautkan. Pembaca mati.`); return; }
         this.connect();
         // Status untuk halaman CRM (proses terpisah → lewat berkas).
-        setInterval(() => { try { fs.mkdirSync(path.join(this.dataDir, 'wa'), { recursive: true }); fs.writeFileSync(path.join(this.dataDir, 'wa', 'status.json'), JSON.stringify({ status: this.status, at: Date.now() })); } catch { /* */ } }, 30_000).unref();
+        const tulisStatus = () => {
+            try {
+                fs.mkdirSync(path.join(this.dataDir, 'wa'), { recursive: true });
+                const isi = JSON.stringify({ status: this.status, at: Date.now() });
+                fs.writeFileSync(path.join(this.dataDir, 'wa', `status-${this.akun}.json`), isi);
+                if (this.opts.crm) fs.writeFileSync(path.join(this.dataDir, 'wa', 'status.json'), isi);
+            } catch { /* */ }
+        };
+        setTimeout(tulisStatus, 5000).unref(); setInterval(tulisStatus, 30_000).unref();
         // Penjaga: kalau lebih dari 1 jam tidak tersambung, kabari Pak Rico sekali saja.
         setInterval(() => {
             if (this.status === 'tersambung') { this.lastOk = Date.now(); return; }
             if (this.status !== 'keluar' && !this.alerted && Date.now() - this.lastOk > 60 * 60_000) {
                 this.alerted = true;
-                this.notify('⚠️ WhatsApp kantor tidak tersambung sejak 1 jam terakhir (kemungkinan WhatsApp sedang berubah). Kantor terus mencoba sendiri; kalau sampai besok belum pulih, kabari Claude.').catch(() => undefined);
+                this.notify(`⚠️ ${this.label} tidak tersambung sejak 1 jam terakhir (kemungkinan WhatsApp sedang berubah). Kantor terus mencoba sendiri; kalau sampai besok belum pulih, kabari Claude.`).catch(() => undefined);
             }
         }, 5 * 60_000).unref();
     }
@@ -208,20 +226,21 @@ export class WaReader {
         if (this.stopped) return;
         this.status = 'menyambung';
         try {
-            const sock = await socket(this.dataDir, () => {
+            const sock = await socket(this.dataDir, this.akun, () => {
                 this.status = 'tersambung'; this.retry = 0; this.lastOk = Date.now(); this.sock = sock;
-                if (!this.pollKirim) this.pollKirim = setInterval(() => {
+                if (this.opts.crm && !this.pollKirim) this.pollKirim = setInterval(() => {
                     if (this.status !== 'tersambung' || !this.sock) return;
                     prosesAntreKirim(this.dataDir, async (jid, teks, gambar) => { const r = await this.sock.sendMessage(jid, gambar ? { image: gambar, caption: teks || undefined } : { text: teks }); return r?.key?.id || null; }).catch((e) => console.warn('[WA] kirim:', e?.message || e));
                 }, 2000);
-                console.log('[WA] Tersambung (hanya-baca).');
-                if (this.alerted) { this.alerted = false; this.notify('✅ WhatsApp kantor tersambung lagi.').catch(() => undefined); }
+                console.log(`[WA:${this.akun}] Tersambung.`);
+                if (this.opts.crm) void this.ambilFotoProfil();
+                if (this.alerted) { this.alerted = false; this.notify(`✅ ${this.label} tersambung lagi.`).catch(() => undefined); }
             }, (code) => {
                 this.status = 'mati';
                 if (code === 401) {
                     this.status = 'keluar';
-                    console.warn('[WA] Tautan dilepas dari HP. Jalankan --wa-login lagi kalau ingin menyalakan.');
-                    this.notify('⚠️ WhatsApp kantor terlepas dari HP. Pencatatan janji dari WA berhenti.\nUntuk menyambung lagi (±1 menit), di VPS:\ncd ~/kantor-virtual && node kantor-server.js --wa-logout && node kantor-server.js --wa-login <nomor>\nlalu systemctl --user restart kantor-virtual').catch(() => undefined);
+                    console.warn(`[WA:${this.akun}] Tautan dilepas dari HP.`);
+                    this.notify(`⚠️ ${this.label} terlepas dari HP. Untuk menyambung lagi (±1 menit): buka CRM → Pengaturan → WhatsApp, lalu "Sambungkan".`).catch(() => undefined);
                     return;
                 }
                 const wait = Math.min(300_000, 5_000 * 2 ** this.retry++);
@@ -236,6 +255,29 @@ export class WaReader {
         }
     }
 
+    /** Foto profil WhatsApp nasabah (hanya membaca foto yang memang terlihat publik oleh nomor ini). Disimpan sekali per kontak per minggu. */
+    private antreFoto = new Set<string>();
+    private mintaFoto(jid: string) {
+        const dir = path.join(this.dataDir, 'crm', 'foto-wa'); const f = path.join(dir, `${jid.split('@')[0]}.jpg`);
+        try { if (Date.now() - fs.statSync(f).mtimeMs < 7 * 86400_000) return; } catch { /* belum ada */ }
+        try { if (Date.now() - fs.statSync(`${f}.kosong`).mtimeMs < 7 * 86400_000) return; } catch { /* */ }
+        this.antreFoto.add(jid);
+    }
+    private async ambilFotoProfil() {
+        setInterval(async () => {
+            const jid = this.antreFoto.values().next().value as string | undefined; if (!jid || !this.sock || this.status !== 'tersambung') return;
+            this.antreFoto.delete(jid);
+            const dir = path.join(this.dataDir, 'crm', 'foto-wa'); fs.mkdirSync(dir, { recursive: true });
+            const f = path.join(dir, `${jid.split('@')[0]}.jpg`);
+            try {
+                const url = await this.sock.profilePictureUrl(jid, 'image');
+                const r = await fetch(url); if (!r.ok) throw new Error(String(r.status));
+                const buf = Buffer.from(await r.arrayBuffer()); if (buf.length > 3_000_000) throw new Error('besar');
+                fs.writeFileSync(f, buf); try { fs.unlinkSync(`${f}.kosong`); } catch { /* */ }
+            } catch { try { fs.writeFileSync(`${f}.kosong`, ''); } catch { /* */ } }
+        }, 20_000).unref();
+    }
+
     private onMessage(m: any) {
         const jid: string = m.key?.remoteJid || '';
         if (!jid || jid === 'status@broadcast' || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) return;
@@ -245,23 +287,25 @@ export class WaReader {
         const teks = teksDari(m);
         if (!m.key.fromMe && m.pushName) this.names.set(jid, m.pushName);
         // CRM: simpan pesan pribadi (bukan grup, bukan nomor yang diabaikan) supaya bisa dibaca & dibalas dari halaman CRM.
-        if (!jid.endsWith('@g.us') && !(this.opts.abaikan || []).some((n) => jid.startsWith(n))) {
+        if (this.opts.crm && !jid.endsWith('@g.us') && !(this.opts.abaikan || []).some((n) => jid.startsWith(n))) {
             const isi = teks || jenisMedia(m);
             if (isi) simpanPesan(this.dataDir, { id: String(m.key.id || ''), jid, nama: m.key.fromMe ? '' : (this.names.get(jid) || m.pushName || ''), dariSaya: Boolean(m.key.fromMe), teks: isi, waktu: ts });
+            if (!m.key.fromMe) this.mintaFoto(jid);
         }
-        if (!teks) return;
+        // Nomor nasabah: janji ditangkap oleh analisis CRM (AI pribadi) lalu disetujui → Kalender. Bukan lewat AI gratis di sini.
+        if (!teks || this.opts.catatJanji === false) return;
         this.janji.feed({ chat: jid, nama: this.names.get(jid) || m.pushName || 'kontak', dariSaya: Boolean(m.key.fromMe), teks, waktu: ts });
     }
 }
 
 /** CLI: tautkan WhatsApp pakai kode 8 huruf (tanpa scan QR — cocok kalau terminal dibuka dari HP). */
-export async function waLoginCli(dataDir: string, nomor: string): Promise<string> {
+export async function waLoginCli(dataDir: string, nomor: string, akun: AkunWa = 'utama', onKode?: (kode: string) => void): Promise<string> {
     const num = String(nomor || '').replace(/\D/g, '').replace(/^0/, '62');
-    if (!/^62\d{8,13}$/.test(num)) throw new Error('Pakai: --wa-login 628xxxxxxxxxx (nomor WhatsApp Pak Rico, format 62…)');
-    if (waLinked(dataDir)) return '✅ WhatsApp sudah tertaut. Untuk menautkan ulang: --wa-logout dulu.';
+    if (!/^62\d{8,13}$/.test(num)) throw new Error('Nomor tidak valid. Tulis seperti 0812xxxx atau 62812xxxx.');
+    if (waLinked(dataDir, akun)) return '✅ WhatsApp sudah tertaut. Untuk menautkan ulang: lepas dulu.';
     // Sisa percobaan yang gagal dihapus supaya mulai bersih.
-    fs.rmSync(waAuthDir(dataDir), { recursive: true, force: true });
-    fs.mkdirSync(waAuthDir(dataDir), { recursive: true });
+    fs.rmSync(waAuthDir(dataDir, akun), { recursive: true, force: true });
+    fs.mkdirSync(waAuthDir(dataDir, akun), { recursive: true });
     return new Promise((resolve, reject) => {
         let done = false;
         let tries = 0;
@@ -273,12 +317,12 @@ export async function waLoginCli(dataDir: string, nomor: string): Promise<string
         const timer = setTimeout(() => finish(new Error('Waktu habis (15 menit). Jalankan lagi.')), 15 * 60_000);
         const run = () => {
             let asked = false;
-            socket(dataDir,
+            socket(dataDir, akun,
                 () => setTimeout(() => finish(null, '✅ WhatsApp tertaut (hanya-baca). Sekarang jalankan: systemctl --user restart kantor-virtual'), 4000),
                 (code) => {
                     if (done) return;
                     if (code === 401) { finish(new Error('Ditolak WhatsApp. Jalankan --wa-login lagi.')); return; }
-                    if (waLinked(dataDir) || code === 515) { setTimeout(run, 1000); return; } // tertaut → sambung ulang sekali
+                    if (waLinked(dataDir, akun) || code === 515) { setTimeout(run, 1000); return; } // tertaut → sambung ulang sekali
                     if (++tries > 4) { finish(new Error('Sambungan ke WhatsApp terus terputus. Coba lagi beberapa menit lagi.')); return; }
                     console.log('\n(Sambungan terputus — meminta kode BARU, pakai kode terbaru di bawah)');
                     setTimeout(run, 2000);
@@ -289,6 +333,7 @@ export async function waLoginCli(dataDir: string, nomor: string): Promise<string
                     try {
                         await new Promise((r) => setTimeout(r, 2000));
                         const code = String(await sock.requestPairingCode(num));
+                        onKode?.(code);
                         console.log(`\n   Kode tautan:  ${code.slice(0, 4)}-${code.slice(4)}\n`);
                         console.log('Di HP: WhatsApp → Perangkat tertaut → Tautkan perangkat → "Tautkan dengan nomor telepon saja" → ketik kode di atas.');
                         console.log('Kode berlaku beberapa menit. Menunggu… (jangan tutup layar ini)');
@@ -301,7 +346,7 @@ export async function waLoginCli(dataDir: string, nomor: string): Promise<string
     });
 }
 
-export function waLogoutCli(dataDir: string): string {
-    fs.rmSync(waAuthDir(dataDir), { recursive: true, force: true });
+export function waLogoutCli(dataDir: string, akun: AkunWa = 'utama'): string {
+    fs.rmSync(waAuthDir(dataDir, akun), { recursive: true, force: true });
     return '✅ Sambungan WhatsApp di VPS dihapus. Hapus juga "Kantor Rico" di WhatsApp → Perangkat tertaut, lalu: systemctl --user restart kantor-virtual';
 }
