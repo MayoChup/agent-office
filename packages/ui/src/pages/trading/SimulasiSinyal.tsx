@@ -1,3 +1,4 @@
+import { nmL } from '../../kantor/label';
 import React, { useState } from 'react';
 import { useApi } from '../../kantor/api';
 import { apiPost } from '../../kantor/connection';
@@ -59,7 +60,7 @@ function SimBackdate({ onBuka }: { onBuka?: (s: string) => void }) {
                     </select>
                     {f.guru && <small>{d.data?.guru.find((g) => g.id === f.guru)?.ringkas} Saham hanya dibeli kalau lolos ≥ 75% kriteria guru.</small>}
                 </fieldset>
-                <fieldset><legend>Sinyal yang dieksekusi</legend><div className="ss-pil">{SINYAL.map((s) => <label key={s} className={f.sinyal.includes(s) ? 'on' : ''}><input type="checkbox" checked={f.sinyal.includes(s)} onChange={() => set({ sinyal: f.sinyal.includes(s) ? f.sinyal.filter((x) => x !== s) : [...f.sinyal, s] })} />{s}</label>)}
+                <fieldset><legend>Sinyal yang dieksekusi</legend><div className="ss-pil">{SINYAL.map((s) => <label key={s} className={f.sinyal.includes(s) ? 'on' : ''}><input type="checkbox" checked={f.sinyal.includes(s)} onChange={() => set({ sinyal: f.sinyal.includes(s) ? f.sinyal.filter((x) => x !== s) : [...f.sinyal, s] })} />{nmL(s)}</label>)}
                     <label className={f.keluarJual ? 'on' : ''}><input type="checkbox" checked={f.keluarJual} onChange={(e) => set({ keluarJual: e.target.checked })} />Jual lebih cepat saat sinyal Jual</label></div></fieldset>
                 <fieldset><legend>Periode ke belakang</legend><div className="ss-pil">{[1, 2, 3, 6, 12].map((b) => <button key={b} className={f.bulan === b ? 'on' : ''} onClick={() => set({ bulan: b })}>{b} bulan</button>)}</div></fieldset>
                 <fieldset><legend>Saham</legend><div className="ss-pil">

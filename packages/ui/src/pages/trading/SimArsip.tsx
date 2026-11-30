@@ -1,3 +1,4 @@
+import { nmL } from '../../kantor/label';
 import React, { useState } from 'react';
 import { useApi } from '../../kantor/api';
 import { apiPost } from '../../kantor/connection';
@@ -40,7 +41,7 @@ export function SimArsip({ onBuka }: { onBuka?: (s: string) => void }) {
                         {guru.data?.guru.map((g) => <option key={g.id} value={g.id}>{g.guru} · {g.nama}</option>)}
                     </select>
                 </fieldset>
-                <fieldset><legend>Sinyal yang dieksekusi</legend><div className="ss-pil">{['Beli kuat', 'Beli'].map((s) => <label key={s} className={f.sinyal.includes(s) ? 'on' : ''}><input type="checkbox" checked={f.sinyal.includes(s)} onChange={() => set({ sinyal: f.sinyal.includes(s) ? f.sinyal.filter((x) => x !== s) : [...f.sinyal, s] })} />{s}</label>)}</div></fieldset>
+                <fieldset><legend>Sinyal yang dieksekusi</legend><div className="ss-pil">{['Beli kuat', 'Beli'].map((s) => <label key={s} className={f.sinyal.includes(s) ? 'on' : ''}><input type="checkbox" checked={f.sinyal.includes(s)} onChange={() => set({ sinyal: f.sinyal.includes(s) ? f.sinyal.filter((x) => x !== s) : [...f.sinyal, s] })} />{nmL(s)}</label>)}</div></fieldset>
                 <fieldset><legend>Kapan dijual</legend><div className="ss-pil">
                     <label className={f.keluarTarget ? 'on' : ''}><input type="checkbox" checked={f.keluarTarget} onChange={(e) => set({ keluarTarget: e.target.checked })} />Kena target</label>
                     <label className={f.keluarStop ? 'on' : ''}><input type="checkbox" checked={f.keluarStop} onChange={(e) => set({ keluarStop: e.target.checked })} />Kena stop</label>

@@ -5,7 +5,7 @@ import { Info } from './InfoI';
 type Tingkat = 'aman' | 'waspada' | 'keluar';
 interface Tanda { kode: string; tingkat: Tingkat; judul: string; teks: string }
 interface ExitPosisi { symbol: string; tingkat: Tingkat; tanda: Tanda[]; ringkas: string; labelBeli: string | null; labelKini: string | null }
-const INFO = 'Sinyal exit = tanda untuk saham yang sedang Bapak pegang:\n• Alasan beli hilang: skor saat beli Beli/Beli kuat, sekarang Jual → pertimbangkan keluar.\n• Skor melemah, laporan laba ≤3 hari, ambil untung sebagian (harga sangat panas), hampir kena stop, lewat masa pegang → waspada.\n• Hijau = aman, termasuk info stop otomatis (naik ke harga beli di 70% jalan ke target, lalu ikut naik mengikuti harga).\n\nTanda keluar/waspada baru juga dikabarkan AI Trading lewat chat (sekali per tanda). Hanya kabar — keputusan jual tetap di Bapak.';
+const INFO = 'Sinyal exit = tanda untuk saham yang sedang Bapak pegang:\n• Alasan beli hilang: skor saat beli Kuat/Sangat kuat, sekarang Lemah → pertimbangkan keluar.\n• Skor melemah, laporan laba ≤3 hari, ambil untung sebagian (harga sangat panas), hampir kena stop, lewat masa pegang → waspada.\n• Hijau = aman, termasuk info stop otomatis (naik ke harga beli di 70% jalan ke target, lalu ikut naik mengikuti harga).\n\nTanda keluar/waspada baru juga dikabarkan AI Trading lewat chat (sekali per tanda). Hanya kabar — keputusan jual tetap di Bapak.';
 const NAMA: Record<Tingkat, string> = { aman: 'Pegang', waspada: 'Waspada', keluar: 'Pertimbangkan keluar' };
 
 export function useExit() { return useApi<{ posisi: ExitPosisi[] }>('/api/kantor/posisi-exit', 300_000); }

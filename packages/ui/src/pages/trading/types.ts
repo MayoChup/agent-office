@@ -1,4 +1,6 @@
-export type Label = 'Jual kuat' | 'Jual' | 'Tahan' | 'Beli' | 'Beli kuat';
+export type Label = 'Jual kuat' | 'Jual' | 'Tahan' | 'Beli' | 'Beli kuat' | 'Sangat kuat' | 'Kuat' | 'Netral' | 'Lemah' | 'Sangat lemah';
+export { nmL, asliL, naikL, turunL } from '../../kantor/label';
+import { asliL as _asliL } from '../../kantor/label';
 export type FaktorKey = 'semua' | 'teknikal' | 'fundamental' | 'berita' | 'whales';
 export interface SkorRingkas { skor: number; label: Label; /** data yang belum siap (hanya skor gabungan) */ kurang?: string[]; /** label sebelum ditahan */ asli?: Label; /** skor sebelum ditahan */ skorAsli?: number; /** skor dinaikkan karena pantul terbukti */ pantul?: boolean }
 /** "Fundamental kuat · lagi diskon" (lihat server kantor/diskon.ts). */
@@ -30,7 +32,7 @@ export const kapOf = (b: { mcap?: number | null; f: { mcap: number | null } | nu
 export interface Pasar { naik: number; turun: number; tetap: number; mcap: number; sektor: Array<{ nama: string; n: number; chg: number }>; tape: Array<{ s: string; nama: string; harga: number; chg: number }> }
 export interface ScreenerData { diskonUji?: { at: number; H: Record<string, Record<string, UjiAkum>>; tanding?: Record<'arusNaik' | 'arusTurun' | 'pantulNaik' | 'pantulTurun' | 'spy', RaporTanding | null> | null; fundInfo?: { ada: boolean; sampel: number; catatan: string } | null } | null; ditahan?: { n: number; per: Record<string, number> }; baris: Baris[]; pasar: Pasar; teknikalAt: number; teknikalSesi: string; fundamentalAt: number; beritaAt: number; sibuk: string; progres: string; gagal: number; galat?: string; sumber?: string }
 
-export const LABELS: Label[] = ['Beli kuat', 'Beli', 'Tahan', 'Jual', 'Jual kuat'];
+export const LABELS: Label[] = ['Sangat kuat', 'Kuat', 'Netral', 'Lemah', 'Sangat lemah'];
 export const FAKTOR: Array<{ k: FaktorKey; label: string; ico: string; info: string }> = [
     { k: 'semua', label: 'Semua', ico: '◎', info: 'Gabungan semua faktor — bobotnya mengikuti rencana pegang posisi di atas.' },
     { k: 'fundamental', label: 'Fundamental', ico: '🏦', info: 'ROE, PER, PBV, utang, margin, pertumbuhan pendapatan (laporan SEC).' },
@@ -38,7 +40,7 @@ export const FAKTOR: Array<{ k: FaktorKey; label: string; ico: string; info: str
     { k: 'berita', label: 'Berita', ico: '📰', info: 'Sentimen judul berita 7 hari terakhir.' },
     { k: 'whales', label: 'Whales', ico: '🐋', info: 'Aliran dana besar (CMF, OBV, volume), pembelian orang dalam (Form 4), laporan Smart Money Sari.' }
 ];
-export const kelas = (l?: Label | string | null) => (l ? `lb-${l.toLowerCase().replace(' ', '-')}` : 'lb-none');
+export const kelas = (l?: Label | string | null) => (l ? `lb-${_asliL(l).toLowerCase().replace(' ', '-')}` : 'lb-none');
 export const usd = (n: number | null | undefined, d = 2) => (n == null ? '–' : `$${n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })}`);
 export const persen = (n: number | null | undefined, d = 2) => (n == null ? '–' : `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(d)}%`);
 export const kap = (jt: number | null | undefined) => (jt == null ? '–' : jt >= 1e6 ? `$${(jt / 1e6).toFixed(2)} T` : jt >= 1e3 ? `$${(jt / 1e3).toFixed(1)} M` : `$${jt} jt`);

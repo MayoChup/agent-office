@@ -43,6 +43,7 @@ export function getRoom() { return room; }
 /** Jeda coba ulang untuk GET saat sambungan putus / server sibuk atau menyala ulang (GET aman diulang). */
 const JEDA_ULANG = [1500, 4000, 9000];
 const tidur = (ms: number) => new Promise((r) => setTimeout(r, ms));
+import { ubahLabelData } from './label';
 export async function apiGet<T = any>(pathAndQuery: string): Promise<T> {
     const server = currentServer();
     const token = safeGet(LS_TOKEN);
@@ -62,7 +63,7 @@ export async function apiGet<T = any>(pathAndQuery: string): Promise<T> {
         if (res.status === 401) { safeSet(LS_TOKEN, ''); setStatus('login'); }
         if (res.ok && !utuh) throw new Error('Jawaban server terpotong (sinyal putus-putus). Ketuk ↻ untuk mencoba lagi.');
         if (!res.ok || data?.ok === false) throw new Error(manusiawi(data?.error || `HTTP ${res.status}`, res.status));
-        return data as T;
+        return ubahLabelData(data) as T;
     }
 }
 /** Panggil API kantor yang butuh login (POST JSON). */

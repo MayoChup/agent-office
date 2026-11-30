@@ -6,8 +6,8 @@ import { Info } from './InfoI';
 type Fk = 'fundamental' | 'teknikal' | 'berita' | 'whales';
 interface Skor { skor: number; label: string }
 const NAMA_GAYA: Record<number, string> = { 1: 'Scalping ±1 hari', 5: 'Swing pendek ±5 hari', 20: 'Swing ±20 hari', 60: 'Posisi ±60 hari' };
-const naik = (l?: string) => !!l && /^beli/i.test(l), turun = (l?: string) => !!l && /^jual/i.test(l);
-const INFO = 'Putusan = langkah sesudah skor: Layak masuk, Tunggu dulu, atau Hindari.\n\nLayak masuk = skor Beli dan tidak ada rem. Tunggu dulu = skor Tahan, atau skor Beli tapi ada rem. Hindari = skor Jual.\n\nRem (yang menahan masuk walau skornya Beli):\n• laporan laba ≤ 3 hari lagi (harga bisa melompat ke dua arah)\n• RSI ≥ 75 (sudah terlalu panas)\n• harapan rata-rata semua target negatif (secara historis tidak menguntungkan)\n\nStop yang jauh bukan rem — cukup kecilkan jumlah lembar (kalkulator Pegang posisi menghitungnya). Target di rencana = target realistis: peluang ≥ 35% dengan harapan terbaik.\n\nPola pantul (saham jatuh tapi bisnisnya sehat): skor teknikal Jual tidak dipakai menolak. Pantau / Zona beli → Tunggu dulu, Mulai berbalik → Layak masuk (kalau tidak ada rem).\n\nPrediksi statistik, bukan saran beli/jual.';
+import { naikL as naik, turunL as turun } from '../../kantor/label';
+const INFO = 'Putusan = langkah sesudah skor: Layak masuk, Tunggu dulu, atau Hindari.\n\nLayak masuk = skor gabungan Kuat/Sangat kuat dan tidak ada rem. Tunggu dulu = skor Netral, atau Kuat tapi ada rem. Hindari = skor Lemah/Sangat lemah.\n\nRem (yang menahan masuk walau skornya Kuat):\n• laporan laba ≤ 3 hari lagi (harga bisa melompat ke dua arah)\n• RSI ≥ 75 (sudah terlalu panas)\n• harapan rata-rata semua target negatif (secara historis tidak menguntungkan)\n• fundamental Lemah/Sangat lemah untuk gaya Swing (±20 hari) ke atas — bisnis yang lemah kurang cocok dipegang lama. Untuk gaya lebih pendek tetap boleh masuk, ditandai "jangka pendek"\n\nStop yang jauh bukan rem — cukup kecilkan jumlah lembar (kalkulator Pegang posisi menghitungnya). Target di rencana = target realistis: peluang ≥ 35% dengan harapan terbaik.\n\nPola pantul (saham jatuh tapi bisnisnya sehat): skor teknikal Jual tidak dipakai menolak. Pantau / Zona beli → Tunggu dulu, Mulai berbalik → Layak masuk (kalau tidak ada rem).\n\nPrediksi statistik, bukan saran beli/jual.';
 const FRASA2: Record<Fk, [string, string]> = {
     fundamental: ['bisnisnya kuat dibanding industrinya', 'bisnisnya lemah dibanding industrinya'],
     teknikal: ['grafik & momentum sedang naik', 'grafik & momentum sedang turun'],
@@ -45,6 +45,9 @@ export function Putusan({ s, harga, horizon, skor, rsi, proyeksi, onPegang, dipe
     if (remLaba) rem.push(`Laporan laba ${nLaba === 0 ? 'hari ini' : nLaba === 1 ? 'besok' : `${nLaba} hari lagi`}`);
     if (remRsi && !modePantul) rem.push(`Sudah terlalu panas (RSI ${Math.round(rsi!)})`);
     if (remHarapan) rem.push('Secara historis target belum menguntungkan');
+    const fundLemah = !modePantul && turun(skor.fundamental?.label);
+    const remFund = fundLemah && horizon >= 20;
+    if (remFund) rem.push('Bisnisnya lemah — kurang cocok dipegang lama');
 
     const putus: 'masuk' | 'tunggu' | 'hindari' = modePantul
         ? (pantul!.tahap === 'balik' && !rem.length ? 'masuk' : 'tunggu')
@@ -62,18 +65,22 @@ export function Putusan({ s, harga, horizon, skor, rsi, proyeksi, onPegang, dipe
         alasan = fk.filter((x) => (arahH ? turun(x.s!.label) : naik(x.s!.label))).sort((a, b) => (arahH ? a.s!.skor - b.s!.skor : b.s!.skor - a.s!.skor)).map((x) => besar(FRASA2[x.k][arahH ? 1 : 0]));
         menahan = [...(arahH ? [] : rem), ...fk.filter((x) => (arahH ? naik(x.s!.label) : turun(x.s!.label))).map((x) => besar(FRASA2[x.k][arahH ? 0 : 1]))];
     }
+    const pendek = putus === 'masuk' && fundLemah;
+    if (pendek) menahan = ['Bisnisnya lemah — hanya untuk trading pendek, jangan dipegang lama', ...menahan.filter((m) => m !== besar(FRASA2.fundamental[1]))];
+    if (remFund) menahan = menahan.filter((m) => m !== besar(FRASA2.fundamental[1]));
     alasan = alasan.slice(0, 3); menahan = menahan.slice(0, 3);
 
     // Kapan masuk: satu kalimat langkah berikutnya.
-    const kapan = putus === 'masuk' ? (modePantul ? 'Pola pantul sudah berbalik naik dan tidak ada rem.' : 'Skor mendukung dan tidak ada rem.')
+    const kapan = putus === 'masuk' ? (modePantul ? 'Pola pantul sudah berbalik naik dan tidak ada rem.' : pendek ? 'Momentum jangka pendek mendukung, tapi bisnisnya lemah. Keluar sesuai rencana, jangan dipegang lama.' : 'Skor mendukung dan tidak ada rem.')
         : putus === 'hindari' ? 'Skor menunjukkan tekanan turun. Lihat lagi kalau skornya kembali ke Tahan atau Beli.'
         : remLaba ? `Masuk sesudah laporan laba (${tglPendek(laba!.tgl)}) — tunggu reaksi harganya dulu.`
         : modePantul && pantul!.tahap === 'pantau' ? 'Harga masih turun. Masuk saat tahap Mulai berbalik — pasang Alert supaya dikabari.'
         : modePantul && pantul!.tahap === 'zona' ? 'Harga sudah murah. Masuk saat tahap Mulai berbalik — pasang Alert supaya dikabari.'
         : remRsi ? 'Tunggu harga istirahat dulu — masuk saat RSI kembali di bawah 70.'
+        : remFund && rem.length === 1 ? `Bisnisnya lemah untuk dipegang ±${horizon} hari. Kalau hanya mau trading singkat, pilih gaya Swing pendek di atas.`
         : remHarapan ? 'Untuk gaya ini targetnya belum menguntungkan. Coba gaya posisi lain di atas.'
         : 'Masuk kalau skor naik ke Beli. Pasang Alert sinyal supaya dikabari.';
-    const J: [string, string] = putus === 'masuk' ? ['✅', modePantul ? 'Layak masuk · reversal' : 'Layak masuk'] : putus === 'hindari' ? ['⛔', 'Hindari'] : ['⏸', 'Tunggu dulu'];
+    const J: [string, string] = putus === 'masuk' ? ['✅', modePantul ? 'Layak masuk · reversal' : pendek ? 'Layak masuk · jangka pendek' : 'Layak masuk'] : putus === 'hindari' ? ['⛔', 'Hindari'] : ['⏸', 'Tunggu dulu'];
     const catatan = [
         proyeksi && proyeksi.stop.pct <= -15 && putus !== 'hindari' ? `Stop cukup jauh (${pct1(proyeksi.stop.pct)}%) — kecilkan jumlah lembar.` : '',
         modePantul ? 'Di pola pantul, teknikal Jual itu wajar karena harga baru jatuh. Wajib pakai stop.' : '',

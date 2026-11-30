@@ -1,3 +1,4 @@
+import { naikL, turunL } from '../../kantor/label';
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApi } from '../../kantor/api';
@@ -8,7 +9,7 @@ import { skorBar, usd, rrTeks } from './types';
 
 const BARIS: Array<[string, string]> = [['putusan', 'Putusan'], ['harga', 'Harga'], ['semua', 'Skor gabungan'], ['fundamental', 'Fundamental'], ['teknikal', 'Teknikal'], ['berita', 'Berita'], ['whales', 'Whales'], ['target', 'Target ★ · peluang'], ['rr', 'R:R · harapan'], ['chg', '1 bulan · 1 tahun'], ['rsi', 'RSI'], ['val', 'PER · ROE'], ['laba', 'Laporan laba'], ['ep', 'Gerak saat laporan'], ['short', 'Short interest']];
 const pct = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toLocaleString('id-ID', { maximumFractionDigits: d })}%`);
-const kls = (l?: string) => (!l ? '' : /^beli/i.test(l) ? 'up' : /^jual/i.test(l) ? 'down' : '');
+const kls = (l?: string) => (!l ? '' : naikL(l) ? 'up' : turunL(l) ? 'down' : '');
 
 /** Lembar perbandingan 2–3 saham berdampingan. */
 export function Bandingkan({ awal, onTutup, onOpen }: { awal: string; onTutup: () => void; onOpen: (s: string) => void }) {
@@ -38,7 +39,7 @@ function Kolom({ s, hapus, onOpen }: { s: string; hapus?: () => void; onOpen: (s
     const b = d.data?.baris, sk = d.data?.skor || {};
     const pr = b?.x?.proyeksi, best = pr?.target?.find((t: any) => t.nama === pr.terbaik);
     const l = ac.data?.laba?.[s], nL = l ? hariLagi(l.tgl) : null;
-    const h = b ? hitungPutusan({ label: sk.semua?.label, labelFund: sk.fundamental?.label, rsi: b.rsi, peluang: best?.peluang ?? null, harapan: best?.harapan ?? null, stopPct: pr?.stop?.pct ?? null, labaHari: nL, pantul: (d.data as any)?.diskon?.tahap || b.diskon?.tahap || null }) : null;
+    const h = b ? hitungPutusan({ label: sk.semua?.label, labelFund: sk.fundamental?.label, rsi: b.rsi, peluang: best?.peluang ?? null, harapan: best?.harapan ?? null, stopPct: pr?.stop?.pct ?? null, labaHari: nL, pantul: (d.data as any)?.diskon?.tahap || b.diskon?.tahap || null, H: pr?.horizon ?? null }) : null;
     const f = b?.f;
     const sel = (k: string): React.ReactNode => {
         if (!b) return d.error ? '—' : '…';

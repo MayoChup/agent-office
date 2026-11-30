@@ -16,7 +16,7 @@ export interface DataSJ {
     uji: { at: number; per: Record<string, Record<'semua' | 'tekJualKuat' | 'tekJual' | 'fundJual' | 'gabLemah', Kel>>; keranjang: { longShort: Rapor; longSaja: Rapor; shortSaja: Rapor; spy: Rapor }; catatan: string } | null;
     kertas: { mulai: number | null; dicatat: number; hasil: Record<'beli' | 'jual', Record<string, KelK>> };
 }
-const NAMA: Record<string, string> = { tekJualKuat: 'Teknikal Jual kuat', tekJual: 'Teknikal Jual / Jual kuat', fundJual: 'Fundamental Jual / Jual kuat', gabLemah: 'Gabungan teknikal + fundamental lemah' };
+const NAMA: Record<string, string> = { tekJualKuat: 'Teknikal Sangat lemah', tekJual: 'Teknikal Lemah / Sangat lemah', fundJual: 'Fundamental Lemah / Sangat lemah', gabLemah: 'Gabungan teknikal + fundamental lemah' };
 const p = (v: number | null | undefined, d = 2) => (v == null ? '–' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('id-ID', { maximumFractionDigits: d })}%`);
 const n1 = (v: number | null | undefined) => (v == null ? '–' : `${v.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%`);
 const tgl = (t: number) => new Date(t).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' });
@@ -88,14 +88,14 @@ export function SisiJual({ mode, tanding, tanpaTombol }: { mode: string; tanding
             <div className="sj-kertas">
                 <b>Uji kertas (sinyal nyata, dinilai ke depan)</b>
                 {!k || !k.dicatat ? <small>Mulai mencatat di sesi bursa berikutnya. Angka pertama muncul ±{H === '60' ? '60' : '20'} hari bursa setelahnya.</small> : (
-                    <small>Sejak {k.mulai ? tgl(k.mulai) : '–'} · {k.dicatat} catatan. {H === '60' ? '60' : '20'} hari: Jual kuat {kj?.n ? `${p(kj.rata)} vs S&P 500 (${kj.n} dinilai${kj.terbukti ? ', terbukti' : ''})` : 'belum ada yang cukup umur'} · Beli kuat {kb?.n ? `${p(kb.rata)} (${kb.n} dinilai${kb.terbukti ? ', terbukti' : ''})` : 'belum ada yang cukup umur'}.</small>
+                    <small>Sejak {k.mulai ? tgl(k.mulai) : '–'} · {k.dicatat} catatan. {H === '60' ? '60' : '20'} hari: Sangat lemah {kj?.n ? `${p(kj.rata)} vs S&P 500 (${kj.n} dinilai${kj.terbukti ? ', terbukti' : ''})` : 'belum ada yang cukup umur'} · Sangat kuat {kb?.n ? `${p(kb.rata)} (${kb.n} dinilai${kb.terbukti ? ', terbukti' : ''})` : 'belum ada yang cukup umur'}.</small>
                 )}
             </div>
         </section>
     );
 }
 
-/* Saham "kandidat lemah" (Jual kuat & sisi jual terbukti) — diisi halaman Trading, dibaca kartu & Portofolio. */
+/* Saham "kandidat lemah" (Sangat lemah & sisi jual terbukti) — diisi halaman Trading, dibaca kartu & Portofolio. */
 let lemah = new Set<string>();
 const dengar = new Set<() => void>();
 export function setKandidatLemah(xs: string[]) { const b = new Set(xs); if (b.size === lemah.size && [...b].every((x) => lemah.has(x))) return; lemah = b; dengar.forEach((f) => f()); }
@@ -107,7 +107,7 @@ export function useKandidatLemah() {
 export function TandaLemah({ s }: { s: string }) {
     const l = useKandidatLemah();
     if (!l.has(s)) return null;
-    return <span className="sj-tanda" title="Sinyal Jual kuat, dan uji data membuktikan saham berskor lemah rata-rata kalah dari S&P 500. Pertimbangkan untuk dihindari / tidak ditambah. Bukan saran jual.">Kandidat lemah · hindari</span>;
+    return <span className="sj-tanda" title="Sinyal Sangat lemah, dan uji data membuktikan saham berskor lemah rata-rata kalah dari S&P 500. Pertimbangkan untuk dihindari / tidak ditambah. Bukan saran jual.">Kandidat lemah · hindari</span>;
 }
 
 /* "Ambil untung sebagian" (pantul turun) hanya tampil kalau uji membuktikan saham jenuh beli yang mulai turun memang tertinggal dari pasar. */

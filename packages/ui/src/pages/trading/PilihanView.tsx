@@ -15,14 +15,14 @@ import { cocokCari } from './aliasSaham';
 import { TambahSaham } from './TambahSaham';
 import { TandaLaba, PitaAcara, useSaringLaba, useAcara, hariLagi } from './Acara';
 import { TandaLemah, useUntungTerbukti } from './SisiJual';
-/** Label sinyal dalam huruf kalimat (Beli kuat, Tahan, …). */
+/** Label sinyal dalam huruf kalimat (Sangat kuat, Tahan, …). */
 const kalimat = (l: string) => l.charAt(0).toUpperCase() + l.slice(1).toLowerCase();
 type Urut = 'putusan' | 'skor' | 'chg1d' | 'potensi' | 'peluang' | 'rsi' | 's';
 const INFO_URUT = 'Urutkan menentukan saham mana yang tampil paling atas.\n\nPutusan (bawaan): Layak masuk dulu, lalu Tunggu dulu, lalu Hindari — sama dengan kartu Putusan di halaman saham (skor gabungan + rem: laporan laba ≤3 hari, RSI ≥75, peluang target kecil, stop terlalu jauh; pola pantul dinilai dari tahapnya). Di dalam tiap kelompok, skor tertinggi di atas.\n\nSkor: skor sinyal 0–100 untuk faktor yang dipilih di Filter. Paling atas = sinyal beli terkuat, paling bawah = sinyal jual terkuat.\n\nPotensi naik: persen jarak harga sekarang ke target terbaik (★) dalam horison sinyal. Paling atas = ruang naik terbesar, tapi belum tentu peluangnya tinggi.\n\nPeluang: seberapa sering harga naik dalam horison sinyal pada hari-hari dengan kondisi serupa setahun terakhir. Paling atas = paling sering naik.\n\nPerubahan: naik/turun pada penutupan terakhir. Paling atas = naik paling besar, paling bawah = turun paling dalam.\n\nRSI: momentum 0–100. Paling atas = RSI tertinggi (di atas 70 = jenuh beli, rawan koreksi). Paling bawah = RSI terendah (di bawah 30 = jenuh jual, bisa pantul).\n\nKode: urut abjad.\n\nTiap kartu menampilkan posisinya: urutan ke berapa dan angka yang dipakai untuk mengurutkan. Prediksi statistik, bukan saran beli/jual.';
-const INFO_FILTER = 'Filter menyaring saham yang tampil.\n\nFaktor: dasar skor sinyal. Semua = gabungan teknikal, fundamental, berita & whales. Pilih satu faktor untuk melihat sinyal dari sudut itu saja.\n\nSinyal: hanya tampilkan label tertentu (Beli kuat, Beli, Tahan, Jual, Jual kuat).\n\nSektor: Sorotan = saham di watchlist + 18 saham dengan sinyal paling kuat (beli maupun jual). Semua = seluruh saham. Atau pilih satu sektor.\n\nKotak "Sembunyikan yang laporan labanya ≤ 5 hari" menyembunyikan saham yang sebentar lagi rilis laporan laba, karena harganya bisa bergerak liar.';
+const INFO_FILTER = 'Filter menyaring saham yang tampil.\n\nFaktor: dasar skor sinyal. Semua = gabungan teknikal, fundamental, berita & whales. Pilih satu faktor untuk melihat sinyal dari sudut itu saja.\n\nSinyal: hanya tampilkan label tertentu (Sangat kuat, Kuat, Netral, Lemah, Sangat lemah).\n\nSektor: Sorotan = saham di watchlist + 18 saham dengan sinyal paling kuat (beli maupun jual). Semua = seluruh saham. Atau pilih satu sektor.\n\nKotak "Sembunyikan yang laporan labanya ≤ 5 hari" menyembunyikan saham yang sebentar lagi rilis laporan laba, karena harganya bisa bergerak liar.';
 /** Kenapa saham ini berada di urutan ke-n: angka yang dipakai untuk mengurutkan + artinya. */
 function alasanUrut(b: Baris, urut: Urut, faktor: FaktorKey, laba?: Record<string, { tgl: string }>): string {
-    if (urut === 'putusan') { const h = putusanBaris(b, laba); const sk = b.skor?.semua; return `${h.putus === 'masuk' ? '✅ Layak masuk' : h.putus === 'hindari' ? '⛔ Hindari' : '⏸ Tunggu dulu'}${h.pantul ? ' (pantul)' : ''}${h.rem.includes('laba') ? ' · laporan laba dekat' : h.rem.includes('rsi') && !h.pantul ? ' · RSI panas' : ''}`; }
+    if (urut === 'putusan') { const h = putusanBaris(b, laba); const sk = b.skor?.semua; return `${h.putus === 'masuk' ? '✅ Layak masuk' : h.putus === 'hindari' ? '⛔ Hindari' : '⏸ Tunggu dulu'}${h.pantul ? ' (reversal)' : ''}${h.pendek ? ' · jangka pendek' : ''}${h.rem.includes('laba') ? ' · laporan laba dekat' : h.rem.includes('fund') ? ' · bisnis lemah' : h.rem.includes('rsi') && !h.pantul ? ' · RSI panas' : ''}`; }
     const pr = b.x?.proyeksi, best = pr?.target.find((t) => t.nama === pr.terbaik);
     if (urut === 'skor') { const sk = b.skor?.[faktor]; return sk ? `skor ${skorBar(sk.skor)}/100 · ${kalimat(sk.label).toLowerCase()}` : 'skor belum ada'; }
     if (urut === 'potensi') return best && pr ? `potensi +${best.pct.toLocaleString('id-ID', { maximumFractionDigits: 1 })}% ke target ${best.nama.toLowerCase()} (peluang ${best.peluang}%)` : 'target belum ada';
@@ -34,7 +34,7 @@ function alasanUrut(b: Baris, urut: Urut, faktor: FaktorKey, laba?: Record<strin
 /** Putusan untuk satu baris penyaring (aturan sama dengan kartu Putusan). */
 export function putusanBaris(b: Baris, laba?: Record<string, { tgl: string }>) {
     const pr = b.x?.proyeksi, best = pr?.target.find((t) => t.nama === pr.terbaik), l = laba?.[b.s];
-    return hitungPutusan({ label: b.skor?.semua?.label, labelFund: b.skor?.fundamental?.label, rsi: b.rsi, peluang: best?.peluang ?? null, harapan: best?.harapan ?? null, stopPct: pr?.stop.pct ?? null, labaHari: l ? hariLagi(l.tgl) : null, pantul: b.diskon?.tahap || null });
+    return hitungPutusan({ label: b.skor?.semua?.label, labelFund: b.skor?.fundamental?.label, rsi: b.rsi, peluang: best?.peluang ?? null, harapan: best?.harapan ?? null, stopPct: pr?.stop.pct ?? null, labaHari: l ? hariLagi(l.tgl) : null, pantul: b.diskon?.tahap || null, H: pr?.horizon ?? null });
 }
 const nilaiPutusan = (b: Baris, laba?: Record<string, { tgl: string }>) => { const h = putusanBaris(b, laba); return (h.putus === 'masuk' ? 3 : h.putus === 'tunggu' ? 2 : 1) + ((b.skor?.semua?.skor ?? -1) + 1) / 4; };
 const URUT: Array<{ k: Urut; label: string }> = [{ k: 'putusan', label: 'Putusan' }, { k: 'skor', label: 'Skor' }, { k: 'potensi', label: 'Potensi naik' }, { k: 'peluang', label: 'Peluang' }, { k: 'chg1d', label: 'Perubahan' }, { k: 'rsi', label: 'RSI' }, { k: 's', label: 'Kode' }];
@@ -80,7 +80,7 @@ export function PilihanView({ data, faktor, setFaktor, onOpen, watchlist }: { da
             <section className="sb-hero row-hero">
                 <div>
                     <h1>Trend Signal</h1>
-                    <p>Sinyal beli, tahan, dan jual tiap saham — dari teknikal, fundamental, berita, dan whales — lengkap dengan target harga dan peluang tercapainya. Data penutupan {data.teknikalSesi || '–'}.</p>
+                    <p>Skor kuat, netral, dan lemah tiap saham — dari teknikal, fundamental, berita, dan whales — lengkap dengan target harga dan peluang tercapainya. Data penutupan {data.teknikalSesi || '–'}.</p>
                 </div>
                 <div className="sb-counts">{ringkas.map((r) => <button key={r.l} className={`sb-count ${kelas(r.l)} ${label === r.l ? 'on' : ''}`} onClick={() => setLabel(label === r.l ? 'Semua' : r.l)}><b>{r.n}</b><span>{r.l}</span></button>)}</div>
             </section>
@@ -150,7 +150,7 @@ function FaktorBars({ b }: { b: Baris }) {
 }
 
 const NAMA_TAHAP: Record<string, string> = { pantau: 'Pantau', zona: 'Zona beli', balik: 'Mulai berbalik' };
-const INFO_SKOR = 'Skor gabungan 0–100 dari teknikal, fundamental, berita & whales, dengan bobot sesuai rencana posisi yang aktif. 0 = jual paling kuat, 50 = netral, 100 = beli paling kuat. Label: ≥73 Beli kuat · 58–72 Beli · 43–57 Tahan · 28–42 Jual · ≤27 Jual kuat. Bobot tiap faktor tampil di bar horison di atas daftar.';
+const INFO_SKOR = 'Skor gabungan 0–100 dari teknikal, fundamental, berita & whales, dengan bobot sesuai rencana posisi yang aktif. 0 = jual paling kuat, 50 = netral, 100 = beli paling kuat. Label: ≥73 Sangat kuat · 58–72 Kuat · 43–57 Netral · 28–42 Lemah · ≤27 Sangat lemah. Bobot tiap faktor tampil di bar horison di atas daftar.';
 /** Label sinyal + skor 0–100 di bawahnya (skor asli ikut tampil kalau sinyal ditahan karena data belum lengkap). */
 export function LabelSkor({ sk, besar = false }: { sk: { skor: number; label: string; asli?: string; skorAsli?: number; kurang?: string[] } | null | undefined; besar?: boolean }) {
     if (!sk) return null;
@@ -162,7 +162,7 @@ export function LabelSkor({ sk, besar = false }: { sk: { skor: number; label: st
         </span>
     );
 }
-const INFO_DISKON = 'Peluang pantul (balik naik). Dua jenis:\n\nKoreksi di tren naik = tren panjang masih naik (di atas MA200) tapi sedang turun tajam sebentar; fundamental minimal Tahan.\nDiskon dalam = fundamental Beli/Beli kuat dan harga sudah jauh turun (di bawah MA50 atau ≥15% di bawah puncak setahun).\n\nTahap: Pantau = masih turun · Zona beli = dekat penyangga (MA200 / terendah setahun) atau sangat jenuh jual · Mulai berbalik = tanda pertama naik (MACD memotong naik ≤5 hari, atau naik dengan volume ramai).\n\nLabel sinyal utama bisa tetap Jual karena trennya belum pulih. Harga masih bisa turun lagi: pakai posisi kecil & batas rugi. Prediksi statistik, bukan saran beli/jual.';
+const INFO_DISKON = 'Peluang pantul (balik naik). Dua jenis:\n\nKoreksi di tren naik = tren panjang masih naik (di atas MA200) tapi sedang turun tajam sebentar; fundamental minimal Tahan.\nDiskon dalam = fundamental Kuat/Sangat kuat dan harga sudah jauh turun (di bawah MA50 atau ≥15% di bawah puncak setahun).\n\nTahap: Pantau = masih turun · Zona beli = dekat penyangga (MA200 / terendah setahun) atau sangat jenuh jual · Mulai berbalik = tanda pertama naik (MACD memotong naik ≤5 hari, atau naik dengan volume ramai).\n\nLabel sinyal utama bisa tetap Jual karena trennya belum pulih. Harga masih bisa turun lagi: pakai posisi kecil & batas rugi. Prediksi statistik, bukan saran beli/jual.';
 const INFO_UNTUNG = 'Pantul turun: saham naik terlalu kencang (RSI > 72 dan ≥10% di atas MA50) dan mulai menunjukkan tanda berbalik turun. Untuk yang memegang, ini saat yang masuk akal untuk mengambil sebagian untung (mis. 25–50%) dan menaikkan batas rugi. Bukan perintah short. Tanda ini hanya muncul kalau uji data membuktikan saham seperti ini memang cenderung tertinggal dari pasar sesudahnya.';
 /** Satu baris "Pantul · Zona beli · koreksi di tren naik ⓘ" + alasan singkat. */
 export function BarisDiskon({ b }: { b: Baris }) {

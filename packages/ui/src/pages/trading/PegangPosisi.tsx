@@ -1,3 +1,4 @@
+import { asliL, nmL } from '../../kantor/label';
 import React, { useMemo, useState } from 'react';
 import { TanggalInput } from '../../components/Tanggal';
 import { createPortal } from 'react-dom';
@@ -61,7 +62,7 @@ export function PegangPosisi({ simbol, harga, proyeksi, ai, kas, onTutup, onSele
         if (!ok) { setErr('Periksa isian: stop < harga beli < target, dan modal/lembar > 0.'); return; }
         setKirim(true); setErr('');
         try {
-            await apiPost('/api/kantor/portofolio/buka', { symbol: simbol, entry: e, shares: +sh.toFixed(4), target: tg, stop: sl, profil, ai, tgl, catatan });
+            await apiPost('/api/kantor/portofolio/buka', { symbol: simbol, entry: e, shares: +sh.toFixed(4), target: tg, stop: sl, profil, ai: { ...ai, label: ai.label ? asliL(ai.label) : ai.label }, tgl, catatan });
             onSelesai(`✓ ${simbol} tercatat di Portofolio: ${(+sh.toFixed(4)).toLocaleString('id-ID')} lembar @ ${usd(e)}. Dito akan mengabari saat target/stop tersentuh.`);
         } catch (x: any) { setErr(String(x.message || x)); } finally { setKirim(false); }
     };
@@ -126,7 +127,7 @@ export function PegangPosisi({ simbol, harga, proyeksi, ai, kas, onTutup, onSele
                 )}
                 {mode !== 'risiko' && kas != null && ok && biaya > kas + 0.01 && <p className="sd-warn"><Ikon e="⚠" /> Total beli melebihi kas tersedia ({usd(kas)}). Kalau Bapak menambah dana, catat "Suntik dana" di Portofolio supaya hitungannya pas.</p>}
                 <label className="pp-full">Catatan (opsional)<input value={catatan} maxLength={300} placeholder="alasan beli, broker, dll." onChange={(x) => setCatatan(x.target.value)} /></label>
-                {ai.label && <p className="sb-note">Sinyal saat ini ikut dicatat ({ai.label}{ai.pt ? ` · preset ${ai.pt}` : ''}), supaya nanti terlihat hasil mengikuti sinyal AI.</p>}
+                {ai.label && <p className="sb-note">Sinyal saat ini ikut dicatat ({nmL(ai.label)}{ai.pt ? ` · preset ${ai.pt}` : ''}), supaya nanti terlihat hasil mengikuti sinyal AI.</p>}
                 {err && <div className="error">{err}</div>}
                 <button className="btn primary pp-simpan" disabled={!ok || kirim} onClick={simpan}>{kirim ? 'Menyimpan…' : 'Simpan ke Portofolio'}</button>
             </div>

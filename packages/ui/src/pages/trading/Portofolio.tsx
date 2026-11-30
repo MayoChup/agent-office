@@ -1,3 +1,4 @@
+import { nmL } from '../../kantor/label';
 import { LencanaKronos } from './Kronos';
 import { BarisExit, RingkasExit } from './SinyalExit';
 import { TandaLaba } from './Acara';
@@ -128,7 +129,7 @@ export function Portofolio({ onBuka }: { onBuka?: (s: string) => void }) {
                 {d.data.perLabel.length > 0 && (<>
                     <h4 className="porto-sub">Hasil menurut sinyal AI saat beli</h4>
                     <table className="um-t"><thead><tr><th>Sinyal saat beli</th><th>Posisi</th><th>Total untung</th><th>Rata-rata</th></tr></thead>
-                        <tbody>{d.data.perLabel.map((x) => <tr key={x.label}><td>{x.label}</td><td className="mono">{x.n}</td><td className={`mono ${kls(x.pnl)}`}>{tanda(x.pnl)}</td><td className={`mono ${kls(x.rataPct)}`}>{pc(x.rataPct)}</td></tr>)}</tbody></table>
+                        <tbody>{d.data.perLabel.map((x) => <tr key={x.label}><td>{nmL(x.label)}</td><td className="mono">{x.n}</td><td className={`mono ${kls(x.pnl)}`}>{tanda(x.pnl)}</td><td className={`mono ${kls(x.rataPct)}`}>{pc(x.rataPct)}</td></tr>)}</tbody></table>
                     <p className="sb-note">Termasuk posisi yang masih terbuka. Makin banyak transaksi, makin bisa dipercaya.</p>
                 </>)}
             </section>

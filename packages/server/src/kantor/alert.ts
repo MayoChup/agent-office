@@ -1,3 +1,4 @@
+import { nmL, naikL, turunL } from './namaLabel';
 import fs from 'fs';
 import path from 'path';
 
@@ -97,8 +98,8 @@ export class AlertStore {
                     if (a.jenis === 'gerak' && chg != null && Math.abs(chg) >= a.nilai!) pemicu = `${chg > 0 ? 'naik' : 'turun'} ${Math.abs(chg).toFixed(1)}% hari ini, melewati batas ±${a.nilai}% (sekarang $${r2(h.harga)})`;
                 } else if (a.jenis === 'sinyal') {
                     if (!sig) continue;
-                    const cocok = (l?: string) => !!l && (a.arah === 'jual' ? /^jual/i.test(l) : /^beli/i.test(l));
-                    if (cocok(sig.label) && !cocok(a.labelLalu)) pemicu = `sinyal berubah dari ${a.labelLalu || '—'} jadi **${sig.label}**`;
+                    const cocok = (l?: string) => !!l && (a.arah === 'jual' ? turunL(l) : naikL(l));
+                    if (cocok(sig.label) && !cocok(a.labelLalu)) pemicu = `sinyal berubah dari ${nmL(a.labelLalu) || '—'} jadi **${nmL(sig.label)}**`;
                     a.labelLalu = sig.label;
                 } else if (a.jenis === 'berita') {
                     const lihat = new Set(a.lihat || []);
@@ -111,7 +112,7 @@ export class AlertStore {
                 if (!pemicu) continue;
                 const baris = [`🔔 **Alert ${a.s}**: ${pemicu}`];
                 if (a.catatan) baris.push(`Catatan Bapak: ${a.catatan}`);
-                if (sig) baris.push(`Sinyal saat ini: ${sig.label} (skor ${sig.skor.toFixed(2)}). Prediksi statistik, bukan saran beli/jual.`);
+                if (sig) baris.push(`Sinyal saat ini: ${nmL(sig.label)} (skor ${sig.skor.toFixed(2)}). Prediksi statistik, bukan saran beli/jual.`);
                 baris.push(a.ulang ? 'Alert ini berulang (maks. 1× sehari).' : 'Alert ini sekali bunyi dan sekarang nonaktif.');
                 kena.push({ a, teks: baris.join('\n') });
                 a.terakhir = new Date().toISOString(); a.kirim++;

@@ -90,7 +90,7 @@ export function TradingPage() {
     // Tanda "Kandidat lemah · hindari": hanya kalau sisi jual TERBUKTI di uji data untuk horison ini.
     // "Ambil untung sebagian": terbukti bila saham jenuh beli yang mulai berbalik turun rata-rata kalah dari S&P 500 (lebih dari 2× galat standar).
     React.useEffect(() => { const k = scData?.diskonUji?.H?.[String(H <= 10 ? 5 : H <= 30 ? 20 : 60)]?.untung_balik; setUntungTerbukti(!!k && k.n >= 300 && k.rataEx != null && k.galatStd != null && k.rataEx < -2 * k.galatStd); }, [scData, H]);
-    React.useEffect(() => { setKandidatLemah(scData && lemahTerbukti(sj.data, H) ? scData.baris.filter((b) => (b.skor?.semua?.asli || b.skor?.semua?.label) === 'Jual kuat').map((b) => b.s) : []); }, [scData, sj.data, H]); // eslint-disable-line react-hooks/exhaustive-deps
+    React.useEffect(() => { setKandidatLemah(scData && lemahTerbukti(sj.data, H) ? scData.baris.filter((b) => ['Jual kuat', 'Sangat lemah'].includes(b.skor?.semua?.asli || b.skor?.semua?.label || '')).map((b) => b.s) : []); }, [scData, sj.data, H]); // eslint-disable-line react-hooks/exhaustive-deps
     const [infoDetail, setInfoDetail] = useState<{ bukti: any; bobot: any } | null>(null);
     // Ganti preset/horison: data dimuat ulang, tapi posisi gulir tetap & tampil efek "memuat" (skeleton) di atas isi lama.
     const pgRef = useRef<HTMLDivElement>(null);

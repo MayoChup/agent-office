@@ -1,3 +1,4 @@
+import { nmL, naikL, turunL } from './namaLabel';
 /**
  * Sinyal exit untuk posisi yang DIPEGANG: menggabungkan aturan otomatis yang sudah ada (stop ke impas di 70%, trailing ATR,
  * masa pegang) dengan tanda baru: alasan beli hilang (skor turun ke Jual), laporan laba dekat, ambil untung sebagian, dekat stop.
@@ -8,7 +9,7 @@ export interface Tanda { kode: string; tingkat: Tingkat; judul: string; teks: st
 export interface ExitPosisi { symbol: string; openedAt: string; harga: number | null; entry: number; stop: number; target: number; pnlPct: number | null; tingkat: Tingkat; tanda: Tanda[]; labelBeli: string | null; labelKini: string | null; ringkas: string }
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
-const naik = (l?: string | null) => !!l && /^beli/i.test(l), turun = (l?: string | null) => !!l && /^jual/i.test(l);
+const naik = naikL, turun = turunL;
 
 export function nilaiExit(p: { symbol: string; openedAt: string; entry: number; stop: number; target: number; stopAwal?: number; trail?: { n: number } ; ai?: { label?: string; H?: number } },
     k: { harga: number | null; labelKini: string | null; skorKini: number | null; rsi: number | null; labaHari: number | null; ambilUntung: boolean; masa: { hari: number; H: number; status: string } | null }): ExitPosisi {
@@ -16,8 +17,8 @@ export function nilaiExit(p: { symbol: string; openedAt: string; entry: number; 
     const h = k.harga;
     const pnl = h != null ? r1((h / p.entry - 1) * 100) : null;
     // 1. Alasan beli hilang
-    if (naik(p.ai?.label) && turun(k.labelKini)) t.push({ kode: 'alasanHilang', tingkat: 'keluar', judul: 'Alasan beli sudah hilang', teks: `Saat beli skornya ${p.ai!.label}, sekarang ${k.labelKini}. Data yang dulu mendukung sudah berbalik — pertimbangkan keluar atau perketat stop.` });
-    else if (naik(p.ai?.label) && k.labelKini && !naik(k.labelKini)) t.push({ kode: 'melemah', tingkat: 'waspada', judul: 'Skor melemah', teks: `Skor turun dari ${p.ai!.label} ke ${k.labelKini}. Belum alasan keluar, tapi jangan tambah posisi.` });
+    if (naik(p.ai?.label) && turun(k.labelKini)) t.push({ kode: 'alasanHilang', tingkat: 'keluar', judul: 'Alasan beli sudah hilang', teks: `Saat beli skornya ${nmL(p.ai!.label)}, sekarang ${nmL(k.labelKini)}. Data yang dulu mendukung sudah berbalik — pertimbangkan keluar atau perketat stop.` });
+    else if (naik(p.ai?.label) && k.labelKini && !naik(k.labelKini)) t.push({ kode: 'melemah', tingkat: 'waspada', judul: 'Skor melemah', teks: `Skor turun dari ${nmL(p.ai!.label)} ke ${nmL(k.labelKini)}. Belum alasan keluar, tapi jangan tambah posisi.` });
     // 2. Laporan laba dekat
     if (k.labaHari != null && k.labaHari >= 0 && k.labaHari <= 3) t.push({ kode: 'laba', tingkat: 'waspada', judul: `Laporan laba ${k.labaHari === 0 ? 'hari ini' : k.labaHari === 1 ? 'besok' : `${k.labaHari} hari lagi`}`, teks: pnl != null && pnl > 0 ? `Posisi sedang untung ${pnl}%. Banyak trader mengamankan sebagian sebelum laporan, karena harga bisa melompat ke dua arah.` : 'Harga bisa melompat ke dua arah sesudah laporan. Pastikan stop terpasang, atau kurangi ukuran posisi.' });
     // 3. Ambil untung sebagian (tanda kantor yang sudah terbukti) / RSI sangat panas saat untung

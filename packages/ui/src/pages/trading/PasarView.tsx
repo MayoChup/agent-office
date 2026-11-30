@@ -1,3 +1,4 @@
+import { naikL, turunL, nmL } from '../../kantor/label';
 import { cocokCari } from './aliasSaham';
 import { FedOdds } from './FedOdds';
 import { TambahSaham } from './TambahSaham';
@@ -26,11 +27,11 @@ export function PasarView({ data, faktor, setFaktor, onOpen }: { data: ScreenerD
         const qq = q.trim().toUpperCase();
         const lbl = (b: Baris) => b.skor?.[faktor]?.label || '';
         const out = data.baris.filter((b) => (!qq || cocokCari(b, q)) && (!sektor || b.sektor === sektor)
-            && (grup === 'Semua' || (grup === 'Beli' ? /Beli/.test(lbl(b)) : grup === 'Jual' ? /Jual/.test(lbl(b)) : lbl(b) === 'Tahan')));
+            && (grup === 'Semua' || (grup === 'Beli' ? naikL(lbl(b)) : grup === 'Jual' ? turunL(lbl(b)) : !naikL(lbl(b)) && !turunL(lbl(b)) && !!lbl(b))));
         const val = (b: Baris): number | string => urut.k === 'mcap' ? (kapOf(b) ?? -1) : urut.k === 'vol' ? (b.vol ?? -1) : urut.k === 'sinyal' ? (b.skor?.[faktor]?.skor ?? -9) : urut.k === 's' ? b.s : urut.k === 'sektor' ? b.sektor : (b as any)[urut.k] ?? -1;
         return out.sort((a, b) => { const x = val(a), y = val(b); const r = typeof x === 'string' ? String(x).localeCompare(String(y)) : (x as number) - (y as number); return urut.asc ? r : -r; });
     }, [data, q, sektor, grup, urut, faktor]);
-    const hitung = (g: Grup) => data.baris.filter((b) => { const l = b.skor?.[faktor]?.label || ''; return g === 'Semua' || (g === 'Beli' ? /Beli/.test(l) : g === 'Jual' ? /Jual/.test(l) : l === 'Tahan'); }).length;
+    const hitung = (g: Grup) => data.baris.filter((b) => { const l = b.skor?.[faktor]?.label || ''; return g === 'Semua' || (g === 'Beli' ? naikL(l) : g === 'Jual' ? turunL(l) : !naikL(l) && !turunL(l) && !!l); }).length;
 
     return (
         <>
@@ -55,7 +56,7 @@ export function PasarView({ data, faktor, setFaktor, onOpen }: { data: ScreenerD
             <section className="sb-card sb-table-card">
                 <div className="sb-tools">
                     <div className="sb-search"><span><Ikon e="⌕" /></span><input placeholder="Cari ticker atau nama" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-                    <div className="sb-seg">{(['Semua', 'Beli', 'Tahan', 'Jual'] as Grup[]).map((g) => <button key={g} className={grup === g ? 'on' : ''} onClick={() => setGrup(g)}>{g} <small>{hitung(g)}</small></button>)}</div>
+                    <div className="sb-seg">{(['Semua', 'Beli', 'Tahan', 'Jual'] as Grup[]).map((g) => <button key={g} className={grup === g ? 'on' : ''} onClick={() => setGrup(g)}>{g === 'Beli' ? 'Kuat' : g === 'Jual' ? 'Lemah' : g === 'Tahan' ? 'Netral' : g} <small>{hitung(g)}</small></button>)}</div>
                 </div>
                 <div className="sb-faktor">
                     <span>Sinyal berdasarkan</span>
@@ -84,7 +85,7 @@ export function PasarView({ data, faktor, setFaktor, onOpen }: { data: ScreenerD
                                         <td className="col-spark">{b.x && <Sparkline data={b.x.spark} w={96} h={28} />}</td>
                                         <td className="num mono">{vol(b.vol)}</td>
                                         <td className="num mono">{kap(kapOf(b))}</td>
-                                        <td className="col-sinyal">{sk ? <span className={`lb ${kelas(sk.label)}`}>{sk.label.toUpperCase()}</span> : <span className="lb lb-none">–</span>}</td>
+                                        <td className="col-sinyal">{sk ? <span className={`lb ${kelas(sk.label)}`}>{sk.label}</span> : <span className="lb lb-none">–</span>}</td>
                                     </tr>
                                 );
                             })}

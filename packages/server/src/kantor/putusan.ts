@@ -3,8 +3,8 @@
  * masuk = Layak masuk, tunggu = Tunggu dulu, hindari = Hindari.
  */
 export type HasilPutusan = 'masuk' | 'tunggu' | 'hindari';
-const naik = (l?: string | null) => !!l && /^beli/i.test(l), turun = (l?: string | null) => !!l && /^jual/i.test(l);
-export function hitungPutusan(x: { label?: string | null; labelFund?: string | null; rsi?: number | null; peluang?: number | null; harapan?: number | null; stopPct?: number | null; labaHari?: number | null; pantul?: string | null }): { putus: HasilPutusan; rem: string[]; pantul: boolean } {
+import { naikL as naik, turunL as turun } from './namaLabel';
+export function hitungPutusan(x: { label?: string | null; labelFund?: string | null; rsi?: number | null; peluang?: number | null; harapan?: number | null; stopPct?: number | null; labaHari?: number | null; pantul?: string | null; H?: number | null }): { putus: HasilPutusan; rem: string[]; pantul: boolean; pendek: boolean } {
     const rem: string[] = [];
     if (x.labaHari != null && x.labaHari >= 0 && x.labaHari <= 3) rem.push('laba');
     if (x.rsi != null && x.rsi >= 75) rem.push('rsi');
@@ -12,6 +12,10 @@ export function hitungPutusan(x: { label?: string | null; labelFund?: string | n
     // (Peluang target ★ yang kecil & stop yang jauh BUKAN rem: target realistis dipilih di kartu, ukuran posisi diatur kalkulator.)
     if (x.harapan != null && x.harapan < 0) rem.push('harapan');
     const pantul = !!x.pantul && !turun(x.labelFund);
-    if (pantul) return { putus: x.pantul === 'balik' && !rem.filter((r) => r !== 'rsi').length ? 'masuk' : 'tunggu', rem, pantul };
-    return { putus: turun(x.label) ? 'hindari' : naik(x.label) ? (rem.length ? 'tunggu' : 'masuk') : 'tunggu', rem, pantul };
+    // Fundamental lemah: untuk pegang ±20 hari ke atas jadi rem; untuk trading pendek tetap boleh, ditandai "jangka pendek".
+    const fundLemah = !pantul && turun(x.labelFund);
+    if (fundLemah && (x.H ?? 20) >= 20) rem.push('fund');
+    if (pantul) return { putus: x.pantul === 'balik' && !rem.filter((r) => r !== 'rsi').length ? 'masuk' : 'tunggu', rem, pantul, pendek: false };
+    const putus: HasilPutusan = turun(x.label) ? 'hindari' : naik(x.label) ? (rem.length ? 'tunggu' : 'masuk') : 'tunggu';
+    return { putus, rem, pantul, pendek: putus === 'masuk' && fundLemah };
 }

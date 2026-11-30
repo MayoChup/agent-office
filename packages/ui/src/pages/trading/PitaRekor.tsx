@@ -14,7 +14,7 @@ export function PitaRekor() {
     const q = useApi<Rekor>(`/api/kantor/rekor-sinyal?hari=${hari}`, 1_800_000);
     const r = q.data;
     if (!r || !r.semua.n) return r && !r.semua.n ? <div className="pr-pita kosong">Rekor sinyal: belum ada posisi yang selesai dalam {hari} hari terakhir.</div> : null;
-    const a = r.kuat.n >= 5 ? r.kuat : r.semua, nama = r.kuat.n >= 5 ? 'Sinyal Beli kuat' : 'Sinyal Beli';
+    const a = r.kuat.n >= 5 ? r.kuat : r.semua, nama = r.kuat.n >= 5 ? 'Sinyal Sangat kuat' : 'Sinyal Kuat';
     const unggul = a.rata != null && a.rataSpy != null ? a.rata - a.rataSpy : null;
     return (
         <div className={`pr-pita ${unggul == null ? '' : unggul >= 0 ? 'unggul' : 'kalah'}`}>

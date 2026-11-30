@@ -1,3 +1,4 @@
+import { nmL } from '../../kantor/label';
 import React, { useEffect, useState } from 'react';
 import { useApi } from '../../kantor/api';
 import { apiPost } from '../../kantor/connection';
@@ -31,8 +32,8 @@ export function UjiMundur({ sisipan }: { sisipan?: React.ReactNode } = {}) {
     const urut = lbl.filter((x) => x.n >= 100 && x.rataEx != null).map((x) => x.rataEx as number);
     const menurun = urut.length >= 3 && urut.every((v, i) => i === 0 || v <= urut[i - 1] + 0.05);
     const vonis = !r ? '' : bk && jk && bk.n >= 100 && jk.n >= 100 && bk.rataEx! > jk.rataEx! + 2 * Math.hypot(bk.galatStd || 0, jk.galatStd || 0)
-        ? (menurun ? '✅ Skor PUNYA daya pembeda: makin tinggi labelnya, makin baik hasilnya — berurutan rapi.' : '🟡 "Beli kuat" memang lebih baik dari "Jual kuat", tapi urutan label di tengah tidak rapi. Pakai label ekstrem saja.')
-        : '❌ Skor BELUM terbukti: saham berlabel "Beli kuat" tidak jelas lebih baik dari "Jual kuat" untuk horison ini.';
+        ? (menurun ? '✅ Skor PUNYA daya pembeda: makin tinggi labelnya, makin baik hasilnya — berurutan rapi.' : '🟡 "Sangat kuat" memang lebih baik dari "Sangat lemah", tapi urutan label di tengah tidak rapi. Pakai label ekstrem saja.')
+        : '❌ Skor BELUM terbukti: saham berlabel "Sangat kuat" tidak jelas lebih baik dari "Sangat lemah" untuk horison ini.';
     return (
         <div className="um">
             <section className="sb-card">
@@ -55,7 +56,7 @@ export function UjiMundur({ sisipan }: { sisipan?: React.ReactNode } = {}) {
                     <p className="um-vonis">{vonis}</p>
                     <table className="um-t"><thead><tr><th>Label saat itu</th><th>Kasus</th><th>Rata-rata vs S&P 500</th><th>Mengalahkan pasar</th></tr></thead>
                         <tbody>
-                            {lbl.map((x) => <tr key={x.k}><td>{x.k}</td><td className="mono">{x.n.toLocaleString('id-ID')}</td><td className={`mono ${kelasEx(x.rataEx)}`}>{p(x.rataEx)}</td><td className="mono">{x.menang ?? '–'}%</td></tr>)}
+                            {lbl.map((x) => <tr key={x.k}><td>{nmL(x.k)}</td><td className="mono">{x.n.toLocaleString('id-ID')}</td><td className={`mono ${kelasEx(x.rataEx)}`}>{p(x.rataEx)}</td><td className="mono">{x.menang ?? '–'}%</td></tr>)}
                             <tr className="um-base"><td>Semua saham</td><td className="mono">{r.semua.n.toLocaleString('id-ID')}</td><td className={`mono ${kelasEx(r.semua.rataEx)}`}>{p(r.semua.rataEx)}</td><td className="mono">{r.semua.menang}%</td></tr>
                         </tbody></table>
                     <p className="sb-note">Rata-rata per posisi selama {H} hari bursa, sudah disesuaikan risiko. Contoh: +0,50% artinya rata-rata unggul 0,5% dari S&P 500 dalam {H} hari.</p>
@@ -91,10 +92,10 @@ function BobotBaru({ b, H }: { b?: BobotH; H: number }) {
             {!b.lulus && !!b.uji.alasan.length && <ul className="sd-alasan">{b.uji.alasan.map((a) => <li key={a}>{a}</li>)}</ul>}
             <table className="um-t"><thead><tr><th>Di data uji {th(b.uji.dari)}–{th(b.uji.sampai)}</th><th>Bobot baru</th><th>Rumus lama</th></tr></thead>
                 <tbody>
-                    {LABEL.map((k) => <tr key={k}><td>{k}</td><td className={`mono ${kelasEx(bar(b.uji.baru, k)?.rataEx ?? null)}`}>{p(bar(b.uji.baru, k)?.rataEx ?? null)} <small>({(bar(b.uji.baru, k)?.n ?? 0).toLocaleString('id-ID')})</small></td><td className={`mono ${kelasEx(bar(b.uji.lama, k)?.rataEx ?? null)}`}>{p(bar(b.uji.lama, k)?.rataEx ?? null)} <small>({(bar(b.uji.lama, k)?.n ?? 0).toLocaleString('id-ID')})</small></td></tr>)}
-                    <tr className="um-base"><td>"Beli kuat" − "Jual kuat"</td><td className={`mono ${kelasEx(b.uji.baru.selisih)}`}>{p(b.uji.baru.selisih)} <small>± {b.uji.baru.galat?.toFixed(2)}</small></td><td className={`mono ${kelasEx(b.uji.lama.selisih)}`}>{p(b.uji.lama.selisih)} <small>± {b.uji.lama.galat?.toFixed(2)}</small></td></tr>
+                    {LABEL.map((k) => <tr key={k}><td>{nmL(k)}</td><td className={`mono ${kelasEx(bar(b.uji.baru, k)?.rataEx ?? null)}`}>{p(bar(b.uji.baru, k)?.rataEx ?? null)} <small>({(bar(b.uji.baru, k)?.n ?? 0).toLocaleString('id-ID')})</small></td><td className={`mono ${kelasEx(bar(b.uji.lama, k)?.rataEx ?? null)}`}>{p(bar(b.uji.lama, k)?.rataEx ?? null)} <small>({(bar(b.uji.lama, k)?.n ?? 0).toLocaleString('id-ID')})</small></td></tr>)}
+                    <tr className="um-base"><td>"Sangat kuat" − "Sangat lemah"</td><td className={`mono ${kelasEx(b.uji.baru.selisih)}`}>{p(b.uji.baru.selisih)} <small>± {b.uji.baru.galat?.toFixed(2)}</small></td><td className={`mono ${kelasEx(b.uji.lama.selisih)}`}>{p(b.uji.lama.selisih)} <small>± {b.uji.lama.galat?.toFixed(2)}</small></td></tr>
                 </tbody></table>
-            <p className="sb-note">Lulus kalau selisih "Beli kuat" − "Jual kuat" lebih dari 2× galat (sudah memperhitungkan periode yang tumpang tindih), "Beli kuat" lebih baik dari rata-rata, dan urutan skor searah dengan hasil.</p>
+            <p className="sb-note">Lulus kalau selisih "Sangat kuat" − "Sangat lemah" lebih dari 2× galat (sudah memperhitungkan periode yang tumpang tindih), "Sangat kuat" lebih baik dari rata-rata, dan urutan skor searah dengan hasil.</p>
             <div className="um-w">
                 <div><b>Ciri yang paling menaikkan skor</b>{b.teratas.filter((x) => x.w > 0).map((x) => <div key={x.k}><span>{x.t}</span><b className="mono up">{p(x.w, 3)}</b></div>)}</div>
                 <div><b>Ciri yang paling menurunkan skor</b>{b.terbawah.filter((x) => x.w < 0).map((x) => <div key={x.k}><span>{x.t}</span><b className="mono down">{p(x.w, 3)}</b></div>)}</div>
@@ -139,13 +140,13 @@ function BuktiIndikator({ r, H }: { r: HasilH; H: number }) {
     );
 }
 
-/** Batas "Beli kuat" yang dikalibrasi dari uji mundur (skor gabungan teknikal + fundamental, 20 hari bursa). */
+/** Batas "Sangat kuat" yang dikalibrasi dari uji mundur (skor gabungan teknikal + fundamental, 20 hari bursa). */
 function AmbangBeliKuat({ a }: { a: Ambang }) {
     const skor100 = (t: number) => Math.round((t + 1) * 50);
     return (
         <section className="sb-card">
-            <div className="sd-h"><h3>Batas "Beli kuat" dari bukti</h3></div>
-            <p className="um-vonis">{a.terbukti ? `✅ Beli kuat = skor gabungan ≥ ${skor100(a.t)}/100 — ambang terendah yang terbukti mengalahkan rata-rata saham.` : `Belum ada ambang yang terbukti; Beli kuat tetap skor ≥ ${skor100(0.45)}/100.`}</p>
+            <div className="sd-h"><h3>Batas "Sangat kuat" dari bukti</h3></div>
+            <p className="um-vonis">{a.terbukti ? `✅ Sangat kuat = skor gabungan ≥ ${skor100(a.t)}/100 — ambang terendah yang terbukti mengalahkan rata-rata saham.` : `Belum ada ambang yang terbukti; Sangat kuat tetap skor ≥ ${skor100(0.45)}/100.`}</p>
             <table className="um-t"><thead><tr><th>Skor gabungan ≥</th><th>Kasus</th><th>Rata-rata vs S&P 500 (20 hari)</th><th>Terbukti?</th></tr></thead>
                 <tbody>{a.uji.map((u) => <tr key={u.t} className={u.t === a.t && a.terbukti ? 'um-base' : ''}><td className="mono">{skor100(u.t)}/100</td><td className="mono">{u.n.toLocaleString('id-ID')}</td><td className={`mono ${kelasEx(u.rataEx)}`}>{p(u.rataEx)}</td><td>{u.terbukti ? '✓' : '–'}</td></tr>)}</tbody></table>
             <p className="sb-note">Diuji pada jendela bulanan 5 tahun (rata-rata semua saham {p(a.rataSemua ?? null)}). Berita & whales tidak punya riwayat 5 tahun, jadi kalibrasi memakai skor teknikal + fundamental; batas ini lalu dipakai untuk label gabungan keempat faktor. Diperbarui tiap uji mundur mingguan.</p>
@@ -157,7 +158,7 @@ function AmbangBeliKuat({ a }: { a: Ambang }) {
 interface HasilF { n: number; beli: number | null; beliKuat: number | null; jual: number | null; semua: number | null; selisihKuintil: number | null; nBeli: number; nJual: number }
 function BandingFundamental({ b }: { b: { H: Record<string, { lama: HasilF; baru: HasilF }>; menang: boolean; alasan: string } }) {
     const pp = (x: number | null) => (x == null ? '–' : `${x >= 0 ? '+' : '−'}${Math.abs(x).toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`);
-    const baris: Array<[keyof HasilF, string, boolean]> = [['selisihKuintil', '20% skor teratas − 20% terbawah', true], ['beli', 'Rata-rata label Beli/Beli kuat', true], ['beliKuat', 'Rata-rata label Beli kuat', true], ['jual', 'Rata-rata label Jual/Jual kuat (makin minus makin tepat)', false]];
+    const baris: Array<[keyof HasilF, string, boolean]> = [['selisihKuintil', '20% skor teratas − 20% terbawah', true], ['beli', 'Rata-rata label Kuat/Sangat kuat', true], ['beliKuat', 'Rata-rata label Sangat kuat', true], ['jual', 'Rata-rata label Lemah/Sangat lemah (makin minus makin tepat)', false]];
     return (
         <section className="sb-card">
             <div className="sd-h"><h3><Ikon e="⚖" /> Skor fundamental: batas tetap vs dibanding industri</h3></div>
@@ -173,7 +174,7 @@ function BandingFundamental({ b }: { b: { H: Record<string, { lama: HasilF; baru
                         })}</tbody></table>
                 </div>
             ))}
-            <p className="sb-note">Hasil = rata-rata selisih dengan S&P 500 (disesuaikan risiko) selama posisi dipegang. Versi baru hanya dipakai kalau selisih 20% teratas − 20% terbawah lebih besar di KEDUA horison dan label Beli tidak lebih buruk. Pengelompokan industri memakai klasifikasi sekarang.</p>
+            <p className="sb-note">Hasil = rata-rata selisih dengan S&P 500 (disesuaikan risiko) selama posisi dipegang. Versi baru hanya dipakai kalau selisih 20% teratas − 20% terbawah lebih besar di KEDUA horison dan label Kuat tidak lebih buruk. Pengelompokan industri memakai klasifikasi sekarang.</p>
         </section>
     );
 }

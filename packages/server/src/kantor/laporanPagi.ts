@@ -63,8 +63,8 @@ export class LaporanPagi {
 
         // 2) Beli kuat (sinyal tidak ditahan = 4 faktor lengkap)
         const kuat = baris.filter((b) => b.skor?.semua?.label === 'Beli kuat' && !b.skor.semua.asli).sort((a, b) => b.skor.semua.skor - a.skor.semua.skor).slice(0, 5);
-        L.push('', '🟢 Beli kuat (4 faktor lengkap)');
-        if (!kuat.length) L.push('Tidak ada saham Beli kuat dengan keempat faktor lengkap hari ini.');
+        L.push('', '🟢 Sangat kuat (4 faktor lengkap)');
+        if (!kuat.length) L.push('Tidak ada saham Sangat kuat dengan keempat faktor lengkap hari ini.');
         for (const b of kuat) {
             const k = this.src.kronos(b.s);
             const alasan = (b.skor.semua.alasan || [])[0];
@@ -88,7 +88,7 @@ export class LaporanPagi {
         if (!gerak.length && !untung.length && !lemah.length) L.push(milik.length ? 'Tidak ada gerakan besar (±3%) atau tanda khusus.' : 'Watchlist masih kosong.');
         for (const b of gerak.slice(0, 6)) L.push(`• ${b.s} ${P(b.chg1d)} ke ${$(b.harga)}${pegang.includes(b.s) ? ' (Bapak pegang)' : ''}`);
         for (const b of untung) L.push(`• ${b.s}: tanda Ambil untung sebagian (${(b.ambilUntung.alasan || [])[0] || 'jenuh beli'})`);
-        for (const b of lemah) L.push(`• ${b.s} (Bapak pegang): sinyal Jual kuat — cek ulang alasan memegangnya`);
+        for (const b of lemah) L.push(`• ${b.s} (Bapak pegang): sinyal Sangat lemah — cek ulang alasan memegangnya`);
 
         // 5) Acara pekan ini
         const laba = await this.src.laba().catch(() => new Map<string, { tgl: string; waktu: string }>());

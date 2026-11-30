@@ -12,7 +12,7 @@ const POLA: Array<{ k: 'arusNaik' | 'pantulNaik' | 'arusTurun' | 'pantulTurun' |
     { k: 'arusTurun', nama: 'Ikut arus turun (short)', ket: 'short 10 skor tren terbawah' },
     { k: 'spy', nama: 'Pegang S&P 500', ket: 'pembanding: beli indeks lalu diam' }
 ];
-const INFO_TANDING = 'Uji tanding memakai data ±5 tahun. Tiap bulan (20 hari bursa) dipilih maksimal 10 saham per pola dengan data sampai hari itu saja, dipegang sebulan, lalu diganti. Biaya transaksi (dan biaya pinjam untuk short) sudah dikurangi. Bulan tanpa kandidat dihitung pegang kas (0%).\n\n"Unggul terbukti" = rata-rata selisih bulanan vs S&P 500 lebih dari 2× galat standar (bukan kebetulan).\n\nKalau pantul naik terbukti unggul, skor sinyal utama saham di Zona beli / Mulai berbalik ikut dinaikkan, jadi tidak otomatis "Jual kuat" saat sedang di titik pantul.';
+const INFO_TANDING = 'Uji tanding memakai data ±5 tahun. Tiap bulan (20 hari bursa) dipilih maksimal 10 saham per pola dengan data sampai hari itu saja, dipegang sebulan, lalu diganti. Biaya transaksi (dan biaya pinjam untuk short) sudah dikurangi. Bulan tanpa kandidat dihitung pegang kas (0%).\n\n"Unggul terbukti" = rata-rata selisih bulanan vs S&P 500 lebih dari 2× galat standar (bukan kebetulan).\n\nKalau pantul naik terbukti unggul, skor sinyal utama saham di Zona beli / Mulai berbalik ikut dinaikkan, jadi tidak otomatis "Sangat lemah" saat sedang di titik pantul.';
 
 /** Papan peringkat 4 pola + S&P 500 (dipakai juga di kotak Sisi jual). */
 export function PapanTanding({ t }: { t: Record<string, RaporTanding | null> | null | undefined }) {

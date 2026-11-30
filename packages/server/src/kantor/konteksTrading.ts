@@ -1,3 +1,4 @@
+import { nmL } from './namaLabel';
 import type { Screener } from './screener';
 import { saranDariUji, namaH } from './ujimundur';
 import { statusPreset, fileUji } from './ujimundur';
@@ -8,7 +9,7 @@ import { PRESET } from './preset';
  * AI hanya boleh menjawab dari blok ini — tidak dari ingatan, internet, atau alat lain.
  */
 const r2 = (x: any) => (x == null || !Number.isFinite(+x) ? '–' : (+x).toFixed(2));
-const sk = (f: any) => (f ? `${f.label} (${r2(f.skor)})` : '–');
+const sk = (f: any) => (f ? `${nmL(f.label)} (${r2(f.skor)})` : '–');
 
 /** Kata Indonesia/awam → pola nama sektor/industri (data Nasdaq berbahasa Inggris). */
 const KELOMPOK: Array<[RegExp, RegExp, string]> = [

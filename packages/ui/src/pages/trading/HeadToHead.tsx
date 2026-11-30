@@ -1,3 +1,4 @@
+import { naikL, turunL } from '../../kantor/label';
 import React from 'react';
 import { useApi } from '../../kantor/api';
 import { eventBus } from '../../events';
@@ -15,7 +16,7 @@ function fmt(v: number | null, f: Kolom['format']) {
     if (f === 'rasio') return id(v, 2);
     return v >= 1e6 ? `$${id(v / 1e6, 2)} T` : v >= 1e3 ? `$${id(v / 1e3, 0)} M` : `$${id(v, 0)} jt`;
 }
-const kelasSinyal = (l: string | null) => (!l ? '' : /^beli/i.test(l) ? 'up' : /^jual/i.test(l) ? 'down' : '');
+const kelasSinyal = (l: string | null) => (!l ? '' : naikL(l) ? 'up' : turunL(l) ? 'down' : '');
 
 /** Head to Head: tabel satu saham vs pesaing terdekat di industrinya. Terbaik per kolom ditandai, sel saham utama disorot. */
 export function HeadToHead({ s }: { s: string }) {
