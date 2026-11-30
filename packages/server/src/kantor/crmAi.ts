@@ -10,7 +10,7 @@ import type { PesanWa } from './crmWa';
 export type Tanya = (prompt: string) => Promise<string>;
 export interface Analisis {
     usulan: Array<{ teks: string; tujuan: string }>;
-    tangkap: Array<{ jenis: 'janji' | 'catatan' | 'hobi' | 'keluarga' | 'minat' | 'keluhan' | 'proses' | 'produk'; ringkas: string; data?: any }>;
+    tangkap: Array<{ jenis: 'janji' | 'catatan' | 'hobi' | 'keluarga' | 'minat' | 'keluhan' | 'proses' | 'produk' | 'momen'; ringkas: string; data?: any }>;
     ringan: boolean; otomatis?: string; alasanTidakOtomatis?: string;
 }
 
@@ -30,6 +30,7 @@ function profilTeks(crm: CrmStore, n: Nasabah) {
         `Produk dimiliki: ${n.produk.join(', ') || 'belum ada'}`,
         pel.length ? `Peluang berjalan: ${pel.join('; ')}` : '', pro.length ? `Proses berjalan: ${pro.join('; ')}` : '', jan.length ? `Janji mendatang: ${jan.join('; ')}` : '',
         n.minat?.length ? `Minat: ${n.minat.join(', ')}` : '', n.catatan ? `Catatan: ${n.catatan.slice(0, 600)}` : '',
+        n.kesukaan ? `Kesukaan: ${n.kesukaan}` : '',
         n.sensitif ? `Hal sensitif (bersikap peka, jangan diungkit langsung): ${n.sensitif}` : '', n.gayaSapa ? `Cara menyapa orang ini: ${n.gayaSapa}` : '',
     ].filter(Boolean).join('\n');
 }
@@ -61,14 +62,14 @@ export async function analisisChat(crm: CrmStore, n: Nasabah, chat: PesanWa[], t
         '- JANGAN menjanjikan persetujuan, kepastian cair, atau keuntungan. Jangan meminta PIN/OTP/sandi.',
         '- Usulan produk hanya kalau relevan dengan obrolan/profil, halus, tidak memaksa.',
         '- "ringan" = true HANYA bila pesan terakhir nasabah berupa salam, terima kasih, konfirmasi janji yang SUDAH disepakati, basa-basi, atau pertanyaan FAQ bertanda "boleh otomatis". Angka, keluhan, permintaan transaksi, data pribadi, hal baru/ragu → false.',
-        '- "tangkap": info baru yang layak dicatat (janji yang SUDAH disepakati dengan waktu jelas, hobi, keluarga, minat produk, keluhan, update proses). Kosongkan kalau tidak ada. Jangan catat nomor rekening/KTP.',
+        '- "tangkap": info baru yang layak dicatat (janji yang SUDAH disepakati dengan waktu jelas, hobi, keluarga, minat produk, keluhan, update proses, dan "momen" = kabar penting hidup nasabah seperti wisuda, buka cabang, naik jabatan, sakit, duka — sertakan ucapan yang pantas). Kosongkan kalau tidak ada. Jangan catat nomor rekening/KTP.',
         '', 'Jawab HANYA JSON:',
-        '{"usulan":[{"teks":"...","tujuan":"singkat, mis. balas sapaan / tawarkan emas"}],"ringan":false,"otomatis":"balasan kalau ringan, kalau tidak kosong","alasanTidakOtomatis":"singkat","tangkap":[{"jenis":"janji","ringkas":"Ketemu Rabu 10.00 di kantornya","data":{"judul":"Ketemu Pak Budi","mulai":"YYYY-MM-DDTHH:MM","menit":60,"tempat":""}},{"jenis":"hobi","ringkas":"Suka padel","data":{"hobi":"padel"}},{"jenis":"keluarga","ringkas":"Anak Raka masuk SD","data":{"nama":"Raka","hubungan":"anak","catatan":"masuk SD 2026"}},{"jenis":"minat","ringkas":"Tertarik tabungan emas","data":{"minat":"Tabungan Emas"}},{"jenis":"keluhan","ringkas":"..."},{"jenis":"proses","ringkas":"Kirim foto KTP untuk QRIS"},{"jenis":"catatan","ringkas":"..."}]}',
+        '{"usulan":[{"teks":"...","tujuan":"singkat, mis. balas sapaan / tawarkan emas"}],"ringan":false,"otomatis":"balasan kalau ringan, kalau tidak kosong","alasanTidakOtomatis":"singkat","tangkap":[{"jenis":"janji","ringkas":"Ketemu Rabu 10.00 di kantornya","data":{"judul":"Ketemu Pak Budi","mulai":"YYYY-MM-DDTHH:MM","menit":60,"tempat":""}},{"jenis":"hobi","ringkas":"Suka padel","data":{"hobi":"padel"}},{"jenis":"keluarga","ringkas":"Anak Raka masuk SD","data":{"nama":"Raka","hubungan":"anak","catatan":"masuk SD 2026"}},{"jenis":"minat","ringkas":"Tertarik tabungan emas","data":{"minat":"Tabungan Emas"}},{"jenis":"keluhan","ringkas":"..."},{"jenis":"proses","ringkas":"Kirim foto KTP untuk QRIS"},{"jenis":"catatan","ringkas":"..."},{"jenis":"momen","ringkas":"Anaknya wisuda","data":{"peristiwa":"anak wisuda","ucapan":"pesan selamat/doa/belasungkawa singkat bergaya Pak Rico"}}]}',
         'Beri 3 usulan yang berbeda arah (mis. membalas langsung, membalas + pertanyaan personal, membalas + tawaran halus).',
     ].join('\n');
     const j = extractJson(await tanya(prompt)) || {};
     const usulan = (Array.isArray(j.usulan) ? j.usulan : []).map((u: any) => ({ teks: sensorAngka(String(u?.teks || '').trim().slice(0, 1500))!, tujuan: String(u?.tujuan || '').slice(0, 80) })).filter((u: any) => u.teks).slice(0, 3);
-    const tangkap = (Array.isArray(j.tangkap) ? j.tangkap : []).map((t: any) => ({ jenis: t?.jenis, ringkas: sensorAngka(String(t?.ringkas || '').slice(0, 200))!, data: t?.data })).filter((t: any) => ['janji', 'catatan', 'hobi', 'keluarga', 'minat', 'keluhan', 'proses', 'produk'].includes(t.jenis) && t.ringkas).slice(0, 8);
+    const tangkap = (Array.isArray(j.tangkap) ? j.tangkap : []).map((t: any) => ({ jenis: t?.jenis, ringkas: sensorAngka(String(t?.ringkas || '').slice(0, 200))!, data: t?.data })).filter((t: any) => ['janji', 'catatan', 'hobi', 'keluarga', 'minat', 'keluhan', 'proses', 'produk', 'momen'].includes(t.jenis) && t.ringkas).slice(0, 8);
     const otomatis = j.ringan ? String(j.otomatis || '').trim().slice(0, 600) : '';
     // Pengaman tambahan: balasan otomatis tidak boleh mengandung angka persen/nominal.
     const ringan = !!j.ringan && !!otomatis && !/\d+([.,]\d+)?\s*%|rp\s?\d|\d{2,}\s?(juta|jt|rb|ribu)/i.test(otomatis);
@@ -125,6 +126,44 @@ export function statusKontak(crm: CrmStore, n: Nasabah) {
 }
 
 export type { Janji };
+
+export type Momen = { jenis: 'ultah' | 'hariraya' | 'nasabah' | 'nikah' | 'usaha' | 'terimakasih' | 'kepuasan' | 'momen'; untuk: string; hubungan?: string; tahunKe?: number; nama?: string; konteks?: string };
+const KET_MOMEN: Record<Momen['jenis'], (m: Momen, sapa: string) => string> = {
+    ultah: (m, s) => (m.hubungan ? `Ucapan ulang tahun untuk ${m.untuk} (${m.hubungan} dari ${s}). Pesan dikirim ke ${s}, titip ucapan untuk ${m.untuk}.` : `Ucapan ulang tahun untuk ${s}.`),
+    hariraya: (m) => `Ucapan hari raya ${m.nama}. Sesuaikan salam & doa dengan hari raya itu (mis. mohon maaf lahir batin untuk Idulfitri, Gong Xi Fa Cai untuk Imlek).`,
+    nasabah: (m) => `Ucapan terima kasih karena sudah ${m.tahunKe} tahun menjadi nasabah Pak Rico. Hangat, tulus.`,
+    nikah: (m) => `Ucapan selamat ulang tahun pernikahan${m.tahunKe ? ` ke-${m.tahunKe}` : ''}.`,
+    usaha: (m) => `Ucapan selamat ulang tahun usaha ${m.nama || ''}${m.tahunKe ? ` yang ke-${m.tahunKe}` : ''}, doakan makin ramai.`,
+    terimakasih: (m) => `Ucapan terima kasih atas waktunya saat Pak Rico berkunjung hari ini. Sebut singkat hal yang dibahas: ${m.konteks || '-'}.`,
+    kepuasan: (m) => `Menanyakan apakah ${m.nama} yang baru selesai diproses sudah diterima/berjalan lancar dan apakah ada kendala. Tunjukkan peduli, bukan jualan.`,
+    momen: (m) => `Tanggapan untuk kabar: ${m.konteks}. Sesuaikan: selamat untuk kabar gembira, doa cepat sembuh untuk sakit, belasungkawa yang tulus untuk duka.`,
+};
+/** Ucapan personal bergaya Pak Rico (tanpa jualan) untuk satu momen. */
+export async function ucapanMomen(crm: CrmStore, n: Nasabah, m: Momen, tanya: Tanya): Promise<string> {
+    const sapa = n.panggilan || n.nama;
+    const lalu = (n.riwayatUcapan || []).filter((r) => r.untuk === `${m.jenis}:${m.untuk}`).map((r) => r.teks).slice(-2);
+    const prompt = [
+        'Tulis SATU pesan WhatsApp dari Pak Rico (bankir Mandiri) untuk nasabahnya, dengan gaya Pak Rico sendiri.',
+        KET_MOMEN[m.jenis](m, sapa),
+        '', '## Profil', profilTeks(crm, n), '', '## Gaya', gayaTeks(crm),
+        lalu.length ? `\nPesan serupa sebelumnya (JANGAN mirip): ${lalu.join(' | ')}` : '',
+        '', 'Aturan: hangat & personal (selipkan 1 hal pribadi yang relevan bila pantas), singkat 1–3 kalimat, maksimal 2 emoji (tanpa emoji untuk duka), TANPA menawarkan produk, tanpa angka nominal. Jawab hanya teks pesannya.',
+    ].join('\n');
+    const t = String(await tanya(prompt)).trim().replace(/^["“]|["”]$/g, '').slice(0, 700);
+    return sensorAngka(t) || '';
+}
+
+/** Bahan obrolan: pilih berita terbaru yang relevan dengan hobi/usaha/minat nasabah. */
+export async function bahanObrolan(crm: CrmStore, n: Nasabah, berita: string[], tanya: Tanya): Promise<Array<{ judul: string; kaitan: string; sapa: string }>> {
+    if (!berita.length) return [];
+    const prompt = [
+        'Dari daftar berita terbaru di bawah, pilih maksimal 3 yang paling relevan untuk dijadikan bahan obrolan santai Pak Rico (bankir) dengan nasabah ini (berdasarkan hobi, usaha, minat, keluarga). Kalau tidak ada yang relevan, kembalikan daftar kosong.',
+        '', '## Profil', profilTeks(crm, n), '', '## Berita', berita.slice(0, 60).map((b, i) => `${i + 1}. ${b}`).join('\n'),
+        '', 'Jawab HANYA JSON: {"bahan":[{"judul":"judul berita","kaitan":"kenapa relevan, 1 kalimat","sapa":"contoh kalimat pembuka chat bergaya santai, tanpa jualan"}]}',
+    ].join('\n');
+    const j = extractJson(await tanya(prompt)) || {};
+    return (Array.isArray(j.bahan) ? j.bahan : []).map((b: any) => ({ judul: String(b?.judul || '').slice(0, 200), kaitan: String(b?.kaitan || '').slice(0, 200), sapa: sensorAngka(String(b?.sapa || '').slice(0, 400))! })).filter((b: any) => b.judul).slice(0, 3);
+}
 
 /** Ringkasan seluruh obrolan (untuk mengingat konteks). */
 export async function ringkasChat(n: Nasabah, chat: PesanWa[], tanya: Tanya): Promise<string> {

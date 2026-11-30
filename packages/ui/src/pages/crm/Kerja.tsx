@@ -7,9 +7,10 @@ import { konfirmasi } from '../../components/Konfirmasi';
 import { useKembali } from '../../kantor/kembali';
 import { DataCrm, Nasabah, Peluang, Proses, TAHAP, TahapPeluang, Avatar, Kosong, Lembar, TombolFoto, sejak, tglPendek, jamDari, hariWib, rpRingkas } from './data';
 import { FotoKecil } from './Nasabah';
+import { KartuUcapanUsul } from './Chat';
 
 /* ── Hari ini ───────────────────────────────────────────── */
-interface DataHari { janji: Array<{ id: string; judul: string; mulai: string; menit: number; tempat?: string; nama?: string; nasabahId?: string; tempuh: number | null }>; proses: Array<Proses & { nama?: string }>; sapa: Array<{ id: string; nama: string; segmen: string; hChat: number | null; batas: number; foto?: string }>; ultah: Array<{ id: string; nama: string; siapa: string; tgl: string }>; belumDibalas: Array<{ jid: string; nama: string; teks: string; waktu: number }>; usulan: number; peluangAktif: number; otomatis: Array<{ nasabahId: string; teks: string; at: number }> }
+interface DataHari { janji: Array<{ id: string; judul: string; mulai: string; menit: number; tempat?: string; nama?: string; nasabahId?: string; tempuh: number | null }>; proses: Array<Proses & { nama?: string }>; sapa: Array<{ id: string; nama: string; segmen: string; hChat: number | null; batas: number; foto?: string }>; ultah: Array<{ id: string; nama: string; siapa: string; tgl: string; oto: boolean }>; ucapan: Array<{ id: string; nasabahId: string; ringkas: string; isi: any; nama?: string; jenis: string; dari: string; at: number }>; belumDibalas: Array<{ jid: string; nama: string; teks: string; waktu: number }>; usulan: number; peluangAktif: number; otomatis: Array<{ nasabahId: string; teks: string; at: number }> }
 export function HariIni({ d, buka, keChat, ke }: { d: DataCrm; buka: (id: string) => void; keChat: (jid: string) => void; ke: (tab: string) => void }) {
     const h = useApi<DataHari>('/api/kantor/crm/hari-ini', 60_000);
     const x = h.data;
@@ -57,10 +58,16 @@ export function HariIni({ d, buka, keChat, ke }: { d: DataCrm; buka: (id: string
                     <h3 className="cr-h3"><Ikon n="hand" /> Perlu disapa</h3>
                     {x?.sapa.length ? x.sapa.slice(0, 10).map((s) => <button key={s.id} className="cr-baris tipis" onClick={() => buka(s.id)}><Avatar n={{ nama: s.nama, foto: s.foto, segmen: s.segmen as any }} size={32} /><span className="cr-baris-isi"><b>{s.nama}</b><small>{s.hChat == null ? 'belum pernah di-chat' : `${s.hChat} hari tidak di-chat (target ${s.batas} hari)`}</small></span><Ikon n="chevron-right" /></button>) : <p className="cr-redup">Semua nasabah masih dalam jadwal sapa.</p>}
                 </section>
+                {!!x?.ucapan.length && (
+                    <section className="sb-card">
+                        <h3 className="cr-h3"><Ikon n="gift" /> Ucapan siap kirim</h3>
+                        {x.ucapan.map((u) => { const n = d.nasabah.find((y) => y.id === u.nasabahId); return n ? <KartuUcapanUsul key={u.id} u={u as any} n={n} muat={() => h.reload()} /> : null; })}
+                    </section>
+                )}
                 {!!x?.ultah.length && (
                     <section className="sb-card">
                         <h3 className="cr-h3"><Ikon n="gift" /> Ulang tahun 7 hari ke depan</h3>
-                        {x.ultah.map((u, i) => <button key={i} className="cr-baris tipis" onClick={() => buka(u.id)}><span className="cr-baris-isi"><b>{u.siapa}</b><small>{u.siapa !== u.nama ? `keluarga ${u.nama} · ` : ''}{new Date(`2026-${u.tgl}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long' })}</small></span></button>)}
+                        {x.ultah.map((u, i) => <button key={i} className="cr-baris tipis" onClick={() => buka(u.id)}><span className="cr-baris-isi"><b>{u.siapa}</b><small>{u.siapa !== u.nama ? `keluarga ${u.nama} · ` : ''}{new Date(`2026-${u.tgl}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long' })}</small></span><em className={`cr-pil ${u.oto ? 'biru' : ''}`}>{u.oto ? 'otomatis 07.30' : 'draf pagi itu'}</em></button>)}
                     </section>
                 )}
             </div>

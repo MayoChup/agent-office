@@ -8,7 +8,8 @@ import crypto from 'crypto';
 import type { Express, RequestHandler, Request, Response } from 'express';
 import { CrmStore, jarakKm, menitTempuh, type Nasabah } from './crm';
 import { Brankas } from './crmBrankas';
-import { analisisChat, usulSlot, statusKontak, ringkasChat, type Analisis } from './crmAi';
+import { analisisChat, usulSlot, statusKontak, ringkasChat, ucapanMomen, bahanObrolan, type Analisis, type Momen } from './crmAi';
+import { NAMA_HARI_RAYA } from './crm';
 import { daftarChat, ambilChat, antreKirim, batalKirim, hasilKirim, antreanKirim } from './crmWa';
 
 export interface DepsCrm { app: Express; requireToken: RequestHandler; dataDir: string; tanya: (prompt: string) => Promise<string>; kabari: (t: string) => Promise<any>; waStatus: () => boolean }
@@ -27,6 +28,27 @@ export function pasangCrm(d: DepsCrm) {
     try { analisis = JSON.parse(fs.readFileSync(fileAnalisis, 'utf8')); } catch { /* */ }
     const simpanAnalisis = () => { try { fs.writeFileSync(fileAnalisis, JSON.stringify(analisis)); } catch { /* */ } };
     const otoTunggu: Array<{ idKirim: string; nasabahId: string; teks: string; at: number }> = [];
+    /** Hasil "yang AI tangkap" → usulan. Momen hidup (wisuda, sakit, duka…) → draf ucapan siap kirim. */
+    const tangkapKeUsulan = (n: Nasabah, hasil: Analisis) => {
+        for (const t of hasil.tangkap) {
+            if (t.jenis === 'momen') { const ucapan = String(t.data?.ucapan || '').trim(); if (ucapan) crm.tambahUsulan({ nasabahId: n.id, jenis: 'ucapan', isi: { teks: ucapan, untuk: `momen:${String(t.data?.peristiwa || t.ringkas).slice(0, 60)}`, judul: 'Momen' }, ringkas: `${t.ringkas} — draf ucapan siap`, dari: 'chat' }); continue; }
+            crm.tambahUsulan({ nasabahId: n.id, jenis: t.jenis as any, isi: t.data || {}, ringkas: t.ringkas, dari: 'chat' });
+        }
+    };
+    /** Catat ucapan di riwayat & buat draf (usulan) atau kirim otomatis (jeda 10 menit). */
+    const siapkanUcapan = async (n: Nasabah, m: Momen, ringkas: string, bolehOtomatis: boolean, judulKartu?: string) => {
+        const tahun = new Date(Date.now() + 7 * 3600_000).getUTCFullYear();
+        let teks = ''; try { teks = await ucapanMomen(crm, n, m, d.tanya); } catch { /* template */ }
+        if (!teks) teks = m.jenis === 'ultah' ? (m.hubungan ? `${n.panggilan || n.nama}, selamat ulang tahun untuk ${m.untuk} ya. Semoga sehat dan bahagia selalu 🎂🙏` : `Selamat ulang tahun ${n.panggilan || n.nama} 🎉 Semoga sehat selalu dan lancar semua urusannya 🙏`) : m.jenis === 'hariraya' ? `Selamat ${m.nama} ${n.panggilan || n.nama}, semoga sehat & bahagia bersama keluarga 🙏` : `Terima kasih ${n.panggilan || n.nama} 🙏`;
+        const otomatis = bolehOtomatis && !!n.ultahOtomatis && !!n.jid;
+        n.riwayatUcapan = [...(n.riwayatUcapan || []), { tahun, untuk: `${m.jenis}:${m.untuk}`, teks, at: Date.now(), cara: (otomatis ? 'otomatis' : 'draf') as 'otomatis' | 'draf' }].slice(-40);
+        crm.simpan();
+        if (otomatis) {
+            const idKirim = antreKirim(dataDir, n.jid!, teks, { otomatis: true, tundaMs: 10 * 60_000 });
+            otoTunggu.push({ idKirim, nasabahId: n.id, teks, at: Date.now() });
+            await d.kabari(`💌 ${ringkas} — ucapan ke ${n.nama} terkirim 10 menit lagi:\n"${teks}"\nBatalkan di CRM → Chat → Persetujuan.`);
+        } else crm.tambahUsulan({ nasabahId: n.id, jenis: 'ucapan', isi: { teks, untuk: `${m.jenis}:${m.untuk}`, judul: judulKartu || '' }, ringkas: `${ringkas} — draf ucapan siap`, dari: m.jenis });
+    };
 
     const ringkasNasabah = (n: Nasabah) => ({ ...n, kontak: statusKontak(crm, n), brankas: brankas.samaran(n.id) });
 
@@ -35,7 +57,7 @@ export function pasangCrm(d: DepsCrm) {
         return {
             nasabah: x.nasabah.map(ringkasNasabah), peluang: x.peluang, proses: x.proses.map((p) => ({ ...p, status: crm.statusProses(p) })),
             kunjungan: x.kunjungan.slice(-300), janji: x.janji.filter((j) => j.mulai >= new Date(Date.now() - 45 * 86400_000).toISOString().slice(0, 10)),
-            produk: x.produk, event: x.event, usulan: x.usulan, jarak: x.jarak, gaya: { catatan: x.gaya.catatan, jumlahContoh: x.gaya.contoh.length },
+            produk: x.produk, event: x.event, usulan: x.usulan, jarak: x.jarak, hariRaya: x.hariRaya, gaya: { catatan: x.gaya.catatan, jumlahContoh: x.gaya.contoh.length },
             waTersambung: d.waStatus(), pinBrankas: brankas.sudahPin(),
         };
     }));
@@ -45,7 +67,12 @@ export function pasangCrm(d: DepsCrm) {
     app.post('/api/kantor/crm/peluang/:id/hapus', rt, (req, res) => jawab(res, () => { crm.data.peluang = crm.data.peluang.filter((p) => p.id !== req.params.id); crm.simpan(); }));
     app.post('/api/kantor/crm/proses', rt, (req, res) => jawab(res, () => ({ proses: crm.mulaiProses(String(req.body?.nasabahId), String(req.body?.produk), req.body?.catatan) })));
     app.post('/api/kantor/crm/proses/:id', rt, (req, res) => jawab(res, () => ({ proses: crm.ubahProses(String(req.params.id), req.body || {}) })));
-    app.post('/api/kantor/crm/kunjungan', rt, (req, res) => jawab(res, () => ({ kunjungan: crm.tambahKunjungan(req.body || {}) })));
+    app.post('/api/kantor/crm/kunjungan', rt, (req, res) => jawab(res, () => {
+        const k = crm.tambahKunjungan(req.body || {});
+        const n = crm.nasabah(k.nasabahId);
+        if (n?.jid) void siapkanUcapan(n, { jenis: 'terimakasih', untuk: k.id, konteks: [k.hasil, k.catatan].filter(Boolean).join('. ').slice(0, 300) }, 'Terima kasih atas kunjungan hari ini (kirim sore/malam)', false).catch(() => undefined);
+        return { kunjungan: k };
+    }));
     app.post('/api/kantor/crm/janji', rt, (req, res) => jawab(res, () => ({ janji: crm.simpanJanji(req.body || {}) })));
     app.post('/api/kantor/crm/janji/:id/hapus', rt, (req, res) => jawab(res, () => { crm.data.janji = crm.data.janji.filter((j) => j.id !== req.params.id); crm.simpan(); }));
     app.get('/api/kantor/crm/usul-slot/:id', rt, (req, res) => jawab(res, () => { const n = crm.nasabah(String(req.params.id)); if (!n) throw new Error('Nasabah tidak ditemukan.'); return { slot: usulSlot(crm, n, { menit: Number(req.query.menit) || 60 }) }; }));
@@ -57,6 +84,7 @@ export function pasangCrm(d: DepsCrm) {
         const b = req.body || {};
         if (b.jarak) for (const k of ['prioritas', 'aktif', 'prospek'] as const) if (Number(b.jarak[k]) >= 1) crm.data.jarak[k] = Math.round(Number(b.jarak[k]));
         if (b.gayaCatatan !== undefined) crm.data.gaya.catatan = String(b.gayaCatatan).slice(0, 1500);
+        if (b.hariRaya && typeof b.hariRaya === 'object') for (const [k, v] of Object.entries(b.hariRaya)) if (k in NAMA_HARI_RAYA && Array.isArray(v)) crm.data.hariRaya[k] = (v as any[]).map(String).filter((t) => /^\d{4}-\d{2}-\d{2}$/.test(t)).slice(0, 10);
         crm.simpan();
     }));
 
@@ -73,6 +101,11 @@ export function pasangCrm(d: DepsCrm) {
                 else if (u.jenis === 'minat' && dt.minat) n.minat = [...new Set([...(n.minat || []), String(dt.minat).slice(0, 60)])];
                 else if (u.jenis === 'keluarga' && dt.nama) { const k = n.keluarga.find((x) => x.nama.toLowerCase() === String(dt.nama).toLowerCase()); if (k) Object.assign(k, { hubungan: dt.hubungan || k.hubungan, catatan: dt.catatan || k.catatan }); else n.keluarga.push({ nama: String(dt.nama).slice(0, 60), hubungan: String(dt.hubungan || 'keluarga').slice(0, 30), catatan: dt.catatan ? String(dt.catatan).slice(0, 120) : undefined }); }
                 else if (u.jenis === 'janji' && dt.mulai) hasil = crm.simpanJanji({ nasabahId: n.id, judul: dt.judul, mulai: dt.mulai, menit: dt.menit, tempat: dt.tempat, dariChat: true });
+                else if (u.jenis === 'ucapan') {
+                    const teks = String(dt.teks || '').trim(); if (!teks || !n.jid) throw new Error(n.jid ? 'Ucapan kosong.' : 'Nomor WA nasabah belum ada.');
+                    hasil = { idKirim: antreKirim(dataDir, n.jid, teks) }; crm.catatGaya(teks, u.isi?.teks);
+                    const r = [...(n.riwayatUcapan || [])].reverse().find((x) => x.untuk === dt.untuk); if (r) { r.teks = teks; r.cara = 'draf'; }
+                }
                 else n.catatan = `${n.catatan ? `${n.catatan}\n` : ''}${hariWib()}: ${u.ringkas}`.slice(-3000);
                 n.diubah = Date.now();
             }
@@ -96,7 +129,7 @@ export function pasangCrm(d: DepsCrm) {
         const hasil = await analisisChat(crm, n, ambilChat(dataDir, jid, 40), d.tanya, req.body?.niat ? String(req.body.niat).slice(0, 500) : undefined);
         const last = ambilChat(dataDir, jid, 1)[0];
         analisis[n.id] = { at: Date.now(), untuk: last?.id || '', hasil }; simpanAnalisis();
-        for (const t of hasil.tangkap) crm.tambahUsulan({ nasabahId: n.id, jenis: t.jenis as any, isi: t.data || {}, ringkas: t.ringkas, dari: 'chat' });
+        tangkapKeUsulan(n, hasil);
         return { analisis: analisis[n.id], usulan: crm.data.usulan.filter((u) => u.nasabahId === n.id) };
     }));
     app.post('/api/kantor/crm/chat/:jid/ringkas', rt, (req, res) => jawabA(res, async () => {
@@ -160,15 +193,61 @@ export function pasangCrm(d: DepsCrm) {
             .map((o) => ({ id: o.n.id, nama: o.n.nama, segmen: o.n.segmen, hChat: o.k.hChat, batas: o.k.batas, foto: o.n.foto }));
         const mmdd = (t: string) => t.slice(-5);
         const dalam7 = Array.from({ length: 8 }, (_, i) => hariWib(Date.now() + i * 86400_000).slice(5));
-        const ultah: Array<{ id: string; nama: string; siapa: string; tgl: string }> = [];
+        const ultah: Array<{ id: string; nama: string; siapa: string; tgl: string; oto: boolean }> = [];
         for (const n of x.nasabah) {
-            if (n.ultah && dalam7.includes(mmdd(n.ultah))) ultah.push({ id: n.id, nama: n.nama, siapa: n.nama, tgl: mmdd(n.ultah) });
-            for (const k of n.keluarga) if (k.ultah && dalam7.includes(mmdd(k.ultah))) ultah.push({ id: n.id, nama: n.nama, siapa: `${k.nama} (${k.hubungan})`, tgl: mmdd(k.ultah) });
+            if (n.ultah && dalam7.includes(mmdd(n.ultah))) ultah.push({ id: n.id, nama: n.nama, siapa: n.nama, tgl: mmdd(n.ultah), oto: !!n.ultahOtomatis && !!n.jid });
+            for (const k of n.keluarga) if (k.ultah && dalam7.includes(mmdd(k.ultah))) ultah.push({ id: n.id, nama: n.nama, siapa: `${k.nama} (${k.hubungan})`, tgl: mmdd(k.ultah), oto: !!n.ultahOtomatis && !!n.ultahKeluarga && !!n.jid });
         }
         const belumDibalas = daftarChat(dataDir).filter((c) => c.belumDibalas && Date.now() - c.terakhir.waktu < 3 * 86400_000).map((c) => ({ ...c, n: crm.olehJid(c.jid) })).filter((c) => c.n).slice(0, 15)
             .map((c) => ({ jid: c.jid, nama: c.n!.nama, teks: c.terakhir.teks.slice(0, 120), waktu: c.terakhir.waktu }));
         const peluang = x.peluang.filter((p) => !['closing', 'batal'].includes(p.tahap));
-        return { janji, proses, sapa, ultah, belumDibalas, usulan: x.usulan.length, peluangAktif: peluang.length, otomatis: otoTunggu.filter((o) => Date.now() - o.at < 86400_000) };
+        const ucapan = x.usulan.filter((u) => u.jenis === 'ucapan').map((u) => ({ ...u, nama: crm.nasabah(u.nasabahId)?.nama }));
+        return { janji, proses, sapa, ultah: ultah.sort((a, b) => dalam7.indexOf(a.tgl) - dalam7.indexOf(b.tgl)), ucapan, belumDibalas, usulan: x.usulan.length, peluangAktif: peluang.length, otomatis: otoTunggu.filter((o) => Date.now() - o.at < 86400_000) };
+    }));
+
+    /* ── Momen personal (07.30 WIB): ulang tahun (+keluarga), hari raya, ulang tahun jadi nasabah / pernikahan / usaha,
+          dan cek kepuasan H+3 setelah proses selesai. Otomatis (jeda 10 menit, bisa dibatalkan) bila dinyalakan, selain itu draf. ── */
+    let cekMomenJalan = false;
+    async function cekMomen() {
+        if (cekMomenJalan) return; cekMomenJalan = true;
+        try {
+            const w = new Date(Date.now() + 7 * 3600_000), menit = w.getUTCHours() * 60 + w.getUTCMinutes();
+            if (menit < 7 * 60 + 30 || menit > 20 * 60) return;
+            const tgl = w.toISOString().slice(0, 10), mmdd = tgl.slice(5), tahun = w.getUTCFullYear();
+            const sudah = (n: Nasabah, kunci: string) => (n.riwayatUcapan || []).some((r) => r.tahun === tahun && r.untuk === kunci);
+            const tahunKe = (t?: string) => (t ? tahun - Number(t.slice(0, 4)) : 0);
+            const rayaHariIni = Object.entries(crm.data.hariRaya || {}).filter(([, ds]) => ds.includes(tgl)).map(([k]) => k);
+            for (const n of crm.data.nasabah) {
+                const sapa = n.panggilan || n.nama;
+                if (n.ultah && n.ultah.slice(5) === mmdd && !sudah(n, `ultah:${n.nama}`)) await siapkanUcapan(n, { jenis: 'ultah', untuk: n.nama }, `Ulang tahun ${sapa}`, true, 'Selamat Ulang Tahun');
+                for (const k of n.keluarga) if (k.ultah && k.ultah.slice(5) === mmdd && !sudah(n, `ultah:${k.nama}`)) await siapkanUcapan(n, { jenis: 'ultah', untuk: k.nama, hubungan: k.hubungan }, `Ulang tahun ${k.nama} (${k.hubungan} ${sapa})`, !!n.ultahKeluarga, 'Selamat Ulang Tahun');
+                for (const h of rayaHariIni) if ((n.hariRaya || []).includes(h) && !sudah(n, `hariraya:${h}`)) await siapkanUcapan(n, { jenis: 'hariraya', untuk: h, nama: NAMA_HARI_RAYA[h] }, `${NAMA_HARI_RAYA[h]}`, true, `Selamat ${NAMA_HARI_RAYA[h]}`);
+                if (n.sejakNasabah && n.sejakNasabah.slice(5) === mmdd && tahunKe(n.sejakNasabah) >= 1 && !sudah(n, `nasabah:${n.id}`)) await siapkanUcapan(n, { jenis: 'nasabah', untuk: n.id, tahunKe: tahunKe(n.sejakNasabah) }, `${tahunKe(n.sejakNasabah)} tahun jadi nasabah`, true, 'Terima Kasih');
+                if (n.tglNikah && n.tglNikah.slice(5) === mmdd && !sudah(n, `nikah:${n.id}`)) await siapkanUcapan(n, { jenis: 'nikah', untuk: n.id, tahunKe: tahunKe(n.tglNikah) }, 'Ulang tahun pernikahan', true, 'Happy Anniversary');
+                if (n.tglUsaha && n.tglUsaha.slice(5) === mmdd && tahunKe(n.tglUsaha) >= 1 && !sudah(n, `usaha:${n.id}`)) await siapkanUcapan(n, { jenis: 'usaha', untuk: n.id, tahunKe: tahunKe(n.tglUsaha), nama: n.kantor }, `Ulang tahun usaha ${n.kantor || ''}`.trim(), true, 'Selamat Ulang Tahun Usaha');
+            }
+            // Cek kepuasan: 3 hari setelah proses selesai (selalu draf).
+            for (const p of crm.data.proses) {
+                if (!p.selesai || p.cekKepuasan || Date.now() - p.selesai < 3 * 86400_000) continue;
+                p.cekKepuasan = true; crm.simpan();
+                const n = crm.nasabah(p.nasabahId); if (n) await siapkanUcapan(n, { jenis: 'kepuasan', untuk: p.id, nama: p.produk }, `Cek kepuasan ${p.produk}`, false);
+            }
+        } catch (e: any) { console.warn('[CRM] momen:', e?.message || e); } finally { cekMomenJalan = false; }
+    }
+    setInterval(() => void cekMomen(), 5 * 60_000).unref();
+    setTimeout(() => void cekMomen(), 60_000).unref();
+
+    /* ── Bahan obrolan dari berita kantor (Knowledge Reels), 1× per hari per nasabah ── */
+    app.get('/api/kantor/crm/bahan/:id', rt, (req, res) => jawabA(res, async () => {
+        const n = crm.nasabah(String(req.params.id)); if (!n) throw new Error('Nasabah tidak ditemukan.');
+        const tgl = hariWib(), lama = crm.data.bahan[n.id];
+        if (lama && lama.tgl === tgl && req.query.paksa !== '1') return { bahan: lama.isi, tgl };
+        let berita: string[] = [];
+        try { const kr = JSON.parse(fs.readFileSync(path.join(dataDir, 'knowledge-reels.json'), 'utf8')); berita = (kr.post || []).filter((p: any) => Date.now() - p.dibuat < 4 * 86400_000).slice(-80).map((p: any) => `${p.judul}${p.sub ? ` — ${p.sub}` : ''}`); } catch { /* belum ada */ }
+        if (!berita.length) return { bahan: [], tgl, kosong: 'Belum ada berita terbaru dari Knowledge Reels.' };
+        const isi = await bahanObrolan(crm, n, berita, d.tanya);
+        crm.data.bahan[n.id] = { tgl, isi }; crm.simpan();
+        return { bahan: isi, tgl };
     }));
 
     /* ── Penjaga chat: tautan otomatis, waktu kontak, contoh gaya, analisis & balasan otomatis ── */
@@ -183,7 +262,7 @@ export function pasangCrm(d: DepsCrm) {
         try {
             const hasil = await analisisChat(crm, n, chat, d.tanya);
             analisis[n.id] = { at: Date.now(), untuk: last.id, hasil }; simpanAnalisis();
-            for (const t of hasil.tangkap) crm.tambahUsulan({ nasabahId: n.id, jenis: t.jenis as any, isi: t.data || {}, ringkas: t.ringkas, dari: 'chat' });
+            tangkapKeUsulan(n, hasil);
             // Balasan otomatis: hanya kalau Pak Rico menyalakan untuk nasabah ini, pesan ringan, jam kerja. Jeda 90 detik (bisa dibatalkan).
             if (n.otomatis && hasil.ringan && hasil.otomatis && jamKerja()) {
                 const terbaru = ambilChat(dataDir, jid, 1)[0];

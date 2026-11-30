@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { apiPost } from '../../kantor/connection';
+import { apiGet, apiPost } from '../../kantor/connection';
 import { Ikon } from '../../components/Ikon';
 import { konfirmasi } from '../../components/Konfirmasi';
 import { useKembali } from '../../kantor/kembali';
-import { DataCrm, Nasabah, Keluarga, KATEGORI, KELOMPOK, Kelompok, masukKelompok, LabelKelompok, TAHAP, Avatar, TitikKontak, TombolFoto, Lembar, Kosong, sejak, useFoto, tglPendek, jamDari } from './data';
+import { KartuUcapan } from './Kartu';
+import { DataCrm, Nasabah, Keluarga, NAMA_HARI_RAYA, tglPanjang, KATEGORI, KELOMPOK, Kelompok, masukKelompok, LabelKelompok, TAHAP, Avatar, TitikKontak, TombolFoto, Lembar, Kosong, sejak, useFoto, tglPendek, jamDari } from './data';
 import { PetaSurya } from './Kerja';
 
 /* ── Daftar nasabah ─────────────────────────────────────── */
@@ -90,6 +91,11 @@ export function FormNasabah({ awal, onTutup, onSimpan, daftar }: { awal?: Partia
                 <label className="cr-f lebar"><span>Dikenalkan oleh nasabah (opsional)</span><select className="select" value={f.kenalLewat || ''} onChange={(e) => set('kenalLewat', e.target.value)}><option value="">—</option>{(daftar || []).filter((x) => x.id !== f.id).map((x) => <option key={x.id} value={x.id}>{x.nama}</option>)}</select><small>Otomatis tercatat di peta relasi sebagai "direferensikan oleh".</small></label>
                 <label className="cr-f"><span>Ulang tahun</span><input className="input" type="date" value={f.ultah || ''} onChange={(e) => set('ultah', e.target.value)} /></label>
                 <label className="cr-f"><span>Enaknya dikunjungi</span><input className="input" placeholder="mis. sore, Sabtu pagi" value={f.jamKunjung || ''} onChange={(e) => set('jamKunjung', e.target.value)} /></label>
+                <label className="cr-f"><span>Jadi nasabah sejak</span><input className="input" type="date" value={f.sejakNasabah || ''} onChange={(e) => set('sejakNasabah', e.target.value)} /></label>
+                <label className="cr-f"><span>Tanggal menikah</span><input className="input" type="date" value={f.tglNikah || ''} onChange={(e) => set('tglNikah', e.target.value)} /></label>
+                <label className="cr-f"><span>Usaha berdiri sejak</span><input className="input" type="date" value={f.tglUsaha || ''} onChange={(e) => set('tglUsaha', e.target.value)} /></label>
+                <div className="cr-f"><span>Hari raya yang dirayakan</span><div className="cr-chip kecil">{Object.entries(NAMA_HARI_RAYA).map(([k, v]) => { const on = (f.hariRaya || []).includes(k); return <button type="button" key={k} className={on ? 'on' : ''} onClick={() => set('hariRaya', on ? f.hariRaya.filter((x: string) => x !== k) : [...(f.hariRaya || []), k])}>{v}</button>; })}</div></div>
+                <label className="cr-f lebar"><span>Kesukaan</span><input className="input" placeholder="mis. kopi susu gula aren, tidak makan pedas, fans Persib" value={f.kesukaan || ''} onChange={(e) => set('kesukaan', e.target.value)} /></label>
                 <label className="cr-f lebar"><span>Hobi (pisahkan koma)</span><input className="input" placeholder="padel, golf, mancing" value={f.hobiTeks} onChange={(e) => set('hobiTeks', e.target.value)} /></label>
                 <label className="cr-f lebar"><span>Alamat</span><input className="input" value={f.alamat || ''} onChange={(e) => set('alamat', e.target.value)} /></label>
                 <div className="cr-f lebar cr-lokasi"><span>Titik lokasi</span><div><b className="mono">{f.lat != null ? `${f.lat}, ${f.lng}` : 'belum ada'}</b><button className="btn" type="button" onClick={lokasiSaya}><Ikon n="map-pin" /> Pakai lokasi saya</button>{f.lat != null && <button className="btn" type="button" onClick={() => setF((x: any) => ({ ...x, lat: '', lng: '' }))}>Hapus</button>}</div><small>Dipakai untuk rute & jarak tempuh. Tidak dikirim ke AI.</small></div>
@@ -169,6 +175,11 @@ export function ProfilNasabah({ id, d, muat, onTutup, keChat, edit, janjian, che
                             <dt>WhatsApp</dt><dd className="mono">{n.wa || '–'}</dd>
                             <dt>Alamat</dt><dd>{n.alamat || '–'}{n.lat != null && <a className="cr-link" href={`https://www.google.com/maps/dir/?api=1&destination=${n.lat},${n.lng}`} target="_blank" rel="noreferrer"> · rute</a>}</dd>
                             <dt>Enaknya ditemui</dt><dd>{n.jamKunjung || '–'}</dd>
+                            {n.kesukaan && <><dt>Kesukaan</dt><dd>{n.kesukaan}</dd></>}
+                            <dt>Nasabah sejak</dt><dd>{tglPanjang(n.sejakNasabah)}</dd>
+                            {n.tglNikah && <><dt>Menikah</dt><dd>{tglPanjang(n.tglNikah)}</dd></>}
+                            {n.tglUsaha && <><dt>Usaha berdiri</dt><dd>{tglPanjang(n.tglUsaha)}</dd></>}
+                            {!!n.hariRaya?.length && <><dt>Hari raya</dt><dd>{n.hariRaya.map((h) => NAMA_HARI_RAYA[h]).join(', ')}</dd></>}
                             <dt>Hobi</dt><dd>{n.hobi.length ? n.hobi.map((h) => <span key={h} className="cr-pil">{h}</span>) : '–'}</dd>
                             {!!n.minat?.length && <><dt>Minat</dt><dd>{n.minat.map((h) => <span key={h} className="cr-pil biru">{h}</span>)}</dd></>}
                         </dl>
@@ -201,6 +212,8 @@ export function ProfilNasabah({ id, d, muat, onTutup, keChat, edit, janjian, che
                         {relasi.map((r, i) => <div key={i} className="cr-mini"><b>{r.n?.nama || r.ke.replace(/^~/, '')}</b><span>{r.jenis}</span></div>)}
                         {balik.map((x) => <div key={x.id} className="cr-mini"><b>{x.nama}</b><span>{x.relasi.find((r) => r.ke === n.id)?.jenis}</span></div>)}
                     </section>
+                    <BahanObrolan n={n} />
+                    <MomenHadiah n={n} muat={muat} />
                     {n.catatan && <section className="cr-blok lebar"><h4>Catatan</h4><p className="cr-catatan">{n.catatan}</p></section>}
                     <section className="cr-blok lebar">
                         <h4><Ikon n="lock" /> Brankas <small>KTP & rekening · terenkripsi, tidak dibaca AI</small></h4>
@@ -210,6 +223,8 @@ export function ProfilNasabah({ id, d, muat, onTutup, keChat, edit, janjian, che
                         </div>
                     </section>
                     <section className="cr-blok lebar cr-pengaturan">
+                        <label className="cr-saklar"><input type="checkbox" checked={!!n.ultahOtomatis} onChange={(e) => void ubahLangsung({ ultahOtomatis: e.target.checked })} /><span><b>Ucapan otomatis</b><small>Ulang tahun, hari raya, ulang tahun jadi nasabah, pernikahan & usaha — dikirim 07.30 WIB dengan jeda 10 menit untuk dibatalkan. Kalau mati, tetap disiapkan sebagai draf satu ketuk.</small></span></label>
+                        {n.ultahOtomatis && <label className="cr-saklar kecil sub"><input type="checkbox" checked={!!n.ultahKeluarga} onChange={(e) => void ubahLangsung({ ultahKeluarga: e.target.checked })} /><span>Termasuk ulang tahun keluarganya</span></label>}
                         <label className="cr-saklar"><input type="checkbox" checked={!!n.otomatis} onChange={(e) => void ubahLangsung({ otomatis: e.target.checked })} /><span><b>Balasan otomatis untuk chat ringan</b><small>Salam, terima kasih, konfirmasi janji, FAQ "boleh otomatis". Angka, keluhan & hal penting tetap ke Bapak. Ada jeda 90 detik untuk dibatalkan.</small></span></label>
                         <button className="cr-link bahaya" onClick={async () => { if (await konfirmasi(`Hapus ${n.nama} beserta peluang, proses, kunjungan & brankasnya? Tidak bisa dibatalkan.`, { ok: 'Hapus', bahaya: true })) { await apiPost(`/api/kantor/crm/nasabah/${n.id}/hapus`, {}); onTutup(); muat(); } }}>Hapus nasabah</button>
                     </section>
@@ -263,5 +278,55 @@ function BrankasLembar({ n, adaPin, onTutup, muat }: { n: Nasabah; adaPin: boole
             )}
             {err && <div className="error">{err}</div>}
         </Lembar>
+    );
+}
+
+/** Bahan obrolan hari ini dari berita kantor yang relevan dengan nasabah. */
+export function BahanObrolan({ n }: { n: Nasabah }) {
+    const [x, setX] = useState<{ bahan: Array<{ judul: string; kaitan: string; sapa: string }>; kosong?: string } | null>(null);
+    const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+    const ambil = async (paksa = false) => { setBusy(true); setErr(''); try { setX(await apiGet<any>(`/api/kantor/crm/bahan/${n.id}${paksa ? '?paksa=1' : ''}`)); } catch (e: any) { setErr(String(e.message || e)); } setBusy(false); };
+    return (
+        <section className="cr-blok lebar">
+            <h4><Ikon n="newspaper" /> Bahan obrolan hari ini <small>dari berita kantor, sesuai hobi & usahanya</small>{x && <button className="cr-link" disabled={busy} onClick={() => void ambil(true)}>Cari ulang</button>}</h4>
+            {!x && !busy && <button className="btn" onClick={() => void ambil()}>Cari bahan obrolan</button>}
+            {busy && <div className="cr-usulan-skel kolom"><i /><i /></div>}
+            {x && !busy && (x.bahan.length ? x.bahan.map((b, i) => <div key={i} className="cr-bahan"><b>{b.judul}</b><small>{b.kaitan}</small><p>"{b.sapa}"</p></div>) : <p className="cr-redup">{x.kosong || 'Tidak ada berita yang relevan hari ini.'}</p>)}
+            {err && <div className="error">{err}</div>}
+        </section>
+    );
+}
+
+/** Riwayat ucapan & pelacak hadiah. */
+function MomenHadiah({ n, muat }: { n: Nasabah; muat: () => void }) {
+    const [tambah, setTambah] = useState(false);
+    const [h, setH] = useState({ tgl: new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10), barang: '', catatan: '' });
+    const [kartu, setKartu] = useState(false);
+    const hadiah = [...(n.hadiah || [])].sort((a, b) => b.tgl.localeCompare(a.tgl));
+    const ucapan = [...(n.riwayatUcapan || [])].reverse().slice(0, 4);
+    const simpan = async (list: any[]) => { await apiPost('/api/kantor/crm/nasabah', { id: n.id, hadiah: list }); muat(); };
+    return (
+        <section className="cr-blok lebar">
+            <h4><Ikon n="gift" /> Momen &amp; hadiah <button className="cr-link" onClick={() => setKartu(true)}>Buat kartu ucapan</button></h4>
+            <div className="cr-momen">
+                <div>
+                    <h5>Ucapan terakhir</h5>
+                    {ucapan.length ? ucapan.map((u, i) => <div key={i} className="cr-mini"><b>{new Date(u.at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}</b><span>{u.teks.slice(0, 90)}{u.teks.length > 90 ? '…' : ''} · {u.cara}</span></div>) : <p className="cr-redup">Belum ada ucapan tercatat.</p>}
+                </div>
+                <div>
+                    <h5>Hadiah {n.prioritas && <small>nasabah Prioritas</small>}</h5>
+                    {hadiah.length ? hadiah.map((x) => <div key={x.id} className="cr-mini"><b>{tglPanjang(x.tgl)}</b><span>{x.barang}{x.catatan ? ` · ${x.catatan}` : ''}</span><button className="cr-link bahaya" onClick={() => void simpan((n.hadiah || []).filter((y) => y.id !== x.id))}>Hapus</button></div>) : <p className="cr-redup">Belum ada hadiah tercatat.</p>}
+                    {tambah ? (
+                        <div className="cr-hadiah-f">
+                            <input className="input" type="date" value={h.tgl} onChange={(e) => setH({ ...h, tgl: e.target.value })} />
+                            <input className="input" placeholder="Hadiah, mis. parsel lebaran" value={h.barang} onChange={(e) => setH({ ...h, barang: e.target.value })} />
+                            <input className="input" placeholder="Catatan (opsional)" value={h.catatan} onChange={(e) => setH({ ...h, catatan: e.target.value })} />
+                            <div><button className="btn" onClick={() => setTambah(false)}>Batal</button><button className="btn primary" disabled={!h.barang.trim()} onClick={async () => { await simpan([...(n.hadiah || []), { ...h }]); setTambah(false); setH({ ...h, barang: '', catatan: '' }); }}>Simpan</button></div>
+                        </div>
+                    ) : <button className="ang-tambah" onClick={() => setTambah(true)}><Ikon n="plus" /> Catat hadiah</button>}
+                </div>
+            </div>
+            {kartu && <KartuUcapan n={n} onTutup={() => setKartu(false)} />}
+        </section>
     );
 }

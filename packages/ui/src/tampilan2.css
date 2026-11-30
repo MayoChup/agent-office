@@ -536,3 +536,21 @@
   .cr-hal-isi .cr-det-aksi { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cr-hal-isi .cr-det-h { flex-direction: column; align-items: flex-start; }
 }
+/* CRM · sentuhan personal */
+.cr-bahan { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line); }
+.cr-bahan:first-of-type { border-top: 0; }
+.cr-bahan b { font-size: 13.5px; } .cr-bahan small { color: var(--muted); font-size: 12px; } .cr-bahan p { margin: 4px 0 0; font-size: 13px; color: var(--accent); }
+.cr-momen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.cr-momen h5 { margin: 0 0 6px; font-size: 12.5px; color: var(--muted); font-weight: 500; display: flex; gap: 8px; } .cr-momen h5 small { color: #ecc27a; }
+.cr-momen > div { display: flex; flex-direction: column; gap: 6px; }
+.cr-hadiah-f { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 12px; background: var(--naik); }
+.cr-hadiah-f .input { height: 38px; } .cr-hadiah-f > div { display: flex; gap: 6px; justify-content: flex-end; } .cr-hadiah-f .btn { height: 34px; }
+.cr-saklar.sub { margin-left: 30px; }
+.cr-tangkap.ucapan { border-color: rgba(226, 165, 58, 0.4); background: rgba(226, 165, 58, 0.06); }
+.cr-tangkap.ucapan small { color: #ecc27a; }
+.cr-tangkap textarea { width: 100%; font-size: 13.5px; line-height: 19px; }
+.cr-tangkap > div .btn { display: inline-flex; gap: 6px; align-items: center; }
+.cr-kartu-ucap { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.cr-kartu-pratinjau img { width: 100%; border-radius: 16px; display: block; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); }
+.cr-baris.tipis .cr-pil { flex: none; font-style: normal; }
+@media (max-width: 767px) { .cr-momen, .cr-kartu-ucap { grid-template-columns: minmax(0, 1fr); } .cr-kartu-pratinjau img { max-width: 320px; margin: 0 auto; } }

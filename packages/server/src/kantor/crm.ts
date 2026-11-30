@@ -17,6 +17,8 @@ export interface Nasabah {
     id: string; nama: string; panggilan?: string; jenis: Jenis; segmen: Segmen;
     kategori: Kategori; prioritas: boolean; bidangUsaha?: string; kenalDari?: string; kenalLewat?: string;
     ringkasan?: { teks: string; at: number; sampai: string };
+    ultahOtomatis?: boolean; ultahKeluarga?: boolean;
+    hariRaya?: string[]; sejakNasabah?: string; tglNikah?: string; tglUsaha?: string; kesukaan?: string; hadiah?: Array<{ id: string; tgl: string; barang: string; catatan?: string }>; riwayatUcapan?: Array<{ tahun: number; untuk: string; teks: string; at: number; cara: 'otomatis' | 'draf' }>;
     wa?: string; jid?: string; pekerjaan?: string; kantor?: string; ultah?: string;
     alamat?: string; lat?: number; lng?: number; foto?: string;
     hobi: string[]; keluarga: Keluarga[]; relasi: Relasi[]; produk: string[];
@@ -28,13 +30,13 @@ export interface Nasabah {
 }
 export interface Peluang { id: string; nasabahId: string; produk: string; tahap: TahapPeluang; nilai?: number; catatan?: string; dibuat: number; diubah: number; alasan?: string }
 export type TahapPeluang = 'prospek' | 'dihubungi' | 'presentasi' | 'negosiasi' | 'closing' | 'batal';
-export interface Proses { id: string; nasabahId: string; produk: string; tahap: number; tahapList: string[]; batasHari: number[]; dokumen: Record<string, boolean>; mulai: number; riwayat: Array<{ tahap: number; at: number }>; catatan?: string; selesai?: number }
+export interface Proses { cekKepuasan?: boolean; id: string; nasabahId: string; produk: string; tahap: number; tahapList: string[]; batasHari: number[]; dokumen: Record<string, boolean>; mulai: number; riwayat: Array<{ tahap: number; at: number }>; catatan?: string; selesai?: number }
 export interface Kunjungan { id: string; nasabahId: string; at: number; lat?: number; lng?: number; catatan?: string; foto: string[]; hasil?: string }
 export interface Janji { id: string; nasabahId?: string; judul: string; mulai: string; menit: number; tempat?: string; lat?: number; lng?: number; status: 'rencana' | 'selesai' | 'batal'; catatan?: string; dariChat?: boolean }
 export interface Produk { id: string; nama: string; kelompok: string; untuk: string; poin: string[]; tahap: string[]; batasHari: number[]; dokumen: string[]; larangan?: string[]; faq?: Array<{ q: string; a: string; otomatis?: boolean }> }
 export interface Event { id: string; judul: string; tanggal: string; tempat?: string; kuota?: number; saring: { hobi?: string[]; segmen?: Segmen[] }; undangan: Record<string, 'diundang' | 'ikut' | 'tidak' | 'hadir'>; catatan?: string; dibuat: number }
-export interface Usulan { id: string; nasabahId: string; jenis: 'catatan' | 'hobi' | 'keluarga' | 'janji' | 'minat' | 'keluhan' | 'proses' | 'produk'; isi: any; ringkas: string; dari: string; at: number }
-export interface DataCrm { nasabah: Nasabah[]; peluang: Peluang[]; proses: Proses[]; kunjungan: Kunjungan[]; janji: Janji[]; produk: Produk[]; event: Event[]; usulan: Usulan[]; gaya: { contoh: Array<{ usul?: string; kirim: string; at: number }>; catatan: string }; jarak: Record<Segmen, number> }
+export interface Usulan { id: string; nasabahId: string; jenis: 'catatan' | 'hobi' | 'keluarga' | 'janji' | 'minat' | 'keluhan' | 'proses' | 'produk' | 'ucapan'; isi: any; ringkas: string; dari: string; at: number }
+export interface DataCrm { nasabah: Nasabah[]; peluang: Peluang[]; proses: Proses[]; kunjungan: Kunjungan[]; janji: Janji[]; produk: Produk[]; event: Event[]; usulan: Usulan[]; gaya: { contoh: Array<{ usul?: string; kirim: string; at: number }>; catatan: string }; jarak: Record<Segmen, number>; hariRaya: Record<string, string[]>; bahan: Record<string, { tgl: string; isi: Array<{ judul: string; kaitan: string; sapa: string }> }> }
 
 /** Katalog awal produk funding & transaksi (bisa diubah Pak Rico). Isi poin bersifat umum; detail resmi dari Pustaka produk. */
 const PRODUK_AWAL: Produk[] = [
@@ -52,7 +54,10 @@ const PRODUK_AWAL: Produk[] = [
     { id: 'payroll', nama: 'Payroll perusahaan', kelompok: 'Funding', untuk: 'Perusahaan dengan karyawan', poin: ['Gaji karyawan lewat Mandiri', 'Karyawan dapat rekening & Livin'], tahap: ['Didata', 'Kenalan', 'Presentasi', 'Proposal', 'PKS', 'Payroll jalan'], batasHari: [7, 7, 7, 14, 14, 30], dokumen: ['Data perusahaan', 'Data karyawan', 'PKS'] },
 ];
 
-const BAWAAN: DataCrm = { nasabah: [], peluang: [], proses: [], kunjungan: [], janji: [], produk: PRODUK_AWAL, event: [], usulan: [], gaya: { contoh: [], catatan: '' }, jarak: { prioritas: 14, aktif: 30, prospek: 7 } };
+/** Perkiraan tanggal hari raya (bisa dikoreksi di Pengaturan CRM — tanggal resmi bisa bergeser 1 hari). */
+export const NAMA_HARI_RAYA: Record<string, string> = { idulfitri: 'Idulfitri', iduladha: 'Iduladha', natal: 'Natal', imlek: 'Imlek', nyepi: 'Nyepi', waisak: 'Waisak', tahunbaru: 'Tahun Baru' };
+export const HARI_RAYA_AWAL: Record<string, string[]> = { natal: ['2026-12-25', '2027-12-25'], tahunbaru: ['2027-01-01', '2028-01-01'], imlek: ['2027-02-06'], nyepi: ['2027-03-08'], idulfitri: ['2027-03-10'], iduladha: ['2027-05-17'], waisak: ['2027-05-20'] };
+const BAWAAN: DataCrm = { nasabah: [], peluang: [], proses: [], kunjungan: [], janji: [], produk: PRODUK_AWAL, event: [], usulan: [], gaya: { contoh: [], catatan: '' }, jarak: { prioritas: 14, aktif: 30, prospek: 7 }, hariRaya: HARI_RAYA_AWAL, bahan: {} };
 export const idBaru = (p: string) => `${p}${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`;
 const str = (v: any, n = 200) => (v == null ? undefined : String(v).replace(/\s+/g, ' ').trim().slice(0, n) || undefined);
 const arr = (v: any, n = 40) => (Array.isArray(v) ? v.map((x) => String(x).trim().slice(0, 60)).filter(Boolean).slice(0, n) : []);
@@ -67,6 +72,8 @@ export class CrmStore {
         fs.mkdirSync(path.dirname(this.file), { recursive: true });
         try { this.d = { ...BAWAAN, ...JSON.parse(fs.readFileSync(this.file, 'utf8')) }; } catch { this.d = JSON.parse(JSON.stringify(BAWAAN)); }
         if (!this.d.produk?.length) this.d.produk = PRODUK_AWAL;
+        if (!this.d.hariRaya) this.d.hariRaya = HARI_RAYA_AWAL;
+        if (!this.d.bahan) this.d.bahan = {};
         // Migrasi: segmen lama → kategori + prioritas.
         for (const n of this.d.nasabah) {
             if (!n.kategori) n.kategori = n.jenis === 'perorangan' ? 'individu' : 'pebisnis';
@@ -109,6 +116,13 @@ export class CrmStore {
             sensitif: pakai('sensitif', () => sensorAngka(str(x.sensitif, 500)), undefined),
             gayaSapa: pakai('gayaSapa', () => str(x.gayaSapa, 120), undefined), otomatis: pakai('otomatis', () => !!x.otomatis, false),
             jamKunjung: pakai('jamKunjung', () => str(x.jamKunjung, 60), undefined),
+            hariRaya: pakai('hariRaya', () => arr(x.hariRaya, 8).filter((h) => h in NAMA_HARI_RAYA), undefined),
+            sejakNasabah: pakai('sejakNasabah', () => (/^\d{4}-\d{2}-\d{2}$/.test(String(x.sejakNasabah || '')) ? String(x.sejakNasabah) : undefined), lama ? undefined : new Date(now + 7 * 3600_000).toISOString().slice(0, 10)),
+            tglNikah: pakai('tglNikah', () => (/^\d{4}-\d{2}-\d{2}$/.test(String(x.tglNikah || '')) ? String(x.tglNikah) : undefined), undefined),
+            tglUsaha: pakai('tglUsaha', () => (/^\d{4}-\d{2}-\d{2}$/.test(String(x.tglUsaha || '')) ? String(x.tglUsaha) : undefined), undefined),
+            kesukaan: pakai('kesukaan', () => str(x.kesukaan, 300), undefined),
+            hadiah: pakai('hadiah', () => (Array.isArray(x.hadiah) ? x.hadiah.map((h: any) => ({ id: str(h?.id, 30) || idBaru('h'), tgl: str(h?.tgl, 10) || '', barang: str(h?.barang, 100) || '', catatan: str(h?.catatan, 200) })).filter((h: any) => h.barang).slice(-50) : []), undefined),
+            ultahOtomatis: pakai('ultahOtomatis', () => !!x.ultahOtomatis, false), ultahKeluarga: pakai('ultahKeluarga', () => !!x.ultahKeluarga, false), riwayatUcapan: lama?.riwayatUcapan,
             terakhirChat: lama?.terakhirChat, terakhirKunjungan: lama?.terakhirKunjungan,
             diubah: now,
         };

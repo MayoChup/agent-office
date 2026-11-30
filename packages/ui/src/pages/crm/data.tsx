@@ -3,6 +3,8 @@ import { apiBlob, apiPost } from '../../kantor/connection';
 import { Ikon } from '../../components/Ikon';
 
 export type Segmen = 'prioritas' | 'aktif' | 'prospek';
+export const NAMA_HARI_RAYA: Record<string, string> = { idulfitri: 'Idulfitri', iduladha: 'Iduladha', natal: 'Natal', imlek: 'Imlek', nyepi: 'Nyepi', waisak: 'Waisak', tahunbaru: 'Tahun Baru' };
+export const tglPanjang = (t?: string) => (t ? new Date(`${t.slice(0, 10)}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '–');
 export type Kategori = 'pebisnis' | 'payroll' | 'individu';
 export const KATEGORI: Record<Kategori, string> = { pebisnis: 'Pebisnis', payroll: 'Payroll', individu: 'Individu' };
 /** Kelompok untuk saringan: Prioritas bisa bersamaan dengan kategori lain. */
@@ -13,7 +15,8 @@ export interface Keluarga { nama: string; hubungan: string; ultah?: string; cata
 export interface Kontak { hChat: number | null; hKunjung: number | null; chat: 'hijau' | 'kuning' | 'merah'; kunjung: 'hijau' | 'kuning' | 'merah'; batas: number }
 export interface Nasabah {
     id: string; nama: string; panggilan?: string; jenis: 'perorangan' | 'usaha' | 'perusahaan'; segmen: Segmen; wa?: string; jid?: string;
-    kategori: Kategori; prioritas: boolean; bidangUsaha?: string; kenalDari?: string; kenalLewat?: string; ringkasan?: { teks: string; at: number; sampai: string };
+    kategori: Kategori; prioritas: boolean; ultahOtomatis?: boolean; ultahKeluarga?: boolean; riwayatUcapan?: Array<{ tahun: number; untuk: string; teks: string; at: number; cara: 'otomatis' | 'draf' }>;
+    hariRaya?: string[]; sejakNasabah?: string; tglNikah?: string; tglUsaha?: string; kesukaan?: string; hadiah?: Array<{ id: string; tgl: string; barang: string; catatan?: string }>; bidangUsaha?: string; kenalDari?: string; kenalLewat?: string; ringkasan?: { teks: string; at: number; sampai: string };
     pekerjaan?: string; kantor?: string; ultah?: string; alamat?: string; lat?: number; lng?: number; foto?: string;
     hobi: string[]; keluarga: Keluarga[]; relasi: Array<{ ke: string; jenis: string }>; produk: string[]; catatan?: string; minat?: string[]; sensitif?: string;
     gayaSapa?: string; otomatis?: boolean; jamKunjung?: string; terakhirChat?: number; terakhirKunjungan?: number; kontak: Kontak;
@@ -27,7 +30,7 @@ export interface Janji { id: string; nasabahId?: string; judul: string; mulai: s
 export interface Produk { id: string; nama: string; kelompok: string; untuk: string; poin: string[]; tahap: string[]; batasHari: number[]; dokumen: string[]; larangan?: string[]; faq?: Array<{ q: string; a: string; otomatis?: boolean }> }
 export interface EventCrm { id: string; judul: string; tanggal: string; tempat?: string; kuota?: number; saring: { hobi?: string[]; segmen?: string[] }; undangan: Record<string, 'diundang' | 'ikut' | 'tidak' | 'hadir'>; catatan?: string }
 export interface Usulan { id: string; nasabahId: string; jenis: string; isi: any; ringkas: string; dari: string; at: number }
-export interface DataCrm { nasabah: Nasabah[]; peluang: Peluang[]; proses: Proses[]; kunjungan: Kunjungan[]; janji: Janji[]; produk: Produk[]; event: EventCrm[]; usulan: Usulan[]; jarak: Record<Segmen, number>; gaya: { catatan: string; jumlahContoh: number }; waTersambung: boolean; pinBrankas: boolean }
+export interface DataCrm { nasabah: Nasabah[]; peluang: Peluang[]; proses: Proses[]; kunjungan: Kunjungan[]; janji: Janji[]; produk: Produk[]; event: EventCrm[]; usulan: Usulan[]; jarak: Record<Segmen, number>; hariRaya: Record<string, string[]>; gaya: { catatan: string; jumlahContoh: number }; waTersambung: boolean; pinBrankas: boolean }
 
 export const TAHAP: Array<{ k: TahapPeluang; label: string }> = [{ k: 'prospek', label: 'Prospek' }, { k: 'dihubungi', label: 'Dihubungi' }, { k: 'presentasi', label: 'Presentasi' }, { k: 'negosiasi', label: 'Negosiasi' }, { k: 'closing', label: 'Closing' }];
 export const SEGMEN: Record<Segmen, string> = { prioritas: 'Prioritas', aktif: 'Pebisnis & payroll', prospek: 'Individu' };

@@ -4,7 +4,8 @@ import { useApi } from '../../kantor/api';
 import { useInterval } from '../../kantor/aktif';
 import { Ikon } from '../../components/Ikon';
 import { DataCrm, Nasabah, Usulan, Avatar, Kosong, waktuChat, sejak, KATEGORI, tglPendek, jamDari, Lembar } from './data';
-import { ProfilNasabah } from './Nasabah';
+import { ProfilNasabah, BahanObrolan } from './Nasabah';
+import { KartuUcapan } from './Kartu';
 export interface AksiNasabah { edit: (n: Nasabah) => void; janjian: (n: Nasabah) => void; checkin: (n: Nasabah) => void; keRelasi: (id: string) => void }
 
 interface ItemChat { jid: string; nama: string; terakhir: { teks: string; waktu: number; dariSaya: boolean }; belumDibalas: boolean; nasabahId: string | null; namaNasabah: string | null; foto: string | null; segmen: string | null }
@@ -180,7 +181,7 @@ function TungguKirim({ m, onBatal }: { m: Menunggu; onBatal: () => void }) {
     );
 }
 
-const LABEL_U: Record<string, string> = { janji: 'Janji ketemu', hobi: 'Hobi', keluarga: 'Keluarga', minat: 'Minat produk', keluhan: 'Keluhan', proses: 'Proses', catatan: 'Catatan', produk: 'Produk' };
+const LABEL_U: Record<string, string> = { ucapan: 'Ucapan', janji: 'Janji ketemu', hobi: 'Hobi', keluarga: 'Keluarga', minat: 'Minat produk', keluhan: 'Keluhan', proses: 'Proses', catatan: 'Catatan', produk: 'Produk' };
 /** Tampilkan **tebal** dari ringkasan AI. */
 function Tebal({ t }: { t: string }) { return <>{t.split('\n').filter((l) => l.trim()).map((l, i) => <p key={i}>{l.split(/(\*\*[^*]+\*\*)/).map((x, j) => (x.startsWith('**') ? <b key={j}>{x.slice(2, -2)}</b> : x))}</p>)}</>; }
 
@@ -197,6 +198,8 @@ function HalRingkas({ n, jid, jumlah, sejakT, muat }: { n: Nasabah; jid: string;
             {!busy && !n.ringkasan && !jumlah && <p className="cr-redup">Belum ada percakapan untuk diringkas.</p>}
             <button className="btn" disabled={busy || !jumlah} onClick={() => void perbarui()}><Ikon n="refresh-cw" /> {busy ? 'Meringkas…' : 'Perbarui ringkasan'}</button>
             {err && <div className="error">{err}</div>}
+            {n.kesukaan && <p className="cr-catatan-kecil"><Ikon n="heart" /> Kesukaan: {n.kesukaan}</p>}
+            <BahanObrolan n={n} />
         </div>
     );
 }
@@ -207,7 +210,8 @@ function HalSetuju({ usulan, menunggu, analisis, n, muat }: { usulan: Usulan[]; 
         <div className="cr-hal-blok">
             {!usulan.length && !oto.length && <Kosong ikon="circle-check" judul="Tidak ada yang perlu disetujui" teks="Janji, info pribadi, dan minat produk yang tertangkap dari chat akan muncul di sini." />}
             {oto.map((m) => <div key={m.id} className="cr-tangkap"><small>Balasan otomatis menunggu</small><p>"{m.teks}"</p><div><button className="btn" onClick={async () => { await apiPost(`/api/kantor/crm/kirim/${m.id}/batal`, {}); muat(); }}>Batalkan</button></div></div>)}
-            {usulan.map((u) => (
+            {usulan.filter((u) => u.jenis === 'ucapan').map((u) => <KartuUcapanUsul key={u.id} u={u} n={n} muat={muat} />)}
+            {usulan.filter((u) => u.jenis !== 'ucapan').map((u) => (
                 <div key={u.id} className={`cr-tangkap ${u.jenis}`}>
                     <small>{LABEL_U[u.jenis] || u.jenis}</small><p>{u.ringkas}</p>
                     {u.jenis === 'janji' && u.isi?.mulai && <p className="cr-redup">{tglPendek(u.isi.mulai)} · {jamDari(u.isi.mulai)}{u.isi.tempat ? ` · ${u.isi.tempat}` : ''}</p>}
@@ -215,6 +219,22 @@ function HalSetuju({ usulan, menunggu, analisis, n, muat }: { usulan: Usulan[]; 
                 </div>
             ))}
             {analisis && !analisis.ringan && analisis.alasanTidakOtomatis && n.otomatis && <p className="cr-catatan-kecil"><Ikon n="hand" /> Pesan terakhir tidak dibalas otomatis: {analisis.alasanTidakOtomatis}</p>}
+        </div>
+    );
+}
+/** Draf ucapan (ultah, hari raya, terima kasih, momen…) — bisa diubah, kirim satu ketuk, atau jadikan kartu bergambar. */
+export function KartuUcapanUsul({ u, n, muat }: { u: Usulan; n: Nasabah; muat: () => void }) {
+    const [teks, setTeks] = useState<string>(u.isi?.teks || '');
+    const [kartu, setKartu] = useState(false); const [err, setErr] = useState('');
+    const tema = /^hariraya:imlek/.test(u.isi?.untuk || '') ? 'imlek' : /^hariraya:natal/.test(u.isi?.untuk || '') ? 'natal' : /^hariraya:/.test(u.isi?.untuk || '') ? 'raya' : /^(terimakasih|nasabah|kepuasan):/.test(u.isi?.untuk || '') ? 'terima' : /^nikah:/.test(u.isi?.untuk || '') ? 'anniv' : 'ultah';
+    const aksi = async (terima: boolean) => { setErr(''); try { await apiPost(`/api/kantor/crm/usulan/${u.id}`, { terima, data: { teks } }); muat(); } catch (e: any) { setErr(String(e.message || e)); } };
+    return (
+        <div className="cr-tangkap ucapan">
+            <small>Ucapan · {u.ringkas.replace(' — draf ucapan siap', '')}</small>
+            <textarea className="textarea" rows={3} value={teks} onChange={(e) => setTeks(e.target.value)} />
+            <div><button className="btn" onClick={() => void aksi(false)}>Abaikan</button><button className="btn" onClick={() => setKartu(true)}><Ikon n="image" /> Kartu</button><button className="btn primary" disabled={!teks.trim()} onClick={() => void aksi(true)}>Kirim</button></div>
+            {err && <div className="error">{err}</div>}
+            {kartu && <KartuUcapan n={n} teksAwal={teks} temaAwal={tema as any} onTutup={() => setKartu(false)} />}
         </div>
     );
 }
