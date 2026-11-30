@@ -7,8 +7,9 @@ export function hitungPutusan(x: { label?: string | null; labelFund?: string | n
     const rem: string[] = [];
     if (x.labaHari != null && x.labaHari >= 0 && x.labaHari <= 3) rem.push('laba');
     if (x.rsi != null && x.rsi >= 75) rem.push('rsi');
-    if (x.peluang != null && (x.peluang < 35 || (x.harapan != null && x.harapan < 0))) rem.push('peluang');
-    if (x.stopPct != null && x.stopPct <= -15) rem.push('stop');
+    // Harapan target ★ = harapan terbaik dari semua target; negatif berarti secara historis tidak ada keunggulan.
+    // (Peluang target ★ yang kecil & stop yang jauh BUKAN rem: target realistis dipilih di kartu, ukuran posisi diatur kalkulator.)
+    if (x.harapan != null && x.harapan < 0) rem.push('harapan');
     const pantul = !!x.pantul && !turun(x.labelFund);
     if (pantul) return { putus: x.pantul === 'balik' && !rem.filter((r) => r !== 'rsi').length ? 'masuk' : 'tunggu', rem, pantul };
     return { putus: turun(x.label) ? 'hindari' : naik(x.label) ? (rem.length ? 'tunggu' : 'masuk') : 'tunggu', rem, pantul };

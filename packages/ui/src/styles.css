@@ -4508,6 +4508,8 @@ body.no-office #phaser-container { visibility: hidden; }
 .pt-vonis b { font-size: 26px; font-weight: 600; line-height: 1.15; }
 .pt-masuk .pt-vonis b { color: var(--up); } .pt-tunggu .pt-vonis b { color: #d97706; } .pt-hindari .pt-vonis b { color: var(--down); }
 .pt-vonis > span { font-size: 13.5px; color: var(--muted); }
+.pt-catatan { display: block; color: var(--muted); font-size: 12px; margin-top: 10px; }
+.pt-vonis > span { color: var(--text); }
 .pt-dari { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; } .pt-dari small { color: var(--muted); font-size: 11.5px; }
 .pt-isi { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .pt-blok h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
