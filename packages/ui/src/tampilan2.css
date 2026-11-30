@@ -511,7 +511,7 @@
 .cr-hal-blok { display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
 .cr-hal-blok h5 { margin: 8px 0 0; font-size: 13px; display: flex; gap: 8px; align-items: baseline; } .cr-hal-blok h5 small { color: var(--faint); font-weight: 400; }
 .cr-hal-blok > .btn { align-self: flex-start; height: 38px; display: inline-flex; gap: 8px; align-items: center; }
-.cr-hal-isi .cr-det-grid { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1100px) { .cr-hal-isi .cr-det-grid { grid-template-columns: minmax(0, 1fr); } }
 .cr-hal-isi .cr-det-aksi { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .cr-ringkas { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: var(--bg); }
 .cr-ringkas p { margin: 0 0 8px; font-size: 14px; line-height: 21px; } .cr-ringkas p:last-child { margin: 0; } .cr-ringkas b { color: var(--accent); font-weight: 600; }
