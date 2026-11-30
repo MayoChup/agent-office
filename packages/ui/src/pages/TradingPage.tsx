@@ -33,6 +33,7 @@ import { FaktorKey, ScreenerData } from './trading/types';
 
 import { Ikon } from '../components/Ikon';
 import { Beku } from '../components/Hidup';
+import { setVixKini } from '../kantor/pasarKini';
 const LS_TAB = 'kantor:trading-tab';
 
 const LAPORAN_NAMA: Record<string, string> = { berita: 'Nina · Berita', fundamental: 'Raka · Analis', smartmoney: 'Sari · Smart Money' };
@@ -171,6 +172,7 @@ export function TradingPage() {
         <div className={`pg pg-trading ${tampilSegar ? 'pg-segar' : ''}`} ref={pgRef}>
             <div style={{ minHeight: kunciTinggi || undefined }}>
             {tampilSegar && <div className="pg-segar-pill"><Ikon e="⏳" /> Menghitung ulang sinyal…</div>}
+            {(() => { setVixKini((scData?.pasar?.tape || []).find((t: any) => t.s === '^VIX')?.harga ?? null); return null; })()}
             {scData && (scData.pasar?.tape?.length ?? 0) > 0 && (() => {
                 const isi = [...scData.pasar.tape, ...scData.baris.filter((b) => (data?.watchlist || []).includes(b.s)).map((b) => ({ s: b.s, nama: b.s, harga: b.harga, chg: b.chg1d }))];
                 const item = (t: typeof isi[number], k: string) => (

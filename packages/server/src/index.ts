@@ -2098,7 +2098,7 @@ async function rencanaPagi() {
     const kandidat = ((d.baris || []) as any[]).filter((b) => !dipegang.has(b.s) && b.skor?.semua).map((b) => {
         const pr = b.x?.proyeksi, best = pr?.target?.find((t: any) => t.nama === pr.terbaik);
         const l: any = (laba as any).get?.(b.s);
-        const h = hitungPutusan({ label: b.skor.semua.label, labelFund: b.skor.fundamental?.label, rsi: b.rsi, peluang: best?.peluang ?? null, harapan: best?.harapan ?? null, stopPct: pr?.stop?.pct ?? null, labaHari: l?.tgl ? hariKe(l.tgl) : null, pantul: b.diskon?.tahap || null });
+        const h = hitungPutusan({ label: b.skor.semua.label, labelFund: b.skor.fundamental?.label, rsi: b.rsi, peluang: best?.peluang ?? null, harapan: best?.harapan ?? null, stopPct: pr?.stop?.pct ?? null, labaHari: l?.tgl ? hariKe(l.tgl) : null, pantul: b.diskon?.tahap || null, H: pr?.horizon ?? 20 });
         return { s: b.s, nama: b.nama, putus: h.putus, pantul: h.pantul, label: b.skor.semua.label, skor: b.skor.semua.skor, harga: b.harga, target: best?.harga ?? null, peluang: best?.peluang ?? null, rr: best?.rr ?? null };
     }).filter((x) => x.putus === 'masuk').sort((a, b) => b.skor - a.skor).slice(0, 3);
     const fed = await ambilFedOdds(config.dataDir).then(kalimatFed).catch(() => '');

@@ -5,6 +5,7 @@ import { useAcara, hariLagi } from './Acara';
 import { susunPutusan, HasilSusun } from './Putusan';
 import { kapOf, type Baris, type FaktorKey, type Proyeksi } from './types';
 import { Ikon } from '../../components/Ikon';
+import { vixKini } from '../../kantor/pasarKini';
 import type { DataEkstra, TrenFund } from './HalamanSaham';
 import type { DataCandle } from '../../components/GrafikSaham';
 
@@ -16,7 +17,7 @@ import type { DataCandle } from '../../components/GrafikSaham';
 type Fk = Exclude<FaktorKey, 'semua'>;
 interface SkorF { skor: number; label: string; alasan?: string[] }
 interface Musim { tahun: Array<{ th: number; bulan: Array<number | null> }>; rata: Array<number | null>; naik: Array<number | null>; sumber: string }
-interface Short { persen: number | null; hariTutup: number | null; tingkat: string | null; squeeze: boolean; tgl: string | null }
+interface Short { persen: number | null; hariTutup: number | null; tingkat: string | null; squeeze: boolean; tgl: string | null; ubah?: number | null }
 export interface IsiKartu {
     b: Baris; namaPanjang: string; industri?: string; horizon: number; skor: Partial<Record<'semua' | Fk, SkorF | null>>;
     berita: { n: number; judul: Array<{ t: string; s: number; tgl: string }> } | null; orang: { net: number; beli: number; jual: number; n: number } | null;
@@ -88,7 +89,9 @@ function angka(x: Lengkap) {
     const wh: KV[] = [
         { k: 'CMF', v: b.x?.cmf == null ? '–' : id(b.x.cmf, 2), n: b.x?.cmf == null ? undefined : b.x.cmf > 0.05 ? 'naik' : b.x.cmf < -0.05 ? 'turun' : 'netral' },
         { k: 'OBV', v: b.x?.obv == null ? '–' : b.x.obv > 0 ? 'Naik' : b.x.obv < 0 ? 'Turun' : 'Datar', n: b.x?.obv == null ? undefined : b.x.obv > 0 ? 'naik' : b.x.obv < 0 ? 'turun' : 'netral' },
-        { k: 'Insider beli/jual', v: orang ? `${orang.beli} / ${orang.jual}` : '–', n: orang ? (orang.net > 0 ? 'naik' : orang.net < 0 ? 'turun' : 'netral') : undefined },
+        // Data insider (Form 4) sering kosong → ganti dengan perubahan short interest supaya kotaknya tetap berguna.
+        orang && orang.n ? { k: 'Insider beli/jual', v: `${orang.beli} / ${orang.jual}`, n: orang.net > 0 ? 'naik' : orang.net < 0 ? 'turun' : 'netral' }
+            : { k: 'Short berubah', v: x.short?.ubah == null ? '–' : pct(x.short.ubah), n: x.short?.ubah == null ? undefined : x.short.ubah < 0 ? 'naik' : x.short.ubah > 10 ? 'turun' : 'netral' },
         { k: 'Short % float', v: x.short?.persen == null ? '–' : `${id(x.short.persen, 1)}%`, n: x.short?.persen == null ? undefined : x.short.persen >= 10 ? 'turun' : 'netral' },
         { k: 'Days to cover', v: x.short?.hariTutup == null ? '–' : `${id(x.short.hariTutup, 1)} hari` },
     ];
@@ -254,6 +257,7 @@ function gambar(cv: HTMLCanvasElement, x: Lengkap) {
             xs.slice(0, 3).forEach((t, i) => { const yy = py2 + 136 + geser + i * 28; g.beginPath(); g.arc(xx + 5, yy - 6, 4.5, 0, Math.PI * 2); g.fillStyle = warna; g.fill(); f(17, 400); tulis(potong(t, w - 24), xx + 20, yy, C.teks); });
             if (!xs.length) { f(17); tulis('–', xx, py2 + 136 + geser, C.samar); }
         };
+        if (p.catatan.length && Math.max(p.alasan.length, p.menahan.length) <= 2) { f(16, 400); tulis(potong(`⚠ ${p.catatan.join(' ')}`, wL - 48), xL + 24, bawah - 14, C.kuning); }
         daftar('Alasan', p.alasan, xL + 24, (wL - 72) / 2, C.naik);
         daftar('Yang menahan', p.menahan, xL + 48 + (wL - 72) / 2, (wL - 72) / 2, C.kuning);
     }
@@ -341,16 +345,16 @@ export function TombolKartuSinyal({ isi }: { isi: IsiKartu }) {
     return (
         <>
             <button className="al-tombol" onClick={() => setBuka(true)} title="Gambar ringkasan untuk second opinion"><Ikon n="image" /> <span>Kartu sinyal</span></button>
-            {buka && <LembarKartu onTutup={() => setBuka(false)} data={{ isi, musim, tren, short, candle, laba: acara?.laba?.[s] || null }} />}
+            {buka && <LembarKartu onTutup={() => setBuka(false)} data={{ isi, musim, tren, short, candle, laba: acara?.laba?.[s] || null, makro: acara?.makro || null }} />}
         </>
     );
 }
 
-function LembarKartu({ onTutup, data }: { onTutup: () => void; data: { isi: IsiKartu; musim: Musim | null; tren: TrenFund | null; short: Short | null; candle: DataCandle | null; laba: { tgl: string; waktu?: string } | null } }) {
+function LembarKartu({ onTutup, data }: { onTutup: () => void; data: { isi: IsiKartu; musim: Musim | null; tren: TrenFund | null; short: Short | null; candle: DataCandle | null; laba: { tgl: string; waktu?: string } | null; makro: Array<{ jenis: string; tgl: string; judul: string }> | null } }) {
     const { isi } = data;
     const lengkap: Lengkap = useMemo(() => {
         const harga = (data.candle?.candles || []).filter((c) => (c.sesi || 'reg') === 'reg').map((c) => ({ t: typeof c.t === 'number' ? (c.t < 1e12 ? c.t * 1000 : c.t) : Date.parse(String(c.t)), c: c.c })).filter((c) => Number.isFinite(c.t) && Number.isFinite(c.c));
-        const put = susunPutusan({ horizon: isi.horizon, skor: isi.skor as any, rsi: isi.b.rsi, proyeksi: (isi.b.x?.proyeksi || null) as Proyeksi | null, pantul: isi.pantul, laba: data.laba, tren: data.tren });
+        const put = susunPutusan({ horizon: isi.horizon, skor: isi.skor as any, rsi: isi.b.rsi, proyeksi: (isi.b.x?.proyeksi || null) as Proyeksi | null, pantul: isi.pantul, laba: data.laba, tren: data.tren, vix: vixKini(), makro: data.makro, volX: isi.b.volX, breakout: !!isi.b.sinyal?.breakout52, short: data.short });
         return { isi, put, musim: data.musim, tren: data.tren, short: data.short, harga, laba: data.laba, waktu: new Date() };
     }, []);
     const cv = useRef<HTMLCanvasElement | null>(null);
