@@ -26,18 +26,18 @@ export function targetRealistis(p: Proyeksi | null | undefined): Target | undefi
     return ok[0] || p.target.find((t) => t.nama === p.terbaik);
 }
 
-/** Kartu Putusan: satu kesimpulan + kapan masuk, alasan singkat, yang menahan, dan rencana. */
-export function Putusan({ s, harga, horizon, skor, rsi, proyeksi, onPegang, dipegang, pantul }: {
+/** Hitungan Putusan (dipakai kartu Putusan & Kartu sinyal supaya isinya selalu sama). */
+export interface HasilSusun { putus: 'masuk' | 'tunggu' | 'hindari'; J: [string, string]; kapan: string; alasan: string[]; menahan: string[]; tgt: Target | undefined; catatan: string[]; modePantul: boolean; gaya: string }
+export function susunPutusan({ horizon, skor, rsi, proyeksi, pantul, laba, tren }: {
+    horizon: number; skor: Partial<Record<'semua' | Fk, Skor | null>>; rsi: number | null | undefined; proyeksi: Proyeksi | null | undefined;
     pantul?: { tahap: 'pantau' | 'zona' | 'balik'; jenis?: 'koreksi' | 'diskon'; dariPuncak: number; alasan: string[] } | null;
-    s: string; harga: number; horizon: number; skor: Partial<Record<'semua' | Fk, Skor | null>>; rsi: number | null | undefined; proyeksi: Proyeksi | null | undefined; onPegang: () => void; dipegang: boolean;
-}) {
-    const acara = useAcara();
-    const tren = useApi<{ status: 'kuat' | 'campur' | 'lemah' }>(`/api/kantor/tren-fund/${encodeURIComponent(s)}`, 0).data;
+    laba?: { tgl: string } | null; tren?: { status: 'kuat' | 'campur' | 'lemah' } | null;
+}): HasilSusun | null {
     const all = skor.semua;
     if (!all) return null;
     const bintang: Target | undefined = proyeksi?.target.find((t) => t.nama === proyeksi.terbaik);
     const tgt = targetRealistis(proyeksi);
-    const laba = acara.data?.laba?.[s]; const nLaba = laba ? hariLagi(laba.tgl) : null;
+    const nLaba = laba ? hariLagi(laba.tgl) : null;
 
     const remLaba = nLaba != null && nLaba >= 0 && nLaba <= 3;
     const remRsi = rsi != null && rsi >= 75;
@@ -91,6 +91,19 @@ export function Putusan({ s, harga, horizon, skor, rsi, proyeksi, onPegang, dipe
         modePantul ? 'Di pola pantul, teknikal Jual itu wajar karena harga baru jatuh. Wajib pakai stop.' : '',
     ].filter(Boolean);
 
+    return { putus, J, kapan, alasan, menahan, tgt, catatan, modePantul, gaya: modePantul ? 'reversal' : NAMA_GAYA[horizon] || `±${horizon} hari` };
+}
+
+/** Kartu Putusan: satu kesimpulan + kapan masuk, alasan singkat, yang menahan, dan rencana. */
+export function Putusan({ s, harga, horizon, skor, rsi, proyeksi, onPegang, dipegang, pantul }: {
+    pantul?: { tahap: 'pantau' | 'zona' | 'balik'; jenis?: 'koreksi' | 'diskon'; dariPuncak: number; alasan: string[] } | null;
+    s: string; harga: number; horizon: number; skor: Partial<Record<'semua' | Fk, Skor | null>>; rsi: number | null | undefined; proyeksi: Proyeksi | null | undefined; onPegang: () => void; dipegang: boolean;
+}) {
+    const acara = useAcara();
+    const tren = useApi<{ status: 'kuat' | 'campur' | 'lemah' }>(`/api/kantor/tren-fund/${encodeURIComponent(s)}`, 0).data;
+    const h = susunPutusan({ horizon, skor, rsi, proyeksi, pantul, laba: acara.data?.laba?.[s] || null, tren });
+    if (!h) return null;
+    const { putus, J, kapan, alasan, menahan, tgt, catatan, modePantul } = h;
     return (
         <section className={`sb-card pt pt-${putus}`}>
             <div className="pt-vonis">

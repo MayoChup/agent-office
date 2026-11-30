@@ -20,6 +20,7 @@ import { Bintang, TombolFolder } from './Bintang';
 import { BarisDiskon } from './PilihanView';
 import { TambahSaham } from './TambahSaham';
 import { PegangPosisi } from './PegangPosisi';
+import { TombolKartuSinyal } from './KartuSinyal';
 import type { TradingData } from '../../kantor/api';
 
 import { Ikon } from '../../components/Ikon';
@@ -96,6 +97,7 @@ export function SahamDetail({ tanpaKembali, simbol, onBack, H = 20, q = 'h=20', 
                         <TombolAlert s={b.s} harga={b.harga} />
                         <TandaLaba s={b.s} />
                         <button className="al-tombol" onClick={() => setBanding(true)} title="Bandingkan dengan 1–2 saham lain">⇆ <span>Bandingkan</span></button>
+                        <TombolKartuSinyal isi={{ b, namaPanjang: prof?.nama || b.nama, industri: prof?.industri || b.industri, horizon: (d as any).horizon || pr?.horizon || 20, skor: d.skor as any, berita: d.berita, orang: d.orang, pantul: (d as any).diskon || b.diskon || null, ek: ek.data || null }} />
                     </div>
                     <div className="hs-harga mono">${Math.floor(b.harga).toLocaleString('en-US')}<sup>.{b.harga.toFixed(2).split('.')[1]}</sup></div>
                     <div className="hs-ubah">
