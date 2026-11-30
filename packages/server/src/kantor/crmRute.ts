@@ -117,7 +117,7 @@ export function pasangCrm(d: DepsCrm) {
     /* ── Chat WhatsApp ── */
     app.get('/api/kantor/crm/chat', rt, (_req, res) => jawab(res, () => ({
         chat: daftarChat(dataDir).slice(0, 300).map((c) => { const n = crm.olehJid(c.jid); return { ...c, nasabahId: n?.id || null, namaNasabah: n?.nama || null, foto: n?.foto || null, segmen: n?.segmen || null }; }),
-        waTersambung: d.waStatus(), menunggu: antreanKirim(dataDir).map((k) => ({ id: k.id, jid: k.jid, teks: k.teks, otomatis: k.otomatis, tunggu: k.tunggu })),
+        waTersambung: d.waStatus(), menunggu: antreanKirim(dataDir).map((k) => ({ id: k.id, jid: k.jid, teks: k.teks, otomatis: k.otomatis, tunggu: k.tunggu, gambar: k.gambar ? 1 : undefined })),
     })));
     app.get('/api/kantor/crm/chat/:jid', rt, (req, res) => jawab(res, () => {
         const jid = String(req.params.jid); const n = crm.olehJid(jid);

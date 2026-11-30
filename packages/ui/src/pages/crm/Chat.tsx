@@ -12,7 +12,7 @@ export interface AksiNasabah { edit: (n: Nasabah) => void; janjian: (n: Nasabah)
 interface ItemChat { jid: string; nama: string; terakhir: { teks: string; waktu: number; dariSaya: boolean }; belumDibalas: boolean; nasabahId: string | null; namaNasabah: string | null; foto: string | null; segmen: string | null }
 interface Pesan { id: string; dariSaya: boolean; teks: string; waktu: number; otomatis?: boolean; kantor?: boolean; jenisMedia?: string }
 interface Analisis { usulan: Array<{ teks: string; tujuan: string }>; tangkap: Array<{ jenis: string; ringkas: string }>; ringan: boolean; otomatis?: string; alasanTidakOtomatis?: string }
-interface Menunggu { id: string; jid: string; teks: string; otomatis?: boolean; tunggu?: number; gambar?: string }
+interface Menunggu { id: string; jid: string; teks: string; otomatis?: boolean; tunggu?: number; gambar?: number }
 
 export function ChatCrm({ d, muat, aksi, jidAwal }: { d: DataCrm; muat: () => void; aksi: AksiNasabah; jidAwal?: string | null }) {
     const daftar = useApi<{ chat: ItemChat[]; waTersambung: boolean; menunggu: Menunggu[] }>('/api/kantor/crm/chat', 15_000);
