@@ -603,3 +603,4 @@
 .tf-titik.tf-rev { stroke: var(--accent); } .tf-titik.tf-ni { stroke: var(--up); } .tf-titik.tf-roe { stroke: #e2a53a; }
 .tf-garis-batas { stroke: color-mix(in srgb, var(--text) 40%, transparent); stroke-dasharray: 4 4; }
 @media (max-width: 900px) { .tf-grid { grid-template-columns: minmax(0, 1fr); } }
+.lipat-isi > .tf, .lipat-isi > .hs-kas { margin-top: 0; padding: 0 16px 16px; }
