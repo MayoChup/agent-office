@@ -644,3 +644,20 @@
 .ka-cepat button:hover { background: var(--surface-2, rgba(127,127,127,.1)); }
 .ka-input { margin-bottom: 8px; }
 .ka-input .btn { min-width: 48px; }
+
+/* Anggaran terpadu: tabungan, belum masuk anggaran, detail pos, cocokkan nama */
+.ang-tabung { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 8px; margin-top: 12px; font-size: 14px; }
+.ang-tabung .k-meter { grid-column: 1 / -1; }
+.ang-tanpa p { margin: 0 0 8px; }
+.ang-tanpa-r { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line, rgba(127,127,127,.15)); }
+.ang-tanpa-k { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ang-tanpa-k small { color: var(--muted, #888); }
+.ang-detail { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 12px; padding: 8px 0 12px 44px; }
+.ang-detail select.input { height: 40px; }
+.ka-cocok { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin: 8px 0; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 12px; }
+.ka-cocok small { color: var(--muted, #888); }
+.ka-cocok-r { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ka-cocok-p { display: inline-flex; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 8px; overflow: hidden; }
+.ka-cocok-p button { font: inherit; font-size: 13px; padding: 6px 12px; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.ka-cocok-p button.on { background: var(--accent, #4a7); color: #fff; }
+@media (max-width: 560px) { .ang-detail { padding-left: 0; } .ang-tanpa-r { grid-template-columns: 1fr auto; } .ang-tanpa-r .btn { grid-column: 1 / -1; justify-self: start; } }

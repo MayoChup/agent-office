@@ -12,6 +12,7 @@ import { ArusKas } from './ArusKas';
 import { Tx, rp, ikon, warnaDari, periode, dalam, keluar, masuk, sum, kelompok, hariIni, tglPanjang, tglPendek, transfer, transferMasuk, tujuanTransfer, saldoKini, ikonGaris, warnaTx, arusTotal, samaAkun, aturIkonSendiri } from './util';
 import { PocketBagian } from './Pocket';
 import { AnggaranView, type Anggaran } from './AnggaranBaru';
+import { hitungAnggaran } from './hitungAnggaran';
 import { IkonWarna } from '../../components/IkonWarna';
 
 import { Ikon } from '../../components/Ikon';
@@ -139,10 +140,11 @@ function Beranda({ tx, semua, akun, p, ang, onTx, go, lihat, pilihAkun }: { tx: 
     const totalSaldo = saldo.reduce((a, x) => a + x.kini, 0);
     const today = hariIni();
     const hariIniKel = sum(tx.filter((t) => t.d === today && keluar(t)));
-    const totalBatas = Object.values(ang?.batas || {}).reduce((a, b) => a + b, 0);
-    const kelP = sum(semua.filter((t) => dalam(t, p) && keluar(t)));
-    const sisaHari = Math.max(1, Math.round((Date.parse(p.end) - Date.parse(today)) / 86400_000) + 1);
-    const jatah = totalBatas ? Math.max(0, (totalBatas - kelP) / sisaHari) : 0;
+    // Hitungan anggaran sama persis dengan halaman Anggaran (pos tabungan terpisah dari jatah belanja).
+    const hA = ang ? hitungAnggaran(ang, semua, p, today) : null;
+    const totalBatas = hA?.batasBelanja || 0;
+    const jatah = hA?.jatah || 0;
+    const hariIniBelanja = sum(tx.filter((t) => t.d === today && keluar(t) && !(hA?.kTabung(t.kat || '') ?? false)));
     const senin = (() => { const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); })();
     const minggu = tx.filter((t) => t.d >= senin && keluar(t));
     const rata8 = (() => { let s = 0; for (let k = 1; k <= 8; k++) { const a = new Date(Date.parse(senin) - k * 7 * 86400_000).toISOString().slice(0, 10), b = new Date(Date.parse(senin) - (k - 1) * 7 * 86400_000 - 86400_000).toISOString().slice(0, 10); s += sum(tx.filter((t) => keluar(t) && t.d >= a && t.d <= b)); } return s / 8; })();
@@ -150,10 +152,8 @@ function Beranda({ tx, semua, akun, p, ang, onTx, go, lihat, pilihAkun }: { tx: 
     const terakhir = [...tx].sort((a, b) => (b.d + b.t).localeCompare(a.d + a.t)).slice(0, 6);
     const ubahMinggu = rata8 ? Math.round((sum(minggu) / rata8 - 1) * 100) : null;
     // Sisa anggaran: hanya kategori yang punya batas, semua rekening.
-    const batas = ang?.batas || {};
-    const pakaiKat = (k: string) => sum(semua.filter((t) => dalam(t, p) && keluar(t) && t.kat === k));
-    const katAng = Object.entries(batas).map(([k, b]) => ({ k, b, u: pakaiKat(k) })).map((x) => ({ ...x, pc: Math.round((x.u / x.b) * 100) }));
-    const terpakai = katAng.reduce((a, x) => a + x.u, 0);
+    const katAng = hA?.belanja || [];
+    const terpakai = hA?.terpakaiBelanja || 0;
     const pctAng = totalBatas ? Math.min(100, Math.round((terpakai / totalBatas) * 100)) : 0;
     const genting = [...katAng].sort((a, b) => b.pc - a.pc).slice(0, 3);
     return (
@@ -164,7 +164,7 @@ function Beranda({ tx, semua, akun, p, ang, onTx, go, lihat, pilihAkun }: { tx: 
                     <>
                         <b className={`ku-angka mono ${terpakai > totalBatas ? 'neg' : ''}`}>{rp(totalBatas - terpakai)}</b>
                         <span className="ku-meter tebal"><i className={pctAng > 90 ? 'out' : ''} style={{ width: `${pctAng}%` }} /></span>
-                        <small className="ku-muted">Terpakai {rp(terpakai)} dari {rp(totalBatas)} · jatah {rp(jatah)}/hari sampai {tglPendek(p.end)}</small>
+                        <small className="ku-muted">Terpakai {rp(terpakai)} dari {rp(totalBatas)} · jatah {rp(jatah)}/hari sampai {tglPendek(p.end)}{hA && hA.batasTabung > 0 ? ` · tabungan ${rp(hA.terkumpul)} dari ${rp(hA.batasTabung)}` : ''}{hA && hA.pakaiTanpaBatas > 0 ? ` · ${rp(hA.pakaiTanpaBatas)} belum masuk anggaran` : ''}</small>
                         <div className="ku-genting">{genting.map((x) => (
                             <button key={x.k} onClick={() => lihat({ kat: x.k, jenis: 'Keluar' })} style={{ '--c': warnaDari(x.k, 0) } as React.CSSProperties}>
                                 <span className="ku-rinci-t"><b>{x.k}</b><span className={`mono ${x.pc > 100 ? 'neg' : ''}`}>{x.pc}%</span></span>
@@ -189,8 +189,8 @@ function Beranda({ tx, semua, akun, p, ang, onTx, go, lihat, pilihAkun }: { tx: 
             )}
             <section className="ku-card ku-hari">
                 <div className="ku-card-h"><h3>Keluar hari ini</h3><small>{tglPendek(today)}</small></div>
-                <b className={`ku-angka mono ${totalBatas > 0 && hariIniKel > jatah ? 'neg' : ''}`}>{rp(hariIniKel)}</b>
-                {totalBatas > 0 && <p className="ku-muted">{hariIniKel > jatah ? `Lewat ${rp(hariIniKel - jatah)} dari jatah harian` : `Masih ${rp(jatah - hariIniKel)} dari jatah harian`}</p>}
+                <b className={`ku-angka mono ${totalBatas > 0 && hariIniBelanja > jatah ? 'neg' : ''}`}>{rp(hariIniKel)}</b>
+                {totalBatas > 0 && <p className="ku-muted">{hariIniBelanja > jatah ? `Lewat ${rp(hariIniBelanja - jatah)} dari jatah harian` : `Masih ${rp(jatah - hariIniBelanja)} dari jatah harian`}{hariIniKel > hariIniBelanja ? ` · ${rp(hariIniKel - hariIniBelanja)} ke tabungan tidak dihitung` : ''}</p>}
             </section>
             <section className="ku-card ku-minggu">
                 <div className="ku-card-h"><h3>Minggu ini</h3><small>sejak {tglPendek(senin)}</small></div>

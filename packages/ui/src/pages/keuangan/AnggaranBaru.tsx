@@ -4,6 +4,7 @@ import { Ikon } from '../../components/Ikon';
 import { konfirmasi } from '../../components/Konfirmasi';
 import { useKembali } from '../../kantor/kembali';
 import { Tx, rp, warnaDari, periode, dalam, keluar, sum, hariIni, tglPendek, ikonKat, tebakIkon } from './util';
+import { hitungAnggaran, jenisPos, cariMirip } from './hitungAnggaran';
 
 export interface RencanaBaris { kategori: string; nominal: number; jenis: 'kebutuhan' | 'keinginan' | 'tabungan'; alasan?: string }
 export interface Rencana { gaji: number; baris: RencanaBaris[]; ringkas: string; disetujui?: string; sumber?: 'ai' | 'rumus' }
@@ -19,11 +20,10 @@ const PILIH_IKON = ['house', 'utensils', 'fuel', 'car', 'smartphone', 'zap', 'sh
 const JENIS = { kebutuhan: 'Kebutuhan', keinginan: 'Keinginan', tabungan: 'Tabungan' } as const;
 const WARNA_JENIS = { kebutuhan: 'var(--accent)', keinginan: '#f59e0b', tabungan: '#22c55e' } as const;
 const angkaDari = (t: string) => Number(String(t).replace(/\D/g, '')) || 0;
-const tebakJenis = (k: string): RencanaBaris['jenis'] => (/invest|tabung|darurat|dana|saham|emas|reksa/i.test(k) ? 'tabungan' : /hiburan|nongkrong|hobi|jajan|liburan|langganan|belanja online/i.test(k) ? 'keinginan' : 'kebutuhan');
 /** Rencana untuk disesuaikan: rencana yang disetujui, atau (kalau anggaran dibuat manual) disusun dari batas yang ada. */
 function rencanaAktif(ang: Anggaran): Rencana | null {
     if (ang.rencana?.baris?.length) return ang.rencana;
-    const baris = Object.entries(ang.batas).filter(([, v]) => v > 0).map(([k, v]) => ({ kategori: k, nominal: v, jenis: tebakJenis(k) }));
+    const baris = Object.entries(ang.batas).filter(([, v]) => v > 0).map(([k, v]) => ({ kategori: k, nominal: v, jenis: jenisPos(ang, k) }));
     if (!baris.length) return null;
     return { gaji: baris.reduce((a, b) => a + b.nominal, 0), baris, ringkas: '' };
 }
@@ -31,9 +31,7 @@ function rencanaAktif(ang: Anggaran): Rencana | null {
 function saranBulanIni(ang: Anggaran, semua: Tx[]) {
     const lalu = periode(ang.mulai, -1);
     const out: Array<{ k: string; b: number; u: number; teks: string }> = [];
-    for (const [k, b] of Object.entries(ang.batas)) {
-        if (!b || tebakJenis(k) === 'tabungan') continue;
-        const u = sum(semua.filter((t) => dalam(t, lalu) && keluar(t) && t.kat === k));
+    for (const { k, b, u } of hitungAnggaran(ang, semua, lalu, lalu.end).belanja) {
         if (u > b * 1.1 && u - b >= 50_000) out.push({ k, b, u, teks: `${k} lewat ${rp(u - b)} (${Math.round((u / b) * 100)}%)` });
         else if (u < b * 0.5 && b - u >= 100_000) out.push({ k, b, u, teks: `${k} cuma terpakai ${Math.round((u / b) * 100)}% (sisa ${rp(b - u)})` });
     }
@@ -52,41 +50,56 @@ export function AnggaranView({ tx, semua, p, ang, simpan, lihat, NamaSendiri, ko
     const [edit, setEdit] = useState(false);
     const [draft, setDraft] = useState<Record<string, string>>({});
     const [mulai, setMulai] = useState(1);
-    const [baru, setBaru] = useState<{ nama: string; ikon: string; batas: string } | null>(null);
+    const [baru, setBaru] = useState<{ nama: string; ikon: string; batas: string; kunci: string } | null>(null);
     const [konsul, setKonsulS] = useState(!!konsulAwal);
     const [sesuaikan, setSesuaikan] = useState<{ pesan?: string } | null>(null);
     const [versi, setVersi] = useState(false);
+    const [buka, setBuka] = useState<string | null>(null);
+    const [dJenis, setDJenis] = useState<Record<string, RencanaBaris['jenis']>>({});
+    const [dKunci, setDKunci] = useState<Record<string, string>>({});
+    const [dTujuan, setDTujuan] = useState<Record<string, string>>({});
     const [abaikan, setAbaikanS] = useState(() => { try { return localStorage.getItem('kantor:ang-saran-abaikan') || ''; } catch { return ''; } });
     useEffect(() => { if (konsulAwal) setKonsulS(true); }, [konsulAwal]);
     const setKonsul = (v: boolean) => { setKonsulS(v); if (!v) onKonsulTutup?.(); };
     const [msg, setMsg] = useState('');
-    useEffect(() => { if (ang) { setDraft(Object.fromEntries(Object.entries(ang.batas).map(([k, v]) => [k, String(v)]))); setMulai(ang.mulai); } }, [ang, edit]);
+    useEffect(() => { if (ang) {
+        setDraft(Object.fromEntries(Object.entries(ang.batas).map(([k, v]) => [k, String(v)]))); setMulai(ang.mulai);
+        setDJenis({ ...(ang.jenisPos || {}) }); setDTujuan({ ...(ang.tujuanTabung || {}) }); setDKunci(Object.fromEntries(Object.entries(ang.kataKunci || {}).map(([k, v]) => [k, v.join(', ')]))); setBuka(null);
+    } }, [ang, edit]);
     if (!ang) return <div className="fin-empty">Memuat…</div>;
-    const pakai = (k: string) => sum(tx.filter((t) => keluar(t) && t.kat === k));
-    const total = Object.values(ang.batas).reduce((a, b) => a + b, 0);
-    const terpakai = Object.keys(ang.batas).reduce((a, k) => a + pakai(k), 0);
-    const sisaHari = Math.max(1, Math.round((Date.parse(p.end) - Date.parse(hariIni())) / 86400_000) + 1);
+    void tx;
+    const h = hitungAnggaran(ang, semua, p);
+    const pakai = (k: string) => h.pos.find((x) => x.k === k)?.u ?? sum(semua.filter((t) => dalam(t, p) && keluar(t) && t.kat === k));
+    const total = h.batasBelanja, terpakai = h.terpakaiBelanja, sisaHari = h.sisaHari;
     const pct = total ? Math.min(100, Math.round((terpakai / total) * 100)) : 0;
     const sendiri = new Set(ang.kategoriSendiri || []);
     // Urutan tetap: yang punya batas (paling genting dulu), lalu yang terpakai tanpa batas, lalu sisanya.
-    const daftar = ang.kategori.filter((k) => k !== 'Pendapatan').map((k) => { const b = ang.batas[k] || 0, u = pakai(k); return { k, b, u, pc: b ? Math.round((u / b) * 100) : -1 }; })
+    const daftar = ang.kategori.filter((k) => k !== 'Pendapatan').map((k) => { const b = ang.batas[k] || 0, u = pakai(k); return { k, b, u, pc: b ? Math.round((u / b) * 100) : -1, jenis: jenisPos(ang, k), tujuan: h.pos.find((x) => x.k === k)?.tujuan }; })
         .sort((a, b) => (b.b ? 1 : 0) - (a.b ? 1 : 0) || b.pc - a.pc || b.u - a.u || a.k.localeCompare(b.k));
-    const tanpaBatas = daftar.filter((x) => !x.b && x.u > 0).reduce((a, x) => a + x.u, 0);
+    const tanpaBatas = h.pakaiTanpaBatas;
     const aktif = rencanaAktif(ang);
     const saran = saranBulanIni(ang, semua);
     const hariKe = Math.round((Date.parse(hariIni()) - Date.parse(p.start)) / 86400_000);
     const tampilSaran = !!aktif && saran.item.length > 0 && hariKe <= 10 && abaikan !== p.start && !edit;
     const kembalikan = async (r: Rencana) => {
         if (!(await konfirmasi(`Kembalikan anggaran ke versi ${r.disetujui ? tglPendek(r.disetujui.slice(0, 10)) : 'sebelumnya'}? Batas tiap kategori ikut diganti. Versi sekarang tetap tersimpan di riwayat.`, { ok: 'Kembalikan' }))) return;
-        const batas: Record<string, number> = {}; for (const b of r.baris) batas[b.kategori] = (batas[b.kategori] || 0) + b.nominal;
-        await simpan({ batas, rencana: { ...r, disetujui: new Date().toISOString() } }); setVersi(false);
+        const nama = (k: string) => ang.kategori.find((x) => x.toLowerCase() === k.toLowerCase()) || k;
+        const batas: Record<string, number> = {}; for (const b of r.baris) batas[nama(b.kategori)] = (batas[nama(b.kategori)] || 0) + b.nominal;
+        const baru = Object.keys(batas).filter((k) => !ang.kategori.includes(k));
+        await simpan({ batas, kategoriSendiri: [...(ang.kategoriSendiri || []), ...baru], rencana: { ...r, baris: r.baris.map((b) => ({ ...b, kategori: nama(b.kategori) })), disetujui: new Date().toISOString() } }); setVersi(false);
     };
 
     const tambahKategori = async () => {
         if (!baru) return; const nama = baru.nama.replace(/\s+/g, ' ').trim();
         if (!nama) return setMsg('Nama kategori masih kosong.');
         if (ang.kategori.some((k) => k.toLowerCase() === nama.toLowerCase())) return setMsg(`Kategori "${nama}" sudah ada.`);
-        await simpan({ kategoriSendiri: [...(ang.kategoriSendiri || []), nama], ikonKat: { ...(ang.ikonKat || {}), [nama]: baru.ikon }, batas: { ...ang.batas, ...(angkaDari(baru.batas) ? { [nama]: angkaDari(baru.batas) } : {}) } });
+        const mirip = cariMirip(nama, ang.kategori);
+        if (mirip && await konfirmasi(`Sudah ada kategori "${mirip}". Pakai itu saja supaya transaksinya tidak terpecah ke dua kategori? Pilih Batal kalau "${nama}" memang beda.`, { ok: `Pakai "${mirip}"` })) {
+            if (angkaDari(baru.batas)) await simpan({ batas: { ...ang.batas, [mirip]: angkaDari(baru.batas) } });
+            setBaru(null); return setMsg(`Dipakai kategori "${mirip}".`);
+        }
+        const kk = baru.kunci.split(',').map((w) => w.trim()).filter(Boolean);
+        await simpan({ kategoriSendiri: [...(ang.kategoriSendiri || []), nama], ikonKat: { ...(ang.ikonKat || {}), [nama]: baru.ikon }, batas: { ...ang.batas, ...(angkaDari(baru.batas) ? { [nama]: angkaDari(baru.batas) } : {}) }, ...(kk.length ? { kataKunci: { ...(ang.kataKunci || {}), [nama]: kk } } : {}) });
         setBaru(null); setMsg(`Kategori "${nama}" ditambahkan. Mulai sekarang bisa dipilih saat mencatat transaksi.`);
     };
     const buang = async (k: string) => {
@@ -106,7 +119,8 @@ export function AnggaranView({ tx, semua, p, ang, simpan, lihat, NamaSendiri, ko
                 <b className="k-big mono">{rp(total - terpakai)}</b>
                 <div className="k-meter big"><i style={{ width: `${pct}%`, background: pct > 90 ? 'var(--down)' : pct > 70 ? 'var(--warn, #d97706)' : 'var(--accent)' }} /></div>
                 <div className="k-row-sb"><small>Terpakai {rp(terpakai)} ({pct}%)</small><small>dari {rp(total)}</small></div>
-                {total > 0 && <div className="k-tip">Sisa {sisaHari} hari. Bisa belanja <b className="mono">{rp(Math.max(0, (total - terpakai) / sisaHari))}</b> per hari sampai {tglPendek(p.end)}.{tanpaBatas > 0 ? ` Ada ${rp(tanpaBatas)} pengeluaran di kategori tanpa batas.` : ''}</div>}
+                {total > 0 && <div className="k-tip">Sisa {sisaHari} hari. Bisa belanja <b className="mono">{rp(h.jatah)}</b> per hari sampai {tglPendek(p.end)}.{tanpaBatas > 0 ? ` Sudah termasuk ${rp(tanpaBatas)} dari kategori yang belum punya batas.` : ''}</div>}
+                {h.tabung.length > 0 && <div className="ang-tabung"><Ikon n="piggy-bank" /><span>Tabungan bulan ini <b className="mono">{rp(h.terkumpul)}</b> dari {rp(h.batasTabung)}</span><span className="k-meter"><i style={{ width: `${Math.min(100, Math.round((h.terkumpul / h.batasTabung) * 100))}%`, background: '#22c55e' }} /></span></div>}
                 <div className="ang-aksi">
                     {aktif ? <button className="btn primary" onClick={() => setSesuaikan({})}><Ikon n="wand-sparkles" /> Sesuaikan dengan AI</button> : <button className="btn primary" onClick={() => setKonsul(true)}><Ikon n="wand-sparkles" /> Susun dengan AI</button>}
                     <button className={`btn ${edit ? 'on' : ''}`} onClick={() => { setEdit(!edit); setBaru(null); setMsg(''); }}><Ikon n={edit ? 'circle-check' : 'pencil'} /> {edit ? 'Selesai' : 'Atur'}</button>
@@ -121,6 +135,20 @@ export function AnggaranView({ tx, semua, p, ang, simpan, lihat, NamaSendiri, ko
                         <button className="btn" onClick={() => { setAbaikanS(p.start); try { localStorage.setItem('kantor:ang-saran-abaikan', p.start); } catch { /* */ } }}>Abaikan</button>
                         <button className="btn primary" onClick={() => setSesuaikan({ pesan: `Bulan lalu ${saran.item.map((x) => x.teks).join(', ')}. Sesuaikan anggarannya supaya lebih realistis, total tetap sama.` })}><Ikon n="wand-sparkles" /> Sesuaikan dengan AI</button>
                     </div>
+                </section>
+            )}
+
+            {h.tanpaBatas.length > 0 && !edit && (
+                <section className="k-card k-span2 ang-tanpa">
+                    <div className="k-card-h"><h3>Belum masuk anggaran</h3><small>{rp(tanpaBatas)} · {p.label}</small></div>
+                    <p className="k-muted">Pengeluaran ini tetap mengurangi jatah harian, tapi kategorinya belum punya batas.{h.tanpaBatas.some((x) => x.k === 'Lainnya') ? ' Yang di "Lainnya" bisa dipindah ke kategori yang benar; tokonya diingat untuk transaksi berikutnya.' : ''}</p>
+                    {h.tanpaBatas.slice(0, 6).map((x) => (
+                        <div key={x.k} className="ang-tanpa-r">
+                            <button className="ang-tanpa-k" onClick={() => lihat({ kat: x.k, jenis: 'Keluar' })}><b>{x.k}</b><small>{x.n} transaksi</small></button>
+                            <b className="mono">{rp(x.u)}</b>
+                            {x.k !== 'Lainnya' ? <button className="btn" onClick={() => { setEdit(true); setMsg(`Isi batas untuk ${x.k}, lalu Simpan batas.`); }}>Beri batas</button> : <button className="btn" onClick={() => lihat({ kat: x.k, jenis: 'Keluar' })}>Pindahkan</button>}
+                        </div>
+                    ))}
                 </section>
             )}
 
@@ -152,13 +180,13 @@ export function AnggaranView({ tx, semua, p, ang, simpan, lihat, NamaSendiri, ko
                 <div className="ang-list">
                     {daftar.map((x) => (
                         <div key={x.k} className={`ang-row ${edit ? 'edit' : ''}`}>
-                            <button className="ang-main" disabled={edit} onClick={() => lihat({ kat: x.k, jenis: 'Keluar' })}>
+                            <button className="ang-main" aria-expanded={edit ? buka === x.k : undefined} onClick={() => (edit ? setBuka(buka === x.k ? null : x.k) : lihat({ kat: x.k, jenis: 'Keluar' }))}>
                                 <span className="ku-ico" style={{ '--c': warnaDari(x.k, 0) } as React.CSSProperties}><Ikon n={ikonKat(x.k)} /></span>
                                 <span className="ang-txt">
-                                    <span className="k-row-sb"><b>{x.k}{sendiri.has(x.k) && <em> · buatan sendiri</em>}</b>{!edit && <span className={`mono ${x.pc > 100 ? 'down' : ''}`}>{x.b ? `${x.pc}%` : ''}</span>}</span>
+                                    <span className="k-row-sb"><b>{x.k}{sendiri.has(x.k) && <em> · buatan sendiri</em>}{x.jenis === 'tabungan' && <em> · tabungan</em>}{edit && <em> · ketuk untuk atur</em>}</b>{!edit && <span className={`mono ${x.pc > 100 ? 'down' : ''}`}>{x.b ? `${x.pc}%` : ''}</span>}</span>
                                     {!edit && (x.b ? <>
                                         <span className="k-meter"><i style={{ width: `${Math.min(100, x.pc)}%`, background: x.pc > 100 ? 'var(--down)' : x.pc > 80 ? 'var(--warn, #d97706)' : warnaDari(x.k, 0) }} /></span>
-                                        <small>{rp(x.u)} dari {rp(x.b)}{x.pc > 100 ? ` · lebih ${rp(x.u - x.b)}` : ` · sisa ${rp(x.b - x.u)}`}</small>
+                                        <small>{x.jenis === 'tabungan' ? `${rp(x.u)} terkumpul dari ${rp(x.b)}${x.tujuan ? ` · dari pindahan ke ${x.tujuan}` : ' · atur rekening tujuannya di Atur'}` : `${rp(x.u)} dari ${rp(x.b)}${x.pc > 100 ? ` · lebih ${rp(x.u - x.b)}` : ` · sisa ${rp(x.b - x.u)}`}`}</small>
                                     </> : <small>tanpa batas{x.u ? ` · terpakai ${rp(x.u)}` : ''}</small>)}
                                 </span>
                             </button>
@@ -166,6 +194,19 @@ export function AnggaranView({ tx, semua, p, ang, simpan, lihat, NamaSendiri, ko
                                 <input className="input mono" inputMode="numeric" placeholder="tanpa batas" aria-label={`Batas ${x.k}`} value={draft[x.k] ? Number(draft[x.k]).toLocaleString('id-ID') : ''} onChange={(e) => setDraft({ ...draft, [x.k]: e.target.value.replace(/\D/g, '') })} />
                                 {x.k !== 'Lainnya' ? <button className="ang-buang" onClick={() => void buang(x.k)} aria-label={`Hapus ${x.k}`} title={sendiri.has(x.k) ? 'Hapus' : 'Sembunyikan'}><Ikon n={sendiri.has(x.k) ? 'trash' : 'circle-x'} /></button> : <span className="ang-buang" />}
                             </>}
+                            {edit && buka === x.k && (() => { const j = dJenis[x.k] || jenisPos(ang, x.k); return (
+                                <div className="ang-detail">
+                                    <label className="k-field"><span>Jenis</span>
+                                        <select className="input" value={j} onChange={(e) => setDJenis({ ...dJenis, [x.k]: e.target.value as RencanaBaris['jenis'] })}>{(['kebutuhan', 'keinginan', 'tabungan'] as const).map((v) => <option key={v} value={v}>{JENIS[v]}</option>)}</select>
+                                    </label>
+                                    {j === 'tabungan' && <label className="k-field"><span>Dihitung dari pindahan dana ke</span>
+                                        <select className="input" value={dTujuan[x.k] || ''} onChange={(e) => setDTujuan({ ...dTujuan, [x.k]: e.target.value })}><option value="">Hanya transaksi berkategori ini</option>{ang.akun.map((a) => <option key={a} value={a}>{a}</option>)}</select>
+                                    </label>}
+                                    {j !== 'tabungan' && <label className="k-field"><span>Kata kunci untuk pencatat otomatis</span>
+                                        <input className="input" placeholder="mis. sekolah, les, susu" value={dKunci[x.k] || ''} onChange={(e) => setDKunci({ ...dKunci, [x.k]: e.target.value })} />
+                                    </label>}
+                                </div>
+                            ); })()}
                         </div>
                     ))}
                 </div>
@@ -175,12 +216,13 @@ export function AnggaranView({ tx, semua, p, ang, simpan, lihat, NamaSendiri, ko
                             <input className="input" autoFocus placeholder="Nama kategori, mis. Kos" value={baru.nama} onChange={(e) => setBaru({ ...baru, nama: e.target.value, ikon: baru.ikon === tebakIkon(baru.nama) ? tebakIkon(e.target.value) : baru.ikon })} />
                             <input className="input mono" inputMode="numeric" placeholder="Batas (opsional)" value={baru.batas ? Number(baru.batas).toLocaleString('id-ID') : ''} onChange={(e) => setBaru({ ...baru, batas: e.target.value.replace(/\D/g, '') })} />
                         </div>
+                        <input className="input" placeholder="Kata kunci (opsional), mis. sekolah, les, susu" aria-label="Kata kunci" value={baru.kunci} onChange={(e) => setBaru({ ...baru, kunci: e.target.value })} />
                         <div className="ang-ikon" role="radiogroup" aria-label="Ikon">{PILIH_IKON.map((n) => <button key={n} role="radio" aria-checked={baru.ikon === n} className={baru.ikon === n ? 'on' : ''} onClick={() => setBaru({ ...baru, ikon: n })}><Ikon n={n} /></button>)}</div>
                         <div className="ang-baru-a"><button className="btn" onClick={() => setBaru(null)}>Batal</button><button className="btn primary" onClick={() => void tambahKategori()}>Tambah</button></div>
                     </div>
-                ) : <button className="ang-tambah" onClick={() => { setBaru({ nama: '', ikon: 'bookmark', batas: '' }); setMsg(''); }}><Ikon n="plus" /> Tambah kategori</button>}
+                ) : <button className="ang-tambah" onClick={() => { setBaru({ nama: '', ikon: 'bookmark', batas: '', kunci: '' }); setMsg(''); }}><Ikon n="plus" /> Tambah kategori</button>}
                 {msg && <small className="k-muted ang-msg">{msg}</small>}
-                {edit && <button className="btn primary ang-simpan" onClick={async () => { await simpan({ mulai, batas: Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, Number(v)])) }); setEdit(false); setMsg('Anggaran tersimpan.'); }}>Simpan batas</button>}
+                {edit && <button className="btn primary ang-simpan" onClick={async () => { await simpan({ mulai, batas: Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, Number(v)])), jenisPos: dJenis, tujuanTabung: Object.fromEntries(Object.entries(dTujuan).filter(([k, v]) => v && (dJenis[k] || jenisPos(ang, k)) === 'tabungan')), kataKunci: Object.fromEntries(Object.entries(dKunci).map(([k, v]) => [k, v.split(',').map((w) => w.trim()).filter(Boolean)]).filter(([, v]) => v.length)) }); setEdit(false); setMsg('Anggaran tersimpan.'); }}>Simpan batas</button>}
             </section>
             <NamaSendiri ang={ang} simpan={simpan as any} />
             {konsul && <KonsultanAnggaran ang={ang} riwayat={riwayatKategori(semua, ang.mulai)} onTutup={() => setKonsul(false)} simpan={simpan} />}
@@ -218,6 +260,7 @@ function KonsultanAnggaran({ ang, riwayat, onTutup, simpan, awal, pesanAwal }: {
     const [mundur, setMundur] = useState<Rencana[]>([]);
     const [sebelum, setSebelum] = useState<Record<string, number> | null>(null);
     const [pesan, setPesan] = useState(pesanAwal || '');
+    const [cocok, setCocok] = useState<Array<{ dari: string; ke: string; gabung: boolean }> | null>(null);
     const [busy, setBusy] = useState(false);
     const [galat, setGalat] = useState('');
     const [tetapBaca, setTetapBaca] = useState<Array<{ nama: string; nominal: number }>>([]);
@@ -226,7 +269,7 @@ function KonsultanAnggaran({ ang, riwayat, onTutup, simpan, awal, pesanAwal }: {
         if (!rencana) return;
         setMundur((m) => [...m, rencana].slice(-20));
         setSebelum(Object.fromEntries(rencana.baris.map((b) => [b.kategori.toLowerCase(), b.nominal])));
-        setRencana({ ...rencana, baris });
+        setRencana({ ...rencana, baris }); setCocok(null);
     };
     const batalRevisi = () => { const m = [...mundur]; const r = m.pop(); if (!r) return; setMundur(m); setRencana(r); setSebelum(null); };
     const konsul = async (isi?: string) => {
@@ -263,8 +306,20 @@ function KonsultanAnggaran({ ang, riwayat, onTutup, simpan, awal, pesanAwal }: {
     const total = rencana ? rencana.baris.reduce((a, b) => a + b.nominal, 0) : 0;
     const setuju = async () => {
         if (!rencana) return;
+        // Nama pos baru yang mirip kategori lama → tanya dulu: gabung atau tetap buat baru.
+        if (!cocok) {
+            const calon = rencana.baris.filter((b) => b.nominal > 0 && !ang.kategori.some((x) => x.toLowerCase() === b.kategori.toLowerCase()))
+                .map((b) => ({ dari: b.kategori, ke: cariMirip(b.kategori, ang.kategori) || '', gabung: true })).filter((x) => x.ke);
+            if (calon.length) { setCocok(calon); return; }
+        }
+        const peta = new Map((cocok || []).filter((c) => c.gabung).map((c) => [c.dari, c.ke]));
+        const gabungan: RencanaBaris[] = [];
+        for (const b of rencana.baris) { const k = peta.get(b.kategori) || b.kategori; const ada = gabungan.find((g) => g.kategori.toLowerCase() === k.toLowerCase()); if (ada) ada.nominal += b.nominal; else gabungan.push({ ...b, kategori: k }); }
+        await simpanRencana({ ...rencana, baris: gabungan });
+    };
+    const simpanRencana = async (rencana: Rencana) => {
         if (Object.keys(ang.batas).length && !(await konfirmasi(awal ? 'Simpan perubahan anggaran? Versi sebelumnya tetap tersimpan di riwayat dan bisa dikembalikan.' : 'Batas anggaran yang sekarang diganti dengan rencana ini?', { ok: awal ? 'Simpan perubahan' : 'Ganti & simpan' }))) return;
-        const baru = rencana.baris.map((b) => b.kategori).filter((k) => !ang.kategori.some((x) => x.toLowerCase() === k.toLowerCase()));
+        const baru = rencana.baris.filter((b) => b.nominal > 0).map((b) => b.kategori).filter((k) => !ang.kategori.some((x) => x.toLowerCase() === k.toLowerCase()));
         const nama = (k: string) => ang.kategori.find((x) => x.toLowerCase() === k.toLowerCase()) || k;
         const batas: Record<string, number> = {}; for (const b of rencana.baris) if (b.nominal > 0) batas[nama(b.kategori)] = (batas[nama(b.kategori)] || 0) + b.nominal;
         await simpan({
@@ -305,6 +360,21 @@ function KonsultanAnggaran({ ang, riwayat, onTutup, simpan, awal, pesanAwal }: {
                                 ); })}
                             </div>
                             <div className={`ka-total ${total !== rencana.gaji ? 'beda' : ''}`}><span>Total</span><b className="mono">{rp(total)}</b><small>{total === rencana.gaji ? 'pas dengan gaji' : total > rencana.gaji ? `lebih ${rp(total - rencana.gaji)} dari gaji` : `sisa ${rp(rencana.gaji - total)} belum dialokasikan`}</small></div>
+                        </div>
+                    )}
+                    {cocok && (
+                        <div className="ka-cocok">
+                            <b>Ada nama yang mirip kategori yang sudah ada</b>
+                            <small>Kalau digabung, transaksinya tidak terpecah ke dua kategori.</small>
+                            {cocok.map((c, i) => (
+                                <div key={c.dari} className="ka-cocok-r">
+                                    <span>{c.dari} → <b>{c.ke}</b></span>
+                                    <div className="ka-cocok-p" role="radiogroup" aria-label={c.dari}>
+                                        <button role="radio" aria-checked={c.gabung} className={c.gabung ? 'on' : ''} onClick={() => setCocok(cocok.map((x, j) => (j === i ? { ...x, gabung: true } : x)))}>Gabung</button>
+                                        <button role="radio" aria-checked={!c.gabung} className={!c.gabung ? 'on' : ''} onClick={() => setCocok(cocok.map((x, j) => (j === i ? { ...x, gabung: false } : x)))}>Buat baru</button>
+                                    </div>
+                                </div>
+                            ))}
                         </div>
                     )}
                     {rencana && obrolan.map((o, i) => (
