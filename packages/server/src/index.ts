@@ -1051,7 +1051,17 @@ function arsipkanSinyal() {
     const sesi = screener.sesi();
     if (!sesi || arsipSinyal.ada(sesi) || !screener.daftarSimbol().length) return;
     papan.jalankan({ ai: 'trading', judul: `Mengarsipkan sinyal sesi ${sesi}`, detail: 'Sinyal lengkap (teknikal, fundamental, berita, whales) disimpan untuk simulasi.', sumber: 'trading' },
-        async () => arsipSinyal.simpan(screener.potretSinyal()), () => `${arsipSinyal.info().hari} hari bursa tercatat.`).catch((e) => console.warn('[Arsip sinyal]', e?.message || e));
+        async () => {
+            const p: any = screener.potretSinyal();
+            // Rekaman komponen faktor harian (dipadatkan gzip, ±50 MB/tahun) — terpisah dari arsip supaya simulasi arsip tetap ringan.
+            try {
+                const dir = path.join(config.dataDir, 'rekam-faktor'); fs.mkdirSync(dir, { recursive: true });
+                const isi = JSON.stringify({ tgl: p.tgl, at: p.at, spy: p.spy, baris: p.baris.map((b: any) => ({ s: b.s, c: b.c, k: b.k })) });
+                fs.writeFileSync(path.join(dir, `${p.tgl}.json.gz`), zlib.gzipSync(isi, { level: 9 }));
+            } catch (e: any) { console.warn('[Rekam faktor]', e?.message || e); }
+            for (const b of p.baris) delete b.k;
+            return arsipSinyal.simpan(p);
+        }, () => `${arsipSinyal.info().hari} hari bursa tercatat.`).catch((e) => console.warn('[Arsip sinyal]', e?.message || e));
 }
 setTimeout(arsipkanSinyal, 5 * 60_000); setInterval(arsipkanSinyal, 30 * 60_000);
 // ── History sinyal (tab Trading → History): Dito memeriksa hasil tiap strategi beli (kena target / stop / berjalan / lewat durasi) ──

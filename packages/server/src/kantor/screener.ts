@@ -351,8 +351,10 @@ export class Screener {
         const sari = bacaLaporanSari(this.deskDir);
         const baris = this.st.baris.map((b) => {
             const L: Record<string, [number, string, number | null, number | null, number | null, number | null]> = {};
+            const per: Record<number, Record<string, Faktor | null>> = {};
             for (const H of HS) {
-                const sk = this.skor(b, sari, H).semua; if (!sk) continue;
+                const lengkap = this.skor(b, sari, H); per[H] = lengkap;
+                const sk = lengkap.semua; if (!sk) continue;
                 const pr = this.proyeksiH(b, H); const tg = (n: string) => { const t = pr?.target.find((x) => x.nama === n); return t ? +t.harga.toFixed(2) : null; };
                 // [skor, label, target Moderat, stop, target Konservatif, target Agresif]
                 L[H] = [sk.skor, sk.label, tg('Moderat'), pr ? +pr.stop.harga.toFixed(2) : null, tg('Konservatif'), tg('Agresif')];
@@ -360,7 +362,19 @@ export class Screener {
             const g: Record<string, number> = {};
             for (const p of PRESET) { const e = evaluasi(p, p.jenis === 'teknikal' ? b.ind : b.f); if (e.persen != null) g[p.id] = e.persen; }
             // a / fa: aturan Preset by AI yang terpenuhi hari ini (untuk menguji kombinasi di sinyal nyata nanti).
-            return { s: b.s, c: b.harga, L, g, a: maskTeknikal(b.ind, b), fa: b.f ? maskFundamental(b.f as any) : 0 };
+            // k: rekaman komponen mentah (skor tiap faktor + angka penting) — bahan untuk menilai faktor "by data" di kemudian hari.
+            const r2 = (v: any, d = 2) => (typeof v === 'number' && Number.isFinite(v) ? +v.toFixed(d) : null);
+            const sf = (H: number, k: string) => r2(per[H]?.[k]?.skor);
+            const prH = (H: number) => { const pr = this.proyeksiH(b, H); const t = pr?.target.find((x) => x.nama === pr.terbaik); return pr ? [r2(t?.harapan), t?.peluang ?? null, r2(pr.stop.pct)] : null; };
+            const br = this.st.berita?.[b.s], f: any = b.f || {}, x: any = b.x || {}, dk: any = (b as any).diskon;
+            const k = {
+                t1: sf(1, 'teknikal'), t5: sf(5, 'teknikal'), t20: sf(20, 'teknikal'), t60: sf(60, 'teknikal'), f: sf(20, 'fundamental'), b: sf(20, 'berita'), w: sf(20, 'whales'),
+                bn: br?.n ?? null, bs: r2(br?.skor), rsi: r2(b.rsi, 1), vx: r2(b.volX), cmf: r2(x.cmf, 3), obv: r2(x.obv, 3), atr: x.atr && b.harga ? r2(x.atr / b.harga * 100) : null,
+                d1: r2(b.chg1d), m1: r2(b.chg1m), m3: r2((b as any).chg3m), ma50: b.ma50 ? r2(b.harga / b.ma50 - 1, 4) : null, ma200: b.ma200 ? r2(b.harga / b.ma200 - 1, 4) : null,
+                per: r2(f.per), pbv: r2(f.pbv), roe: r2(f.roe), npm: r2(f.npm), der: r2(f.der), rg: r2(f.revGrowth), mc: b.mcap ?? null, sek: b.sektor || null,
+                dk: dk ? `${dk.tahap}:${dk.jenis || ''}` : null, p5: prH(5), p20: prH(20),
+            };
+            return { s: b.s, c: b.harga, L, g, a: maskTeknikal(b.ind, b), fa: b.f ? maskFundamental(b.f as any) : 0, k };
         });
         return { tgl: this.st.teknikalSesi, at: Date.now(), spy: this.st.spyC ?? null, baris };
     }
