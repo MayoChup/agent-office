@@ -11,6 +11,7 @@ export interface Anggaran {
     mulai: number; batas: Record<string, number>; akun: string[]; kategori: string[]; kategoriBawaan?: string[];
     saldo?: Record<string, { nilai: number; tanggal: string; sumber: string }>; namaSendiri?: string[];
     kategoriSendiri?: string[]; kategoriSembunyi?: string[]; ikonKat?: Record<string, string>; rencana?: Rencana | null; riwayatRencana?: Rencana[];
+    kataKunci?: Record<string, string[]>; jenisPos?: Record<string, RencanaBaris['jenis']>; tujuanTabung?: Record<string, string>;
 }
 type Simpan = (x: Partial<Anggaran>) => Promise<void>;
 

@@ -9,7 +9,10 @@ export interface Anggaran { mulai: number; batas: Record<string, number>; akun: 
     /** Kategori bawaan yang disembunyikan dari pilihan. */ kategoriSembunyi?: string[];
     /** Ikon garis per kategori buatan sendiri. */ ikonKat?: Record<string, string>;
     /** Rencana anggaran terakhir yang disetujui (dari konsultan AI). */ rencana?: RencanaAnggaran | null;
-    /** Versi-versi rencana sebelumnya (terbaru di depan, maks 12) — bisa dikembalikan. */ riwayatRencana?: RencanaAnggaran[] }
+    /** Versi-versi rencana sebelumnya (terbaru di depan, maks 12) — bisa dikembalikan. */ riwayatRencana?: RencanaAnggaran[];
+    /** Kata kunci tambahan per kategori (mis. Anak → sekolah, les) untuk pencatat otomatis. */ kataKunci?: Record<string, string[]>;
+    /** Jenis tiap pos yang dipilih Pak Rico (menang atas tebakan/rencana). */ jenisPos?: Record<string, 'kebutuhan' | 'keinginan' | 'tabungan'>;
+    /** Pos tabungan yang dihitung dari pindahan dana ke rekening sendiri (pos → nama rekening). */ tujuanTabung?: Record<string, string> }
 export interface RencanaBaris { kategori: string; nominal: number; jenis: 'kebutuhan' | 'keinginan' | 'tabungan'; alasan?: string }
 export interface RencanaAnggaran { gaji: number; baris: RencanaBaris[]; ringkas: string; disetujui?: string }
 const BAWAAN: Anggaran = { mulai: 1, batas: {}, akun: ['Cash', 'BCA', 'Mandiri', 'Jago', 'Krom'] };
@@ -34,7 +37,13 @@ export class AnggaranStore {
         // Rencana baru disetujui → versi lama masuk riwayat (bisa dikembalikan dari halaman Anggaran).
         let riwayatRencana = cur.riwayatRencana || [];
         if (x?.rencana !== undefined && cur.rencana?.disetujui && rencana?.disetujui !== cur.rencana.disetujui) riwayatRencana = [cur.rencana, ...riwayatRencana].slice(0, 12);
-        const out: Anggaran = { mulai, batas, akun, saldo: cur.saldo || {}, namaSendiri, kategoriSendiri, kategoriSembunyi, ikonKat, rencana, riwayatRencana };
+        const kataKunci: Record<string, string[]> = {};
+        for (const [k, v] of Object.entries(x?.kataKunci ?? cur.kataKunci ?? {})) { const kk = [...new Set((Array.isArray(v) ? v : String(v).split(',')).map((w: any) => String(w).toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 30)).filter((w: string) => w.length >= 2))].slice(0, 15); if (kk.length) kataKunci[bersih(k)] = kk; }
+        const jenisPos: Record<string, 'kebutuhan' | 'keinginan' | 'tabungan'> = {};
+        for (const [k, v] of Object.entries(x?.jenisPos ?? cur.jenisPos ?? {})) if (['kebutuhan', 'keinginan', 'tabungan'].includes(String(v))) jenisPos[bersih(k)] = v as any;
+        const tujuanTabung: Record<string, string> = {};
+        for (const [k, v] of Object.entries(x?.tujuanTabung ?? cur.tujuanTabung ?? {})) { const a = String(v || '').trim().slice(0, 30); if (a) tujuanTabung[bersih(k)] = a; }
+        const out: Anggaran = { mulai, batas, akun, saldo: cur.saldo || {}, namaSendiri, kategoriSendiri, kategoriSembunyi, ikonKat, rencana, riwayatRencana, kataKunci, jenisPos, tujuanTabung };
         fs.writeFileSync(this.file, JSON.stringify(out, null, 1));
         return out;
     }

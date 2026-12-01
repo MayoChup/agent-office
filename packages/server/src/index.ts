@@ -432,6 +432,9 @@ const sinkronKategori = () => {
     const baru: Record<string, string[]> = {};
     for (const [k, v] of Object.entries(kategoriAwal)) if (!sembunyi.has(k)) baru[k] = v;
     for (const k of a.kategoriSendiri || []) if (!baru[k] && k !== 'Lainnya' && k !== 'Pendapatan') baru[k] = [k.toLowerCase()];
+    // Pos anggaran yang namanya belum jadi kategori tetap ikut jadi kategori, supaya tidak ada batas yang "hilang".
+    for (const k of Object.keys(a.batas || {})) if (!baru[k] && k !== 'Lainnya' && k !== 'Pendapatan' && !Object.keys(baru).some((x) => x.toLowerCase() === k.toLowerCase())) baru[k] = [k.toLowerCase()];
+    for (const [k, kk] of Object.entries(a.kataKunci || {})) if (baru[k]) baru[k] = [...new Set([...baru[k], ...kk])];
     config.pencatat.kategori = baru;
 };
 sinkronKategori();
@@ -467,7 +470,7 @@ app.post('/api/kantor/keuangan/rencana/konsul', requireToken, async (req, res) =
         const riwayat: Record<string, number> = {};
         for (const [k, v] of Object.entries(b.riwayat || {})) { const n = Math.round(Number(v)); if (n > 0) riwayat[String(k).slice(0, 40)] = n; }
         const percakapan = (Array.isArray(b.percakapan) ? b.percakapan : []).slice(-6).map((p: any) => ({ dari: p?.dari === 'saya' ? 'saya' as const : 'ai' as const, teks: String(p?.teks || '').slice(0, 500) }));
-        res.json({ ok: true, ...(await konsulRencana({ gaji, baris, pesan, riwayat, percakapan }, llmRekap())) });
+        res.json({ ok: true, ...(await konsulRencana({ gaji, baris, pesan, riwayat, percakapan, kategoriAda: daftarKategori().filter((k) => k !== 'Lainnya') }, llmRekap())) });
     } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
 });
 app.post('/api/kantor/keuangan/baca-biaya', requireToken, (req, res) => { res.json({ ok: true, tetap: bacaDaftarBiaya(String(req.body?.teks || '')), angka: angkaRp(String(req.body?.teks || '')) }); });

@@ -149,7 +149,7 @@ export function revisiRumus(baris: RencanaBaris[], gaji: number, pesan: string):
     return { baris: hasil, jawab: `Sudah saya ubah: ${catat.join(', ')}.${seimbangkan(hasil, gaji, kunci)}` };
 }
 
-export async function konsulRencana(x: { gaji: number; baris: RencanaBaris[]; pesan: string; riwayat: Record<string, number>; percakapan: Array<{ dari: 'saya' | 'ai'; teks: string }> }, llm: Llm): Promise<HasilKonsul> {
+export async function konsulRencana(x: { gaji: number; baris: RencanaBaris[]; pesan: string; riwayat: Record<string, number>; percakapan: Array<{ dari: 'saya' | 'ai'; teks: string }>; kategoriAda?: string[] }, llm: Llm): Promise<HasilKonsul> {
     const cadangan = (): HasilKonsul => { const r = revisiRumus(x.baris, x.gaji, x.pesan); return r ? { jenis: 'ubah', jawab: r.jawab, baris: r.baris, sumber: 'rumus' } : { jenis: 'jawab', jawab: 'Maaf Pak, konsultan AI sedang tidak bisa dihubungi. Untuk mengubah angka, tulis misalnya "investasi jadi 2jt" atau "tambah zakat 250rb", atau ketik langsung di kolom angkanya.', sumber: 'rumus' }; };
     if (!llm) return cadangan();
     const sys = 'Kamu perencana keuangan pribadi di Indonesia yang membantu Pak Rico. Jawab HANYA JSON valid, tanpa teks lain.';
@@ -161,7 +161,8 @@ export async function konsulRencana(x: { gaji: number; baris: RencanaBaris[]; pe
         `Pesan Bapak sekarang: "${x.pesan}"`,
         '',
         'Tentukan: kalau Bapak MEMINTA mengubah anggaran (naik/turun/tambah/hapus pos), jenis="ubah" dan kembalikan "baris" lengkap yang sudah diubah. Kalau Bapak BERTANYA/minta pendapat, jenis="jawab": jawab 2-4 kalimat berdasarkan angka di atas; kalau ada saran angka konkret, sertakan "saran" berisi baris lengkap versi saran (kalau tidak ada saran angka, jangan isi "saran").',
-        'Aturan baris: lakukan PERSIS yang Bapak minta; pos yang tidak disebut jangan diubah kecuali perlu untuk menjaga total = gaji (ambil dari pos keinginan dulu, sebutkan di jawab). Biaya tetap (jenis kebutuhan dengan alasan biaya tetap) jangan diubah kecuali diminta. Bulatkan ke 10.000. Maks 16 pos. Nama pos singkat.',
+        'Aturan baris: lakukan PERSIS yang Bapak minta; pos yang tidak disebut jangan diubah kecuali perlu untuk menjaga total = gaji (ambil dari pos keinginan dulu, sebutkan di jawab). Biaya tetap (jenis kebutuhan dengan alasan biaya tetap) jangan diubah kecuali diminta. Bulatkan ke 10.000. Maks 16 pos. Nama pos singkat. Untuk pos BARU, pakai nama kategori yang sudah ada kalau maknanya sama (mis. "Makanan" → "Makan & Minum"), jangan bikin nama kembar.',
+        x.kategoriAda?.length ? `Kategori transaksi yang sudah ada: ${x.kategoriAda.join(', ')}` : '',
         'Format: {"jenis":"ubah|jawab","jawab":"bahasa Indonesia santai, sapa Bapak, sebut apa saja yang berubah","baris":[{"kategori":"...","nominal":0,"jenis":"kebutuhan|keinginan|tabungan","alasan":"maks 8 kata"}],"saran":[...]}',
     ].filter(Boolean).join('\n');
     try {
