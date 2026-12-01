@@ -130,7 +130,7 @@ export function AntreMutasiKartu({ akun: daftarAkun, onTinjau, sinyal }: { akun:
 }
 
 /** Tinjau hasil baca satu PDF → simpan. */
-export function ImporMutasi({ tinjau, akunList = [], onClose, onSelesai }: { tinjau: ItemAntre; akunList?: string[]; onClose: () => void; onSelesai: () => void }) {
+export function ImporMutasi({ tinjau, akunList = [], kategoriList, onClose, onSelesai }: { tinjau: ItemAntre; akunList?: string[]; kategoriList?: string[]; onClose: () => void; onSelesai: () => void }) {
     const akun = tinjau.akun;
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState('');
@@ -200,7 +200,7 @@ export function ImporMutasi({ tinjau, akunList = [], onClose, onSelesai }: { tin
                                             {t.status === 'ganti' && t.ganti ? <span className="mt-tag ganti">↻ membetulkan catatan {rp(t.ganti.n)}{t.ganti.pihak ? ` "${t.ganti.pihak}"` : ''} ({tglPendek(t.ganti.d)}) jadi sesuai mutasi</span> : t.status === 'cocok' && t.cocok?.id?.startsWith('auto-tf-') ? <span className="mt-tag ok">✓ pindah dana otomatis, disahkan saat disimpan</span> : t.status === 'cocok' ? <span className="mt-tag ok">✓ sudah tercatat{t.cocok ? ` (${tglPendek(t.cocok.d)}${t.cocok.pihak ? `, ${t.cocok.pihak}` : ''})` : ''}</span> : <span className="mt-tag new">baru</span>}
                                             {t.jenis === 'Keluar' && pilih[t.id] && (
                                                 <select value={kat[t.id] || t.kategori} onClick={(e) => e.preventDefault()} onChange={(e) => setKat({ ...kat, [t.id]: e.target.value })}>
-                                                    {Array.from(new Set(['Makan & Minum', 'Transport', 'Belanja', 'Tagihan & Langganan', 'Pulsa & Internet', 'Kesehatan', 'Hiburan', 'Investasi', 'Transfer Keluarga', 'Lainnya', kat[t.id] || t.kategori])).map((k) => <option key={k} value={k}>{ikon(k)} {k}</option>)}
+                                                    {Array.from(new Set([...(kategoriList?.length ? kategoriList.filter((k) => k !== 'Pendapatan') : ['Makan & Minum', 'Transport', 'Belanja', 'Tagihan & Langganan', 'Pulsa & Internet', 'Kesehatan', 'Hiburan', 'Investasi', 'Transfer Keluarga']), 'Lainnya', kat[t.id] || t.kategori])).map((k) => <option key={k} value={k}>{ikon(k)} {k}</option>)}
                                                 </select>
                                             )}
                                         </div>
