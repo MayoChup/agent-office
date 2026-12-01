@@ -76,7 +76,7 @@ import { SupplyWeb, rambatan } from './kantor/supplyWeb';
 import { mulaiStatusSumber, daftarSumber } from './kantor/statusSumber';
 import { nilaiExit, type ExitPosisi } from './kantor/sinyalExit';
 import { hitungPutusan } from './kantor/putusan';
-import { susunRencana, bacaDaftarBiaya, angka as angkaRp } from './kantor/rencanaAnggaran';
+import { susunRencana, bacaDaftarBiaya, konsulRencana, angka as angkaRp } from './kantor/rencanaAnggaran';
 import { HistorySinyal, type StatusH, type Profil } from './kantor/historySinyal';
 import { telegramKirim } from './kantor/telegram';
 import { HermesBridge } from './kantor/hermes';
@@ -454,6 +454,20 @@ app.post('/api/kantor/keuangan/rencana', requireToken, async (req, res) => {
         for (const [k, v] of Object.entries(b.riwayat || {})) { const n = Math.round(Number(v)); if (n > 0) riwayat[String(k).slice(0, 40)] = n; }
         const hasil = await susunRencana({ gaji, tetap, cicilan: num(b.cicilan), targetTabung: b.targetTabung != null && String(b.targetTabung).trim() !== '' ? num(b.targetTabung) : null, danaDarurat: b.danaDarurat != null && String(b.danaDarurat).trim() !== '' ? num(b.danaDarurat) : null, riwayat, kategoriAda: daftarKategori() }, llmRekap());
         res.json({ ok: true, rencana: hasil, tetap });
+    } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
+});
+// Revisi lewat ketikan & konsultasi: hanya angka & nama pos yang dikirim ke AI. Tidak menyimpan apa pun (Setujui tetap di tangan Pak Rico).
+app.post('/api/kantor/keuangan/rencana/konsul', requireToken, async (req, res) => {
+    try {
+        const b = req.body || {};
+        const gaji = Math.round(Number(b.gaji)) || 0; const pesan = String(b.pesan || '').trim().slice(0, 500);
+        if (!(gaji >= 100_000)) return res.status(400).json({ ok: false, error: 'Gaji belum ada di rencana.' });
+        if (!pesan) return res.status(400).json({ ok: false, error: 'Tulis dulu perubahan atau pertanyaannya.' });
+        const baris = (Array.isArray(b.baris) ? b.baris : []).slice(0, 16).map((x: any) => ({ kategori: String(x?.kategori || '').slice(0, 40), nominal: Math.round(Number(x?.nominal) || 0), jenis: ['kebutuhan', 'keinginan', 'tabungan'].includes(x?.jenis) ? x.jenis : 'keinginan', alasan: x?.alasan ? String(x.alasan).slice(0, 80) : undefined })).filter((x: any) => x.kategori);
+        const riwayat: Record<string, number> = {};
+        for (const [k, v] of Object.entries(b.riwayat || {})) { const n = Math.round(Number(v)); if (n > 0) riwayat[String(k).slice(0, 40)] = n; }
+        const percakapan = (Array.isArray(b.percakapan) ? b.percakapan : []).slice(-6).map((p: any) => ({ dari: p?.dari === 'saya' ? 'saya' as const : 'ai' as const, teks: String(p?.teks || '').slice(0, 500) }));
+        res.json({ ok: true, ...(await konsulRencana({ gaji, baris, pesan, riwayat, percakapan }, llmRekap())) });
     } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); }
 });
 app.post('/api/kantor/keuangan/baca-biaya', requireToken, (req, res) => { res.json({ ok: true, tetap: bacaDaftarBiaya(String(req.body?.teks || '')), angka: angkaRp(String(req.body?.teks || '')) }); });

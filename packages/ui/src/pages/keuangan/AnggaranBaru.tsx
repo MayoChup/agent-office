@@ -10,7 +10,7 @@ export interface Rencana { gaji: number; baris: RencanaBaris[]; ringkas: string;
 export interface Anggaran {
     mulai: number; batas: Record<string, number>; akun: string[]; kategori: string[]; kategoriBawaan?: string[];
     saldo?: Record<string, { nilai: number; tanggal: string; sumber: string }>; namaSendiri?: string[];
-    kategoriSendiri?: string[]; kategoriSembunyi?: string[]; ikonKat?: Record<string, string>; rencana?: Rencana | null;
+    kategoriSendiri?: string[]; kategoriSembunyi?: string[]; ikonKat?: Record<string, string>; rencana?: Rencana | null; riwayatRencana?: Rencana[];
 }
 type Simpan = (x: Partial<Anggaran>) => Promise<void>;
 
@@ -18,6 +18,26 @@ const PILIH_IKON = ['house', 'utensils', 'fuel', 'car', 'smartphone', 'zap', 'sh
 const JENIS = { kebutuhan: 'Kebutuhan', keinginan: 'Keinginan', tabungan: 'Tabungan' } as const;
 const WARNA_JENIS = { kebutuhan: 'var(--accent)', keinginan: '#f59e0b', tabungan: '#22c55e' } as const;
 const angkaDari = (t: string) => Number(String(t).replace(/\D/g, '')) || 0;
+const tebakJenis = (k: string): RencanaBaris['jenis'] => (/invest|tabung|darurat|dana|saham|emas|reksa/i.test(k) ? 'tabungan' : /hiburan|nongkrong|hobi|jajan|liburan|langganan|belanja online/i.test(k) ? 'keinginan' : 'kebutuhan');
+/** Rencana untuk disesuaikan: rencana yang disetujui, atau (kalau anggaran dibuat manual) disusun dari batas yang ada. */
+function rencanaAktif(ang: Anggaran): Rencana | null {
+    if (ang.rencana?.baris?.length) return ang.rencana;
+    const baris = Object.entries(ang.batas).filter(([, v]) => v > 0).map(([k, v]) => ({ kategori: k, nominal: v, jenis: tebakJenis(k) }));
+    if (!baris.length) return null;
+    return { gaji: baris.reduce((a, b) => a + b.nominal, 0), baris, ringkas: '' };
+}
+/** Saran penyesuaian: kategori yang bulan lalu jauh lewat / jauh di bawah batasnya. */
+function saranBulanIni(ang: Anggaran, semua: Tx[]) {
+    const lalu = periode(ang.mulai, -1);
+    const out: Array<{ k: string; b: number; u: number; teks: string }> = [];
+    for (const [k, b] of Object.entries(ang.batas)) {
+        if (!b || tebakJenis(k) === 'tabungan') continue;
+        const u = sum(semua.filter((t) => dalam(t, lalu) && keluar(t) && t.kat === k));
+        if (u > b * 1.1 && u - b >= 50_000) out.push({ k, b, u, teks: `${k} lewat ${rp(u - b)} (${Math.round((u / b) * 100)}%)` });
+        else if (u < b * 0.5 && b - u >= 100_000) out.push({ k, b, u, teks: `${k} cuma terpakai ${Math.round((u / b) * 100)}% (sisa ${rp(b - u)})` });
+    }
+    return { lalu, item: out.sort((a, b) => Math.abs(b.u - b.b) - Math.abs(a.u - a.b)).slice(0, 3) };
+}
 
 /** Rata-rata pengeluaran per kategori di 3 periode terakhir yang sudah selesai. */
 export function riwayatKategori(tx: Tx[], mulai: number): Record<string, number> {
@@ -33,6 +53,9 @@ export function AnggaranView({ tx, semua, p, ang, simpan, lihat, NamaSendiri, ko
     const [mulai, setMulai] = useState(1);
     const [baru, setBaru] = useState<{ nama: string; ikon: string; batas: string } | null>(null);
     const [konsul, setKonsulS] = useState(!!konsulAwal);
+    const [sesuaikan, setSesuaikan] = useState<{ pesan?: string } | null>(null);
+    const [versi, setVersi] = useState(false);
+    const [abaikan, setAbaikanS] = useState(() => { try { return localStorage.getItem('kantor:ang-saran-abaikan') || ''; } catch { return ''; } });
     useEffect(() => { if (konsulAwal) setKonsulS(true); }, [konsulAwal]);
     const setKonsul = (v: boolean) => { setKonsulS(v); if (!v) onKonsulTutup?.(); };
     const [msg, setMsg] = useState('');
@@ -48,6 +71,15 @@ export function AnggaranView({ tx, semua, p, ang, simpan, lihat, NamaSendiri, ko
     const daftar = ang.kategori.filter((k) => k !== 'Pendapatan').map((k) => { const b = ang.batas[k] || 0, u = pakai(k); return { k, b, u, pc: b ? Math.round((u / b) * 100) : -1 }; })
         .sort((a, b) => (b.b ? 1 : 0) - (a.b ? 1 : 0) || b.pc - a.pc || b.u - a.u || a.k.localeCompare(b.k));
     const tanpaBatas = daftar.filter((x) => !x.b && x.u > 0).reduce((a, x) => a + x.u, 0);
+    const aktif = rencanaAktif(ang);
+    const saran = saranBulanIni(ang, semua);
+    const hariKe = Math.round((Date.parse(hariIni()) - Date.parse(p.start)) / 86400_000);
+    const tampilSaran = !!aktif && saran.item.length > 0 && hariKe <= 10 && abaikan !== p.start && !edit;
+    const kembalikan = async (r: Rencana) => {
+        if (!(await konfirmasi(`Kembalikan anggaran ke versi ${r.disetujui ? tglPendek(r.disetujui.slice(0, 10)) : 'sebelumnya'}? Batas tiap kategori ikut diganti. Versi sekarang tetap tersimpan di riwayat.`, { ok: 'Kembalikan' }))) return;
+        const batas: Record<string, number> = {}; for (const b of r.baris) batas[b.kategori] = (batas[b.kategori] || 0) + b.nominal;
+        await simpan({ batas, rencana: { ...r, disetujui: new Date().toISOString() } }); setVersi(false);
+    };
 
     const tambahKategori = async () => {
         if (!baru) return; const nama = baru.nama.replace(/\s+/g, ' ').trim();
@@ -75,16 +107,41 @@ export function AnggaranView({ tx, semua, p, ang, simpan, lihat, NamaSendiri, ko
                 <div className="k-row-sb"><small>Terpakai {rp(terpakai)} ({pct}%)</small><small>dari {rp(total)}</small></div>
                 {total > 0 && <div className="k-tip">Sisa {sisaHari} hari. Bisa belanja <b className="mono">{rp(Math.max(0, (total - terpakai) / sisaHari))}</b> per hari sampai {tglPendek(p.end)}.{tanpaBatas > 0 ? ` Ada ${rp(tanpaBatas)} pengeluaran di kategori tanpa batas.` : ''}</div>}
                 <div className="ang-aksi">
-                    <button className="btn primary" onClick={() => setKonsul(true)}><Ikon n="wand-sparkles" /> Susun dengan AI</button>
+                    {aktif ? <button className="btn primary" onClick={() => setSesuaikan({})}><Ikon n="wand-sparkles" /> Sesuaikan dengan AI</button> : <button className="btn primary" onClick={() => setKonsul(true)}><Ikon n="wand-sparkles" /> Susun dengan AI</button>}
                     <button className={`btn ${edit ? 'on' : ''}`} onClick={() => { setEdit(!edit); setBaru(null); setMsg(''); }}><Ikon n={edit ? 'circle-check' : 'pencil'} /> {edit ? 'Selesai' : 'Atur'}</button>
                 </div>
             </section>
+
+            {tampilSaran && (
+                <section className="k-card k-span2 ang-saran">
+                    <div className="k-card-h"><h3><Ikon n="lightbulb" /> Penyesuaian untuk bulan ini?</h3><small>dari realisasi {saran.lalu.label}</small></div>
+                    <ul>{saran.item.map((x) => <li key={x.k}>{x.teks}</li>)}</ul>
+                    <div className="ang-saran-a">
+                        <button className="btn" onClick={() => { setAbaikanS(p.start); try { localStorage.setItem('kantor:ang-saran-abaikan', p.start); } catch { /* */ } }}>Abaikan</button>
+                        <button className="btn primary" onClick={() => setSesuaikan({ pesan: `Bulan lalu ${saran.item.map((x) => x.teks).join(', ')}. Sesuaikan anggarannya supaya lebih realistis, total tetap sama.` })}><Ikon n="wand-sparkles" /> Sesuaikan dengan AI</button>
+                    </div>
+                </section>
+            )}
 
             {ang.rencana?.disetujui && !edit && (
                 <section className="k-card k-span2 ang-rencana">
                     <div className="k-card-h"><h3>Rencana yang Bapak setujui</h3><small>{tglPendek(ang.rencana.disetujui.slice(0, 10))}</small></div>
                     <StackJenis baris={ang.rencana.baris} gaji={ang.rencana.gaji} />
                     <p className="k-muted">{ang.rencana.ringkas}</p>
+                    <div className="ang-rencana-a">
+                        <button className="btn" onClick={() => setSesuaikan({})}><Ikon n="wand-sparkles" /> Sesuaikan</button>
+                        {!!ang.riwayatRencana?.length && <button className={`btn ${versi ? 'on' : ''}`} onClick={() => setVersi(!versi)}><Ikon n="history" /> Riwayat versi ({ang.riwayatRencana.length})</button>}
+                    </div>
+                    {versi && (
+                        <div className="ang-versi">
+                            {ang.riwayatRencana!.map((r, i) => (
+                                <div key={i} className="ang-versi-r">
+                                    <span><b>{r.disetujui ? tglPendek(r.disetujui.slice(0, 10)) : 'Versi lama'}</b><small>{r.baris.length} pos · {r.baris.filter((b) => b.jenis === 'tabungan').map((b) => `${b.kategori} ${rp(b.nominal)}`).join(', ') || 'tanpa pos tabungan'}</small></span>
+                                    <button className="btn" onClick={() => void kembalikan(r)}>Kembalikan</button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </section>
             )}
 
@@ -126,6 +183,7 @@ export function AnggaranView({ tx, semua, p, ang, simpan, lihat, NamaSendiri, ko
             </section>
             <NamaSendiri ang={ang} simpan={simpan as any} />
             {konsul && <KonsultanAnggaran ang={ang} riwayat={riwayatKategori(semua, ang.mulai)} onTutup={() => setKonsul(false)} simpan={simpan} />}
+            {sesuaikan && aktif && <KonsultanAnggaran ang={ang} awal={aktif} pesanAwal={sesuaikan.pesan} riwayat={riwayatKategori(semua, ang.mulai)} onTutup={() => setSesuaikan(null)} simpan={simpan} />}
         </div>
     );
 }
@@ -149,17 +207,41 @@ const TANYA: Array<{ k: 'gaji' | 'tetap' | 'cicilan' | 'targetTabung' | 'danaDar
     { k: 'danaDarurat', q: 'Dana darurat yang sudah terkumpul berapa? Kosongkan kalau belum ada.', ph: 'mis. 5jt', boleh: true },
 ];
 
-function KonsultanAnggaran({ ang, riwayat, onTutup, simpan }: { ang: Anggaran; riwayat: Record<string, number>; onTutup: () => void; simpan: Simpan }) {
+function KonsultanAnggaran({ ang, riwayat, onTutup, simpan, awal, pesanAwal }: { ang: Anggaran; riwayat: Record<string, number>; onTutup: () => void; simpan: Simpan; awal?: Rencana | null; pesanAwal?: string }) {
     useKembali(true, onTutup);
     const [jawab, setJawab] = useState<Record<string, string>>({});
-    const [langkah, setLangkah] = useState(0);
+    const [langkah, setLangkah] = useState(awal ? TANYA.length : 0);
     const [teks, setTeks] = useState('');
-    const [rencana, setRencana] = useState<Rencana | null>(null);
+    const [rencana, setRencana] = useState<Rencana | null>(awal ? { ...awal, baris: awal.baris.map((b) => ({ ...b })), disetujui: undefined } : null);
+    const [obrolan, setObrolan] = useState<Array<{ dari: 'saya' | 'ai'; teks: string; saran?: RencanaBaris[]; dipakai?: boolean }>>([]);
+    const [mundur, setMundur] = useState<Rencana[]>([]);
+    const [sebelum, setSebelum] = useState<Record<string, number> | null>(null);
+    const [pesan, setPesan] = useState(pesanAwal || '');
     const [busy, setBusy] = useState(false);
     const [galat, setGalat] = useState('');
     const [tetapBaca, setTetapBaca] = useState<Array<{ nama: string; nominal: number }>>([]);
+    /** Ganti draf + simpan versi lama untuk "Batalkan revisi" + tandai angka yang berubah. */
+    const terapkan = (baris: RencanaBaris[]) => {
+        if (!rencana) return;
+        setMundur((m) => [...m, rencana].slice(-20));
+        setSebelum(Object.fromEntries(rencana.baris.map((b) => [b.kategori.toLowerCase(), b.nominal])));
+        setRencana({ ...rencana, baris });
+    };
+    const batalRevisi = () => { const m = [...mundur]; const r = m.pop(); if (!r) return; setMundur(m); setRencana(r); setSebelum(null); };
+    const konsul = async (isi?: string) => {
+        const q = (isi ?? pesan).trim(); if (!q || !rencana || busy) return;
+        setPesan(''); setGalat('');
+        const riwayatObrolan = obrolan.map((o) => ({ dari: o.dari, teks: o.teks }));
+        setObrolan((o) => [...o, { dari: 'saya', teks: q }]); setBusy(true);
+        try {
+            const r = await apiPost<{ jenis: 'ubah' | 'jawab'; jawab: string; baris?: RencanaBaris[]; saran?: RencanaBaris[] }>('/api/kantor/keuangan/rencana/konsul', { gaji: rencana.gaji, baris: rencana.baris, pesan: q, riwayat, percakapan: riwayatObrolan });
+            if (r.jenis === 'ubah' && r.baris) terapkan(r.baris);
+            setObrolan((o) => [...o, { dari: 'ai', teks: r.jawab, saran: r.jenis === 'jawab' ? r.saran : undefined }]);
+        } catch (e: any) { setGalat(String(e.message || e)); }
+        setBusy(false);
+    };
     const bawah = useRef<HTMLDivElement>(null);
-    useEffect(() => { bawah.current?.scrollIntoView({ block: 'end' }); }, [langkah, rencana, busy]);
+    useEffect(() => { bawah.current?.scrollIntoView({ block: 'end' }); }, [langkah, rencana, busy, obrolan.length]);
     const adaRiwayat = Object.keys(riwayat).length > 0;
 
     const kirim = async () => {
@@ -180,14 +262,14 @@ function KonsultanAnggaran({ ang, riwayat, onTutup, simpan }: { ang: Anggaran; r
     const total = rencana ? rencana.baris.reduce((a, b) => a + b.nominal, 0) : 0;
     const setuju = async () => {
         if (!rencana) return;
-        if (Object.keys(ang.batas).length && !(await konfirmasi('Batas anggaran yang sekarang diganti dengan rencana ini?', { ok: 'Ganti & simpan' }))) return;
+        if (Object.keys(ang.batas).length && !(await konfirmasi(awal ? 'Simpan perubahan anggaran? Versi sebelumnya tetap tersimpan di riwayat dan bisa dikembalikan.' : 'Batas anggaran yang sekarang diganti dengan rencana ini?', { ok: awal ? 'Simpan perubahan' : 'Ganti & simpan' }))) return;
         const baru = rencana.baris.map((b) => b.kategori).filter((k) => !ang.kategori.some((x) => x.toLowerCase() === k.toLowerCase()));
         const nama = (k: string) => ang.kategori.find((x) => x.toLowerCase() === k.toLowerCase()) || k;
-        const batas: Record<string, number> = {}; for (const b of rencana.baris) batas[nama(b.kategori)] = (batas[nama(b.kategori)] || 0) + b.nominal;
+        const batas: Record<string, number> = {}; for (const b of rencana.baris) if (b.nominal > 0) batas[nama(b.kategori)] = (batas[nama(b.kategori)] || 0) + b.nominal;
         await simpan({
             kategoriSendiri: [...(ang.kategoriSendiri || []), ...baru], kategoriSembunyi: (ang.kategoriSembunyi || []).filter((k) => !rencana.baris.some((b) => b.kategori.toLowerCase() === k.toLowerCase())),
             ikonKat: { ...(ang.ikonKat || {}), ...Object.fromEntries(baru.map((k) => [k, tebakIkon(k)])) }, batas,
-            rencana: { ...rencana, baris: rencana.baris.map((b) => ({ ...b, kategori: nama(b.kategori) })), disetujui: new Date().toISOString() },
+            rencana: { ...rencana, baris: rencana.baris.filter((b) => b.nominal > 0).map((b) => ({ ...b, kategori: nama(b.kategori) })), ringkas: awal && obrolan.length ? (obrolan.filter((o) => o.dari === 'ai').pop()?.teks || rencana.ringkas).slice(0, 300) : rencana.ringkas, disetujui: new Date().toISOString() },
         });
         onTutup();
     };
@@ -195,10 +277,11 @@ function KonsultanAnggaran({ ang, riwayat, onTutup, simpan }: { ang: Anggaran; r
     return (
         <div className="k-sheet" onClick={onTutup}>
             <div className="k-sheet-in ka" onClick={(e) => e.stopPropagation()}>
-                <div className="k-sheet-h"><b>Susun anggaran dengan AI</b><button onClick={onTutup} aria-label="Tutup"><Ikon n="circle-x" /></button></div>
+                <div className="k-sheet-h"><b>{awal ? 'Sesuaikan anggaran' : 'Susun anggaran dengan AI'}</b><button onClick={onTutup} aria-label="Tutup"><Ikon n="circle-x" /></button></div>
                 <div className="ka-isi">
-                    <div className="wa-bubble them"><div className="wa-text">Halo Pak, saya bantu susun anggaran bulanan. Saya tanya 5 hal singkat{adaRiwayat ? ', lalu saya cocokkan dengan pengeluaran Bapak 3 bulan terakhir' : ''}. Hasilnya bisa Bapak ubah dulu sebelum disetujui.</div></div>
-                    {TANYA.slice(0, Math.min(langkah + 1, TANYA.length)).map((q, i) => (
+                    {awal ? <div className="wa-bubble them"><div className="wa-text">Ini anggaran yang sedang berjalan, Pak. Tulis perubahan yang Bapak mau (mis. "investasi jadi 2jt, hiburan kurangin") atau tanya apa saja soal anggaran ini. Angka juga bisa diketik langsung. Tidak ada yang tersimpan sampai Bapak menekan Simpan.</div></div>
+                    : <div className="wa-bubble them"><div className="wa-text">Halo Pak, saya bantu susun anggaran bulanan. Saya tanya 5 hal singkat{adaRiwayat ? ', lalu saya cocokkan dengan pengeluaran Bapak 3 bulan terakhir' : ''}. Hasilnya bisa Bapak ubah dulu sebelum disetujui — lewat ketikan atau langsung di angkanya.</div></div>}
+                    {!awal && TANYA.slice(0, Math.min(langkah + 1, TANYA.length)).map((q, i) => (
                         <React.Fragment key={q.k}>
                             <div className="wa-bubble them"><div className="wa-text">{q.q}</div></div>
                             {i < langkah && <div className="wa-bubble me"><div className="wa-text">{jawab[q.k] || 'Lewati'}</div></div>}
@@ -208,21 +291,28 @@ function KonsultanAnggaran({ ang, riwayat, onTutup, simpan }: { ang: Anggaran; r
                     {busy && <div className="wa-bubble them typing"><span className="dots"><i /><i /><i /></span></div>}
                     {rencana && (
                         <div className="ka-rencana">
-                            <div className="wa-bubble them"><div className="wa-text">{rencana.ringkas}</div></div>
+                            {!awal && rencana.ringkas && <div className="wa-bubble them"><div className="wa-text">{rencana.ringkas}</div></div>}
                             <StackJenis baris={rencana.baris} gaji={rencana.gaji} />
                             <div className="ka-tabel">
-                                {rencana.baris.map((b, i) => (
-                                    <div key={i} className="ka-baris">
+                                {rencana.baris.map((b, i) => { const lama = sebelum ? sebelum[b.kategori.toLowerCase()] : undefined; const ubah = sebelum != null && lama !== b.nominal; return (
+                                    <div key={i} className={`ka-baris ${ubah ? 'ubah' : ''}`}>
                                         <span className="ku-ico" style={{ '--c': WARNA_JENIS[b.jenis] } as React.CSSProperties}><Ikon n={ikonKat(b.kategori)} /></span>
-                                        <span className="ka-nama"><input aria-label="Nama kategori" value={b.kategori} onChange={(e) => setRencana({ ...rencana, baris: rencana.baris.map((x, j) => (j === i ? { ...x, kategori: e.target.value } : x)) })} /><small>{JENIS[b.jenis]}{b.alasan ? ` · ${b.alasan}` : ''}</small></span>
+                                        <span className="ka-nama"><input aria-label="Nama kategori" value={b.kategori} onChange={(e) => setRencana({ ...rencana, baris: rencana.baris.map((x, j) => (j === i ? { ...x, kategori: e.target.value } : x)) })} /><small>{ubah ? <b className="ka-beda">{lama == null ? 'pos baru' : `sebelumnya ${rp(lama)}`}</b> : null}{ubah ? ' · ' : ''}{JENIS[b.jenis]}{b.alasan ? ` · ${b.alasan}` : ''}</small></span>
                                         <input className="mono ka-n" inputMode="numeric" aria-label={`Nominal ${b.kategori}`} value={b.nominal.toLocaleString('id-ID')} onChange={(e) => setRencana({ ...rencana, baris: rencana.baris.map((x, j) => (j === i ? { ...x, nominal: angkaDari(e.target.value) } : x)) })} />
                                         <small className="mono ka-p">{Math.round((b.nominal / Math.max(1, rencana.gaji)) * 100)}%</small>
                                     </div>
-                                ))}
+                                ); })}
                             </div>
                             <div className={`ka-total ${total !== rencana.gaji ? 'beda' : ''}`}><span>Total</span><b className="mono">{rp(total)}</b><small>{total === rencana.gaji ? 'pas dengan gaji' : total > rencana.gaji ? `lebih ${rp(total - rencana.gaji)} dari gaji` : `sisa ${rp(rencana.gaji - total)} belum dialokasikan`}</small></div>
                         </div>
                     )}
+                    {rencana && obrolan.map((o, i) => (
+                        <div key={i} className={`wa-bubble ${o.dari === 'saya' ? 'me' : 'them'}`}><div className="wa-text">{o.teks}
+                            {o.saran && !o.dipakai && <div className="ka-saran-a"><button className="btn primary" onClick={() => { terapkan(o.saran!); setObrolan((x) => x.map((y, j) => (j === i ? { ...y, dipakai: true } : y))); }}>Terapkan saran ini</button></div>}
+                            {o.dipakai && <small className="ka-dipakai">Saran sudah diterapkan ke tabel.</small>}
+                        </div></div>
+                    ))}
+                    {rencana && busy && <div className="wa-bubble them typing"><span className="dots"><i /><i /><i /></span></div>}
                     {galat && <div className="error">{galat}</div>}
                     <div ref={bawah} />
                 </div>
@@ -233,10 +323,22 @@ function KonsultanAnggaran({ ang, riwayat, onTutup, simpan }: { ang: Anggaran; r
                             <button className="btn primary" type="submit">{TANYA[langkah].boleh && !teks.trim() ? 'Lewati' : 'Kirim'}</button>
                         </form>
                     ) : (
-                        <div className="ka-tombol">
-                            <button className="btn" disabled={busy} onClick={() => { setJawab({}); setLangkah(0); setRencana(null); setTetapBaca([]); }}>Ulangi</button>
-                            <button className="btn primary" disabled={busy || !rencana} onClick={() => void setuju()}>Setujui &amp; buat anggaran</button>
-                        </div>
+                        <>
+                            {rencana && !obrolan.length && !pesan && (
+                                <div className="ka-cepat">{['Realistis nggak anggaran ini?', 'Dana darurat idealnya berapa?', 'Naikin tabungan 10%, ambil dari keinginan'].map((c) => <button key={c} disabled={busy} onClick={() => void konsul(c)}>{c}</button>)}</div>
+                            )}
+                            {rencana && (
+                                <form className="ka-input" onSubmit={(e) => { e.preventDefault(); void konsul(); }}>
+                                    <input className="input" value={pesan} onChange={(e) => setPesan(e.target.value)} placeholder="Ketik perubahan atau pertanyaan…" aria-label="Ketik perubahan atau pertanyaan" disabled={busy} />
+                                    <button className="btn primary" type="submit" disabled={busy || !pesan.trim()} aria-label="Kirim"><Ikon n="send" /></button>
+                                </form>
+                            )}
+                            <div className="ka-tombol">
+                                {mundur.length > 0 ? <button className="btn" disabled={busy} onClick={batalRevisi}><Ikon n="rotate-ccw" /> Batalkan revisi</button>
+                                    : !awal ? <button className="btn" disabled={busy} onClick={() => { setJawab({}); setLangkah(0); setRencana(null); setTetapBaca([]); setObrolan([]); setMundur([]); setSebelum(null); }}>Ulangi</button> : <button className="btn" onClick={onTutup}>Tutup</button>}
+                                <button className="btn primary" disabled={busy || !rencana} onClick={() => void setuju()}>{awal ? 'Simpan perubahan' : 'Setujui & buat anggaran'}</button>
+                            </div>
+                        </>
                     )}
                 </div>
             </div>

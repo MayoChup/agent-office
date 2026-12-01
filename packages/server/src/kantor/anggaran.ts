@@ -8,7 +8,8 @@ export interface Anggaran { mulai: number; batas: Record<string, number>; akun: 
     /** Kategori buatan Pak Rico (sekaligus nama anggaran). */ kategoriSendiri?: string[];
     /** Kategori bawaan yang disembunyikan dari pilihan. */ kategoriSembunyi?: string[];
     /** Ikon garis per kategori buatan sendiri. */ ikonKat?: Record<string, string>;
-    /** Rencana anggaran terakhir yang disetujui (dari konsultan AI). */ rencana?: RencanaAnggaran | null }
+    /** Rencana anggaran terakhir yang disetujui (dari konsultan AI). */ rencana?: RencanaAnggaran | null;
+    /** Versi-versi rencana sebelumnya (terbaru di depan, maks 12) — bisa dikembalikan. */ riwayatRencana?: RencanaAnggaran[] }
 export interface RencanaBaris { kategori: string; nominal: number; jenis: 'kebutuhan' | 'keinginan' | 'tabungan'; alasan?: string }
 export interface RencanaAnggaran { gaji: number; baris: RencanaBaris[]; ringkas: string; disetujui?: string }
 const BAWAAN: Anggaran = { mulai: 1, batas: {}, akun: ['Cash', 'BCA', 'Mandiri', 'Jago', 'Krom'] };
@@ -30,7 +31,10 @@ export class AnggaranStore {
         const ikonKat: Record<string, string> = {};
         for (const [k, v] of Object.entries(x?.ikonKat ?? cur.ikonKat ?? {})) if (/^[a-z0-9-]{2,30}$/.test(String(v))) ikonKat[bersih(k)] = String(v);
         const rencana = x?.rencana !== undefined ? x.rencana : (cur.rencana ?? null);
-        const out: Anggaran = { mulai, batas, akun, saldo: cur.saldo || {}, namaSendiri, kategoriSendiri, kategoriSembunyi, ikonKat, rencana };
+        // Rencana baru disetujui → versi lama masuk riwayat (bisa dikembalikan dari halaman Anggaran).
+        let riwayatRencana = cur.riwayatRencana || [];
+        if (x?.rencana !== undefined && cur.rencana?.disetujui && rencana?.disetujui !== cur.rencana.disetujui) riwayatRencana = [cur.rencana, ...riwayatRencana].slice(0, 12);
+        const out: Anggaran = { mulai, batas, akun, saldo: cur.saldo || {}, namaSendiri, kategoriSendiri, kategoriSembunyi, ikonKat, rencana, riwayatRencana };
         fs.writeFileSync(this.file, JSON.stringify(out, null, 1));
         return out;
     }
