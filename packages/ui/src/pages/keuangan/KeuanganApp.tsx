@@ -61,10 +61,15 @@ export function KeuanganApp() {
     const mulai = ang.data?.mulai || 1;
     const p = periode(mulai, geser), pLalu = periode(mulai, geser - 1);
     const kini = arusTotal(semua.filter((t) => dalam(t, p)), akunAktif);
-    const lalu = arusTotal(semua.filter((t) => dalam(t, pLalu)), akunAktif);
+    // Periode berjalan dibandingkan dengan periode lalu di titik yang sama (mis. 1–5 Des vs 1–5 Nov), bukan sebulan penuh.
+    const hariJalan = geser === 0 ? Math.round((Date.parse(hariIni()) - Date.parse(p.start)) / 86400_000) : -1;
+    const pLaluSetara = hariJalan >= 0 ? { ...pLalu, end: new Date(Math.min(Date.parse(pLalu.end), Date.parse(pLalu.start) + hariJalan * 86400_000)).toISOString().slice(0, 10) } : pLalu;
+    const lalu = arusTotal(semua.filter((t) => dalam(t, pLaluSetara)), akunAktif);
+    const periodeBaru = hariJalan === 0 && !kini.masuk && !kini.keluar;
     const muat = () => { rep.reload('?sync=1'); };
     const bukaTransaksi = (f: typeof filter) => { setFilter(f); setTab('transaksi'); };
-    const ubahMasuk = persen(kini.masuk, lalu.masuk), ubahKeluar = persen(kini.keluar, lalu.keluar);
+    const ubahMasuk = periodeBaru ? null : persen(kini.masuk, lalu.masuk), ubahKeluar = periodeBaru ? null : persen(kini.keluar, lalu.keluar);
+    const vsLalu = hariJalan >= 0 ? `vs ${tglPendek(pLaluSetara.start)}–${tglPendek(pLaluSetara.end)}` : 'vs periode lalu';
 
     return (
         <div className="pg k-app ku">
@@ -97,9 +102,10 @@ export function KeuanganApp() {
                         <b className={`mono ${kini.bersih < 0 ? 'neg' : ''}`}>{kini.bersih >= 0 ? '+' : ''}{rp(kini.bersih)}</b>
                     </div>
                     <div className="ku-io">
-                        <div><small><i className="ku-dot in" />Masuk</small><b className="mono">{rp(kini.masuk)}</b>{ubahMasuk !== null && <em>{ubahMasuk >= 0 ? '+' : ''}{ubahMasuk}% vs periode lalu</em>}</div>
-                        <div><small><i className="ku-dot out" />Keluar</small><b className="mono">{rp(kini.keluar)}</b>{ubahKeluar !== null && <em className={ubahKeluar > 0 ? 'buruk' : ''}>{ubahKeluar >= 0 ? '+' : ''}{ubahKeluar}% vs periode lalu</em>}</div>
+                        <div><small><i className="ku-dot in" />Masuk</small><b className="mono">{rp(kini.masuk)}</b>{ubahMasuk !== null && <em>{ubahMasuk >= 0 ? '+' : ''}{ubahMasuk}% {vsLalu}</em>}</div>
+                        <div><small><i className="ku-dot out" />Keluar</small><b className="mono">{rp(kini.keluar)}</b>{ubahKeluar !== null && <em className={ubahKeluar > 0 ? 'buruk' : ''}>{ubahKeluar >= 0 ? '+' : ''}{ubahKeluar}% {vsLalu}</em>}</div>
                     </div>
+                    {periodeBaru && <p className="ku-cat">Periode {p.label} baru mulai hari ini, jadi belum ada transaksi. Ketuk ‹ di atas untuk melihat {pLalu.label}.</p>}
                     {!akunAktif && <p className="ku-cat">Pindah dana antar rekening sendiri tidak dihitung. Pilih satu rekening untuk melihat arus masuk-keluarnya.</p>}
                 </div>}
                 {tab === 'beranda' && (
