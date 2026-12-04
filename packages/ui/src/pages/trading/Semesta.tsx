@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { ScreenerData, Baris, Pasar } from './types';
 import { Info } from './InfoI';
 
