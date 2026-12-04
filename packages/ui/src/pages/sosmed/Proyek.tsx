@@ -107,7 +107,7 @@ export function TabProyek({ akun, konten, gaya, hari, kabar, muat, ideRekomendas
                     </div>
                 ))}
             </div>
-            {k && <DetailFolder akun={akun} k={k} p={peta.get(k.id)} namaGaya={namaGaya(k)} kabar={kabar} muat={() => { d.reload(); muat(); }} rekam={() => setRekam([k])} tutup={() => setPilih(null)} />}
+            {k && <DetailFolder akun={akun} k={k} p={peta.get(k.id)} namaGaya={namaGaya(k)} pekerja={sv.data?.pekerja || []} kabar={kabar} muat={() => { d.reload(); muat(); }} rekam={() => setRekam([k])} tutup={() => setPilih(null)} />}
             {baru && <FormFolder akun={akun} tgl={baru} gaya={gaya} ide={ideRekomendasi} kabar={kabar} tutup={() => setBaru(null)} selesai={(id) => { setBaru(null); setPilih(id); muat(); }} />}
             {rekam && rekam.length > 0 && <Perekam key={rekam[0].id} akun={akun} k={rekam[0]} proyek={peta.get(rekam[0].id)} pekerja={sv.data?.pekerja || []} kabar={kabar} sisa={rekam.length - 1}
                 tutup={() => setRekam(null)} selesai={() => { const sisa = rekam.slice(1); setRekam(sisa.length ? sisa : null); d.reload(); muat(); if (!sisa.length) setPilih(rekam[0].id); }} />}
@@ -115,7 +115,8 @@ export function TabProyek({ akun, konten, gaya, hari, kabar, muat, ideRekomendas
     );
 }
 
-function DetailFolder({ akun, k, p, namaGaya, kabar, muat, rekam, tutup }: { akun: string; k: KontenP; p?: Ringkas; namaGaya: string; kabar: (m: string) => void; muat: () => void; rekam: () => void; tutup: () => void }) {
+function DetailFolder({ akun, k, p, namaGaya, pekerja, kabar, muat, rekam, tutup }: { akun: string; k: KontenP; p?: Ringkas; namaGaya: string; pekerja: PekerjaInfo[]; kabar: (m: string) => void; muat: () => void; rekam: () => void; tutup: () => void }) {
+    const [pct, setPct] = useState<number | null>(null);
     const t = tahapan(k, p), wajah = p ? p.gaya === 'wajah' : k.gayaId === 'real', naskah = k.voiceover || k.naskah;
     const tulis = (ulang?: boolean) => apiPost(`/api/kantor/sosmed/konten/${k.id}/kembangkan?${q(akun)}`, ulang ? { ulang: true } : {}).then(() => { kabar('Tim meriset materi & menulis naskah dengan pola terbukti.'); muat(); }).catch((e) => kabar(String(e.message || e)));
     const menulis = k.langsung && k.status === 'rencana' && !k.galat && !!k.ideAsal;
@@ -132,8 +133,11 @@ function DetailFolder({ akun, k, p, namaGaya, kabar, muat, rekam, tutup }: { aku
             {k.status === 'rencana' && !menulis && !k.galat && <div className="pj-rekam"><div><b>Topik ini belum punya naskah</b><small>Tim mengecek fakta (dengan sumber), memilih pola terbukti dari Bank pola, lalu menulis naskahnya.</small></div><button className="btn primary" onClick={() => tulis()}>Tulis naskah</button></div>}
             {k.materi && <details className="pj-naskah"><summary>Materi & sumber{k.materi.web ? '' : ' (tanpa cek web)'}</summary><p>{k.materi.ringkas}</p><ul className="pj-fakta">{k.materi.fakta.map((f, i) => <li key={i}>{f.teks}{f.sumber && <> — <a href={f.sumber} target="_blank" rel="noreferrer">sumber</a></>}</li>)}</ul>{k.materi.perluKonfirmasi.length > 0 && <small className="sb-note">Perlu dikonfirmasi: {k.materi.perluKonfirmasi.join('; ')}</small>}</details>}
             {wajah && naskah && VIDEO(k.format) && <div className="pj-rekam">
-                <div><b><Ikon e="🎥" /> {p?.rekaman ? 'Rekaman sudah ada' : 'Tinggal rekam'}</b><small>Naskah tampil di layar saat merekam. Setelah selesai, video langsung diedit & dirender.</small></div>
-                <button className="btn primary" onClick={rekam}>{p?.rekaman ? 'Rekam ulang' : 'Mulai rekam'}</button>
+                <div><b><Ikon e="🎥" /> {p?.rekaman ? 'Rekaman sudah ada' : 'Tinggal rekam'}</b><small>Rekam langsung di aplikasi (naskah tampil di layar), atau rekam pakai kamera HP lalu unggah dari galeri. Setelah masuk, video langsung diedit & dirender.</small></div>
+                <div className="pj-rekam-aksi">
+                    <button className="btn primary" disabled={pct !== null} onClick={rekam}>{p?.rekaman ? 'Rekam ulang' : 'Rekam di aplikasi'}</button>
+                    <label className={`btn ${pct !== null ? 'disabled' : ''}`}>{pct !== null ? `Mengunggah ${pct}%` : 'Unggah dari galeri'}<input type="file" accept="video/*" hidden disabled={pct !== null} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setPct(0); kirimRekaman(akun, k, p?.id, f, pekerja, kabar, setPct).then(() => muat()).catch((er) => kabar(String(er.message || er))).finally(() => setPct(null)); }} /></label>
+                </div>
             </div>}
             {naskah && <details className="pj-naskah" open={!p}><summary>Naskah{k.hook ? ` · hook: “${k.hook}”` : ''}</summary><p>{naskahBaca(naskah)}</p>{k.rekam && <small className="sb-note">Petunjuk rekam: {k.rekam}</small>}</details>}
             {naskah && VIDEO(k.format) && <StudioVideo key={`${k.id}-${p?.id || 'baru'}-${p?.rekaman ? 1 : 0}-${p?.render?.status || ''}`} akun={akun} k={k} kabar={kabar} muat={muat} />}
@@ -204,19 +208,8 @@ function Perekam({ akun, k, proyek, pekerja, kabar, tutup, selesai, sisa = 0 }: 
     };
     const berhenti = () => { rec.current?.stop(); setMerekam(false); };
     const kirim = async (f: File | Blob, nama: string) => {
-        try {
-            setPct(0);
-            // Proyek belum ada → dibuat dengan gaya wajah (adegan disusun dari naskah sambil video diunggah).
-            let id = proyek?.id;
-            if (!id) { const r = await apiPost<{ proyek: { id: string } }>(`${API}/buat`, { akun, konten: k.id, gayaKonten: 'real', gaya: 'wajah', rasio: k.format === 'video' ? '16:9' : '9:16' }); id = r.proyek.id; }
-            const { folder } = await apiPost<{ folder: string }>(`${API}/${id}/folder`, {});
-            const file = f instanceof File ? f : new File([f], nama, { type: f.type });
-            const up = await unggahBerkas(folder, file, setPct);
-            await apiPost(`${API}/${id}/rekaman`, { path: up.path });
-            kabar('Rekaman tersimpan — video langsung diedit & dirender.');
-            renderSetelahSiap(akun, k.id, id!, k.judul, k.format === 'video' ? '16:9' : '9:16', pekerja, kabar);
-            selesai();
-        } catch (e: any) { kabar(String(e.message || e)); setPct(null); }
+        try { setPct(0); await kirimRekaman(akun, k, proyek?.id, f instanceof File ? f : new File([f], nama, { type: f.type }), pekerja, kabar, setPct); selesai(); }
+        catch (e: any) { kabar(String(e.message || e)); setPct(null); }
     };
     const ext = (rekaman?.blob.type || '').includes('mp4') ? 'mp4' : 'webm';
     return (
@@ -243,6 +236,19 @@ function Perekam({ akun, k, proyek, pekerja, kabar, tutup, selesai, sisa = 0 }: 
             </div>
         </div>
     );
+}
+
+/** Unggah rekaman (dari kamera aplikasi atau galeri) → simpan ke folder konten → edit & render otomatis. */
+export async function kirimRekaman(akun: string, k: KontenP, proyekId: string | undefined, file: File, pekerja: PekerjaInfo[], kabar: (m: string) => void, onPct: (n: number) => void) {
+    const rasio = k.format === 'video' ? '16:9' : '9:16';
+    // Proyek belum ada → dibuat dengan gaya wajah (adegan disusun dari naskah sambil video diunggah).
+    let id = proyekId;
+    if (!id) { const r = await apiPost<{ proyek: { id: string } }>(`${API}/buat`, { akun, konten: k.id, gayaKonten: 'real', gaya: 'wajah', rasio }); id = r.proyek.id; }
+    const { folder } = await apiPost<{ folder: string }>(`${API}/${id}/folder`, {});
+    const up = await unggahBerkas(folder, file, onPct);
+    await apiPost(`${API}/${id}/rekaman`, { path: up.path });
+    kabar('Rekaman tersimpan — video langsung diedit & dirender.');
+    renderSetelahSiap(akun, k.id, id!, k.judul, rasio, pekerja, kabar);
 }
 
 /** Setelah rekaman masuk: tunggu adegan selesai disusun, lalu render di perangkat ini. */

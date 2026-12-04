@@ -4836,3 +4836,5 @@ body.no-office #phaser-container { visibility: hidden; }
 .bp-tr { margin: 0; max-height: 180px; overflow: auto; font-family: var(--mono); font-size: 11px; line-height: 1.5; white-space: pre-wrap; background: rgba(0, 0, 0, 0.25); padding: 8px; border-radius: 8px; }
 .bp-kredit { margin: 0; }
 .btn.sv-hapus { color: var(--bad); background: transparent; border-color: rgba(248, 113, 113, 0.35); }
+.pj-rekam-aksi { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn.disabled { opacity: 0.6; pointer-events: none; }
