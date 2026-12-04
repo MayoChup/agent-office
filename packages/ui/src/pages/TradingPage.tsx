@@ -8,6 +8,7 @@ import { eventBus } from '../events';
 import React, { useState, useRef, useEffect } from 'react';
 import { useSubNav } from '../kantor/subnav';
 import { Horison, HorisonBar, nilaiH, paramH, MODE_LAMA } from './trading/Horison';
+import { useSemesta, saringSemesta, PilihSemesta } from './trading/Semesta';
 import { useGayaServer } from './trading/Kronos';
 import { usePreset, PresetPilih, PresetRekomendasi } from './trading/Preset';
 import { UjiMundur } from './trading/UjiMundur';
@@ -88,7 +89,11 @@ export function TradingPage() {
     const sj = useSisiJual();
     React.useEffect(() => { const f = () => sc.reload(); window.addEventListener('kantor:screener-segarkan', f); return () => window.removeEventListener('kantor:screener-segarkan', f); }, []); // eslint-disable-line react-hooks/exhaustive-deps
     // Data rusak/kosong (mis. jawaban terpotong yang sempat tersimpan) dianggap belum ada, bukan bikin halaman error.
-    const scData = sc.data && Array.isArray((sc.data as any).baris) && (sc.data as any).pasar ? sc.data : null;
+    const scSemua = sc.data && Array.isArray((sc.data as any).baris) && (sc.data as any).pasar ? sc.data : null;
+    // Semesta yang dipilih (S&P 500 / semua AS ≥ $2 miliar) berlaku untuk daftar sinyal, pasar, peta panas & penyaring. Watchlist selalu lengkap.
+    const [semesta, setSemesta] = useSemesta();
+    const scData = React.useMemo(() => saringSemesta(scSemua, semesta), [scSemua, semesta]);
+    const pilihSemesta = <PilihSemesta data={scSemua} s={semesta} set={setSemesta} />;
     // Tanda "Kandidat lemah · hindari": hanya kalau sisi jual TERBUKTI di uji data untuk horison ini.
     // "Ambil untung sebagian": terbukti bila saham jenuh beli yang mulai berbalik turun rata-rata kalah dari S&P 500 (lebih dari 2× galat standar).
     React.useEffect(() => { const k = scData?.diskonUji?.H?.[String(H <= 10 ? 5 : H <= 30 ? 20 : 60)]?.untung_balik; setUntungTerbukti(!!k && k.n >= 300 && k.rataEx != null && k.galatStd != null && k.rataEx < -2 * k.galatStd); }, [scData, H]);
@@ -203,7 +208,7 @@ export function TradingPage() {
                 <div className="sb-card sb-kosong">
                     {scData.sibuk ? (<>
                         <b><Ikon e="⏳" /> Sedang mengambil data pasar…</b>
-                        <p>{scData.progres || 'menyiapkan'} — biasanya 5–10 menit untuk ±500 saham. Halaman ini terisi sendiri, tidak perlu dimuat ulang.</p>
+                        <p>{scData.progres || 'menyiapkan'} — biasanya 20–30 menit untuk ±1.500 saham (pertama kali lebih lama). Halaman ini terisi sendiri, tidak perlu dimuat ulang.</p>
                         <div className="sb-prog"><i style={{ width: `${(() => { const m = /(\d+)\/(\d+)/.exec(scData.progres || ''); return m ? Math.round((+m[1] / +m[2]) * 100) : 5; })()}%` }} /></div>
                     </>) : (<>
                         <b>Data pasar belum ada</b>
@@ -215,6 +220,7 @@ export function TradingPage() {
             )}
             {!saham && scData && scData.baris.length > 0 && scData.galat && !scData.sibuk && <div className="error" style={{ margin: '0 0 12px' }}><Ikon e="⚠" /> {scData.galat}</div>}
             {!saham && (tab === 'pilihan' || tab === 'diskon' || tab === 'pasar' || tab === 'watchlist') && scData && scData.baris.length > 0 && <HorisonBar h={horison} setH={setHorison} bobot={(scData as any).bobot} bukti={(scData as any).teknikalBukti} />}
+            {!saham && (tab === 'pilihan' || tab === 'diskon' || tab === 'pasar' || tab === 'panas') && pilihSemesta}
             {simpanHidup('pasar', scData && scData.baris.length > 0 ? <PasarView data={scData} faktor={faktor} setFaktor={setF} onOpen={buka} /> : null)}
             {!saham && tab === 'pilihan' && scData && scData.baris.length > 0 && (
                 <details className="pr-lipat" open={!!(preset.t || preset.f) || undefined}>
@@ -227,7 +233,7 @@ export function TradingPage() {
             {simpanHidup('panas', scData && scData.baris.length > 0 ? <PetaPanas data={scData} onOpen={buka} watch={[...(data?.watchlist || []), ...(data?.positions || []).map((p) => p.symbol)]} /> : null)}
             {simpanHidup('rekap', <DailyRecap onOpen={buka} />)}
             {simpanHidup('berita', <NewsRadar onOpen={buka} onUbah={() => sc.reload()} />)}
-            {simpanHidup('watchlist', scData ? <WatchlistView data={scData} faktor={faktor} onOpen={buka} /> : null)}
+            {simpanHidup('watchlist', scSemua ? <WatchlistView data={scSemua} faktor={faktor} onOpen={buka} /> : null)}
             {simpanHidup('investigasi', <InvestigasiView />)}
             {simpanHidup('status', <StatusData />)}
             {simpanHidup('beranda', <BerandaTrading sc={scData} data={data || null} ke={(t) => setTab(t)} onOpen={buka} />)}
@@ -241,7 +247,7 @@ export function TradingPage() {
                 </section>
             </>} />)}
             {simpanHidup('history', <HistorySinyal onOpen={buka} />)}
-            {simpanHidup('penyaring', <><HorisonBar h={horison} setH={setHorison} bobot={(scData as any)?.bobot} bukti={(scData as any)?.teknikalBukti} />{presetPanel}<ScreenerView onOpen={buka} q={qApi} presetAktif={preset} pd={pd.data} sumber={sc} /></>)}
+            {simpanHidup('penyaring', <><HorisonBar h={horison} setH={setHorison} bobot={(scData as any)?.bobot} bukti={(scData as any)?.teknikalBukti} />{pilihSemesta}{presetPanel}<ScreenerView onOpen={buka} q={qApi} presetAktif={preset} pd={pd.data} sumber={{ ...sc, data: scData }} /></>)}
             {!saham && tab === 'posisi' && error && <div className="error">Gagal memuat: {error}</div>}
             {!saham && tab === 'posisi' && data && (
                 <>

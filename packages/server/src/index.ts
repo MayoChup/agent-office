@@ -1025,7 +1025,7 @@ function ujiDiThread(daftar: string[]): Promise<void> {
 setAmbangBeliKuat(ambangDariUji(fileUji(config.dataDir))); // batas Beli kuat dari uji mundur terakhir
 function jalankanUji(sebab: string) {
     if (statusUji.jalan) return false;
-    const daftar = screener.daftarSimbol();
+    const daftar = screener.simbolUji(); // S&P 500 + pilihan + watchlist (semesta luas tidak ikut: uji tetap selesai di akhir pekan)
     if (!daftar.length) throw new Error('Ambil data pasar dulu (↻ di Trading).');
     console.log(`[Uji mundur] mulai (${sebab}), ${daftar.length} saham`);
     papan.jalankan({ ai: 'trading', judul: `Uji mundur ${daftar.length} saham (${sebab})`, detail: 'Menguji skor teknikal & preset di data ±5 tahun, lalu memperbarui bobot dan rekomendasi.', sumber: 'trading' },

@@ -40,12 +40,15 @@ export interface Baris {
     rsi: number | null; ma50: number | null; ma200: number | null; volX: number; sinyal: Sinyal; f: Fundamental | null;
     x?: Ekstra; vol?: number; ind?: Ind;
     industri?: string; mcap?: number | null; // mcap: juta USD (dari Nasdaq; cadangan dari SEC)
-    /** Di luar S&P 500: 'ADR' (perusahaan asing di bursa AS) atau 'non-S&P'. */
+    /** Di luar S&P 500: 'ADR' (perusahaan asing di bursa AS), 'non-S&P' (daftar pilihan/watchlist), atau 'luas' (semua saham AS ≥ $2 miliar). */
     luar?: string;
 }
+/** Calon semesta luas dari Nasdaq screener (kapitalisasi ≥ $2 miliar, harga ≥ $5, cukup ramai). */
+export interface CalonLuas { s: string; nama: string; sektor: string; industri: string; mcap: number }
+export interface InfoSemesta { at: number; sp: number; pilihan: number; luas: number; calon: number; tipis: number; batasMcap: number }
 interface StatusLangkah { at: number; n: number; galat: string }
 interface Spark { s: string; tgl: string[]; c: number[]; ma50: (number | null)[]; ma200: (number | null)[] }
-interface Simpanan { baris: Baris[]; teknikalSesi: string; teknikalAt: number; fundamentalAt: number; gagal: string[]; berita?: Record<string, Berita>; beritaAt?: number; orang?: Record<string, Orang>; tape?: Array<{ s: string; nama: string; harga: number; chg: number }>; galatAt?: number; status?: Record<string, StatusLangkah>; spyC?: number }
+interface Simpanan { baris: Baris[]; teknikalSesi: string; teknikalAt: number; fundamentalAt: number; gagal: string[]; berita?: Record<string, Berita>; beritaAt?: number; orang?: Record<string, Orang>; tape?: Array<{ s: string; nama: string; harga: number; chg: number }>; galatAt?: number; status?: Record<string, StatusLangkah>; spyC?: number; luas?: { at: number; list: CalonLuas[] }; semesta?: InfoSemesta; fundCoba?: Record<string, number> }
 
 /* ── Indikator ─────────────────────────────────────────────── */
 export function sma(x: number[], n: number): (number | null)[] {
@@ -166,17 +169,52 @@ export async function secJson(url: string): Promise<any | null> {
 }
 
 /** Kapitalisasi pasar semua saham AS dalam SATU permintaan (Nasdaq screener). */
-export async function kapNasdaq(): Promise<Map<string, { mcap: number; industri: string }>> {
+export async function kapNasdaq(): Promise<Map<string, { mcap: number; industri: string; nama: string; sektor: string; harga: number; vol: number }>> {
     const res = await fetch('https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=25&offset=0&download=true', { headers: { 'User-Agent': UA, Accept: 'application/json, text/plain, */*', Origin: 'https://www.nasdaq.com', Referer: 'https://www.nasdaq.com/' }, signal: AbortSignal.timeout(60_000) });
     if (!res.ok) throw new Error(`Nasdaq screener HTTP ${res.status}`);
     const rows = ((await res.json()) as any)?.data?.rows;
     if (!Array.isArray(rows) || !rows.length) throw new Error('Nasdaq screener: kosong');
-    const m = new Map<string, { mcap: number; industri: string }>();
+    const m = new Map<string, { mcap: number; industri: string; nama: string; sektor: string; harga: number; vol: number }>();
+    const angka = (x: any) => Number(String(x ?? '').replace(/[$,%\s]/g, ''));
     for (const r of rows) {
-        const mc = Number(String(r.marketCap ?? '').replace(/[$,]/g, ''));
-        if (r.symbol && Number.isFinite(mc) && mc > 0) m.set(String(r.symbol).trim().toUpperCase().replace(/[/.^]/g, '-'), { mcap: mc, industri: String(r.industry || '') });
+        const mc = angka(r.marketCap);
+        if (r.symbol && Number.isFinite(mc) && mc > 0) m.set(String(r.symbol).trim().toUpperCase().replace(/[/.^]/g, '-'), { mcap: mc, industri: String(r.industry || ''), nama: String(r.name || '').trim(), sektor: String(r.sector || '').trim(), harga: angka(r.lastsale), vol: angka(r.volume) });
     }
     return m;
+}
+
+/** Batas semesta luas: kapitalisasi minimal (USD). */
+export const BATAS_MCAP_LUAS = 2e9;
+/** Sektor versi Nasdaq → nama sektor kantor (sama dengan GICS supaya pengelompokan tetap satu). */
+const SEKTOR_NASDAQ: Record<string, string> = {
+    Technology: 'Teknologi', 'Health Care': 'Kesehatan', Finance: 'Keuangan', 'Consumer Discretionary': 'Konsumen sekunder', 'Consumer Staples': 'Konsumen primer',
+    Industrials: 'Industri', Energy: 'Energi', Utilities: 'Utilitas', 'Real Estate': 'Properti', 'Basic Materials': 'Bahan baku', Telecommunications: 'Komunikasi', Miscellaneous: 'Lainnya'
+};
+/** Nama perusahaan tanpa keterangan kelas saham & badan hukum — untuk membuang kelas ganda (GOOG/GOOGL, BRK-A/BRK-B). */
+export function namaDasar(n: string): string {
+    return n.toLowerCase().replace(/\(.*?\)/g, ' ')
+        .replace(/\b(class [a-z]|series [a-z0-9]+|common stock|ordinary shares?|capital stock|american depositary shares?|depositary shares?|sponsored|adr|ads|subordinate voting shares?|voting shares?|shares?)\b/g, ' ')
+        .replace(/\b(inc|incorporated|corp|corporation|co|company|ltd|limited|plc|n\.?v|s\.?a|ag|se|holdings?|group|the)\b\.?/g, ' ')
+        .replace(/[^a-z0-9]+/g, ' ').trim();
+}
+/**
+ * Pilih calon semesta luas dari baris Nasdaq: saham biasa (bukan waran/hak/unit/preferen/obligasi/reksa dana),
+ * kapitalisasi ≥ $2 miliar, harga ≥ $5, nilai transaksi hari itu ≥ $2 juta. Kelas ganda: ambil yang paling ramai.
+ */
+export function pilihLuas(kap: Map<string, { mcap: number; industri: string; nama: string; sektor: string; harga: number; vol: number }>): CalonLuas[] {
+    const BUKAN = /\b(warrants?|rights?|units?|preferred|preference|notes? due|debentures?|subordinated|fixed[- ]to[- ]floating|fund|etf|etn|closed[- ]end|trust preferred|when issued)\b|%/i;
+    const kand = Array.from(kap.entries())
+        .filter(([s, k]) => /^[A-Z]{1,5}(-[A-Z])?$/.test(s) && k.mcap >= BATAS_MCAP_LUAS && k.harga >= 5 && k.harga * k.vol >= 2e6 && k.nama && !BUKAN.test(k.nama))
+        .sort((a, b) => b[1].harga * b[1].vol - a[1].harga * a[1].vol);
+    const out: CalonLuas[] = [], namaAda = new Set<string>();
+    for (const [s, k] of kand) {
+        const nd = namaDasar(k.nama);
+        if (nd && namaAda.has(nd)) continue;
+        if (nd) namaAda.add(nd);
+        const nama = k.nama.replace(/\s+(Class [A-Z] )?(Common Stock|Ordinary Shares?|American Depositary Shares?.*|Common Shares?|Capital Stock)\b.*$/i, '').trim() || k.nama;
+        out.push({ s, nama, sektor: SEKTOR_NASDAQ[k.sektor] || (k.sektor ? k.sektor : 'Lainnya'), industri: k.industri, mcap: Math.round(k.mcap / 1e6) });
+    }
+    return out.sort((a, b) => b.mcap - a.mcap);
 }
 /** Satu konsep untuk semua perusahaan dalam satu periode → Map<CIK, nilai>. */
 export async function frame(tax: string, konsep: string, unit: string, periode: string): Promise<Map<number, number>> {
@@ -323,7 +361,7 @@ export class Screener {
         const rasio = f ? ['roe', 'per', 'pbv', 'der', 'npm', 'revGrowth'].filter((k) => f[k] != null && Number.isFinite(+f[k])).length : 0;
         if (rasio < 3 || kini - (this.st.fundamentalAt || 0) > 21 * 86400_000) kurang.push('fundamental');
         const br = this.st.berita?.[b.s];
-        if (!br || kini - (br.at || 0) > 4 * 86400_000) kurang.push('berita');
+        if (!br || kini - (br.at || 0) > (b.luar === 'luas' ? 6 : 4) * 86400_000) kurang.push('berita'); // semesta luas: berita bergiliran tiap 2 sesi
         if (!b.x || !Number.isFinite(b.x.cmf) || !Number.isFinite(b.x.obv)) kurang.push('whales');
         return kurang;
     }
@@ -448,7 +486,7 @@ export class Screener {
         const perF: Record<string, number> = {}; let nTahan = 0;
         for (const b of baris) { const k = (b.skor as any)?.semua?.kurang as string[] | undefined; if (!k?.length || !(b.skor as any).semua.asli) continue; nTahan++; for (const x of k) perF[x] = (perF[x] || 0) + 1; }
         const ditahan = { n: nTahan, per: perF };
-        return { ditahan, horizon: H, mode, bobot: bobot(H, mode, this.teknikalTerbukti(H, mode).terbukti), teknikalBukti: this.teknikalTerbukti(H, mode), baris, pasar, beritaAt: this.st.beritaAt || 0, teknikalAt: this.st.teknikalAt, teknikalSesi: this.st.teknikalSesi, fundamentalAt: this.st.fundamentalAt, sibuk: this.sibuk, progres: this.progres, gagal: this.st.gagal.length, galat: [statusHarga.galat, ...['fundamental', 'berita', 'kap'].map((k) => (this.st.baris.length ? this.st.status?.[k]?.galat : '') || '')].filter(Boolean).join('\n'), sumber: statusHarga.sumber, status: this.st.status || {} };
+        return { semesta: this.st.semesta || null, ditahan, horizon: H, mode, bobot: bobot(H, mode, this.teknikalTerbukti(H, mode).terbukti), teknikalBukti: this.teknikalTerbukti(H, mode), baris, pasar, beritaAt: this.st.beritaAt || 0, teknikalAt: this.st.teknikalAt, teknikalSesi: this.st.teknikalSesi, fundamentalAt: this.st.fundamentalAt, sibuk: this.sibuk, progres: this.progres, gagal: this.st.gagal.length, galat: [statusHarga.galat, ...['fundamental', 'berita', 'kap'].map((k) => (this.st.baris.length ? this.st.status?.[k]?.galat : '') || '')].filter(Boolean).join('\n'), sumber: statusHarga.sumber, status: this.st.status || {} };
     }
     /** Detail lengkap satu saham: alasan tiap faktor, berita, orang dalam. */
     detail(s: string, H = 20, mode = '', pt = '', pf = '') {
@@ -585,8 +623,23 @@ export class Screener {
         const ada = new Set(list.map((x) => x.s));
         for (const e of EKSTRA) if (!ada.has(e.s)) { list.push(e); ada.add(e.s); }
         for (const s of this.watchlist()) if (!ada.has(s)) { const lama = this.st.baris.find((b) => b.s === s); list.push({ s, nama: lama?.nama || '', sektor: lama?.sektor || '', industri: lama?.industri || '', luar: 'non-S&P' } as any); ada.add(s); }
+        // Semesta luas: semua saham AS ≥ $2 miliar (Nasdaq screener, SATU permintaan). Gagal → pakai daftar terakhir.
+        let calon = this.st.luas?.list || [];
+        try { this.kapTerakhir = { at: Date.now(), m: await kapNasdaq() }; const c = pilihLuas(this.kapTerakhir.m); if (c.length >= 200) { calon = c; this.st.luas = { at: Date.now(), list: c }; } }
+        catch (e: any) { console.warn('[Screener] semesta luas: pakai daftar terakhir —', e?.message || e); }
+        const namaAda = new Set(list.map((x) => namaDasar(x.nama)).filter(Boolean));
+        for (const k of calon) {
+            const nd = namaDasar(k.nama);
+            if (ada.has(k.s) || (nd && namaAda.has(nd))) continue;
+            list.push({ s: k.s, nama: k.nama, sektor: k.sektor, industri: k.industri, luar: 'luas', mcap: k.mcap } as any); ada.add(k.s); if (nd) namaAda.add(nd);
+        }
+        this.calonN = calon.length;
         return list;
     }
+    private kapTerakhir: { at: number; m: Awaited<ReturnType<typeof kapNasdaq>> } | null = null;
+    private calonN = 0;
+    /** Saham untuk uji mundur: S&P 500 + daftar pilihan + watchlist (semesta luas tidak ikut supaya uji tetap selesai di akhir pekan). */
+    simbolUji() { return this.st.baris.filter((b) => b.luar !== 'luas').map((b) => b.s); }
 
     /**
      * Tambah & analisis SATU saham sekarang (mis. TSM yang belum ada di penyaring), tanpa menunggu pembaruan berikutnya.
@@ -627,7 +680,7 @@ export class Screener {
             if (!paksa && this.st.teknikalSesi === sesi && this.st.baris.length) return;
             const semesta = await this.semesta();
             const lama = new Map(this.st.baris.map((b) => [b.s, b]));
-            const baru: Baris[] = []; const gagal: string[] = []; let contohGalat = '';
+            const baru: Baris[] = []; const gagal: string[] = []; let contohGalat = ''; let tipis = 0;
             let i = 0;
             const kerja = async () => {
                 while (i < semesta.length) {
@@ -635,8 +688,14 @@ export class Screener {
                     this.progres = `teknikal ${i}/${semesta.length}`;
                     try {
                         const d = await harian(u.s);
+                        if (u.luar === 'luas') {
+                            // Saham sepi tidak dipakai: rata-rata nilai transaksi 20 hari < $10 juta, atau harga < $5.
+                            const n = d.c.length, k20 = Math.max(0, n - 20);
+                            let nilai = 0; for (let j = k20; j < n; j++) nilai += d.c[j] * (d.v[j] || 0);
+                            if (n < 30 || d.c[n - 1] < 5 || nilai / Math.max(1, n - k20) < 10e6) { tipis++; await new Promise((r) => setTimeout(r, 150)); continue; }
+                        }
                         const a = analisis(d.c, d.v);
-                        baru.push({ s: u.s, nama: u.nama || d.nama || u.s, sektor: u.sektor, harga: +d.c[d.c.length - 1].toFixed(2), chg1d: a.chg1d, chg1m: a.chg1m, chg3m: a.chg3m, chg1y: a.chg1y, rsi: a.rsi, ma50: a.ma50 != null ? +a.ma50.toFixed(2) : null, ma200: a.ma200 != null ? +a.ma200.toFixed(2) : null, volX: a.volX, sinyal: a.sinyal, f: lama.get(u.s)?.f || null, industri: u.industri || lama.get(u.s)?.industri || '', mcap: lama.get(u.s)?.mcap ?? null, x: ekstra(d.o, d.h, d.l, d.c, d.v, a.ma50, a.ma200), vol: d.v[d.v.length - 1], ind: hitungInd(d, spy, pasarNaik), ...(u.luar ? { luar: u.luar } : {}) });
+                        baru.push({ s: u.s, nama: u.nama || d.nama || u.s, sektor: u.sektor, harga: +d.c[d.c.length - 1].toFixed(2), chg1d: a.chg1d, chg1m: a.chg1m, chg3m: a.chg3m, chg1y: a.chg1y, rsi: a.rsi, ma50: a.ma50 != null ? +a.ma50.toFixed(2) : null, ma200: a.ma200 != null ? +a.ma200.toFixed(2) : null, volX: a.volX, sinyal: a.sinyal, f: lama.get(u.s)?.f || null, industri: u.industri || lama.get(u.s)?.industri || '', mcap: lama.get(u.s)?.mcap ?? (u as any).mcap ?? null, x: ekstra(d.o, d.h, d.l, d.c, d.v, a.ma50, a.ma200), vol: d.v[d.v.length - 1], ind: hitungInd(d, spy, pasarNaik), ...(u.luar ? { luar: u.luar } : {}) });
                         const k = Math.max(0, d.c.length - 130);
                         const r2 = (x: number | null) => (x == null ? null : +x.toFixed(2));
                         fs.writeFileSync(path.join(this.sparkDir, `${u.s}.hlc.json`), JSON.stringify({ h: d.h.slice(-270).map((x) => +x.toFixed(3)), l: d.l.slice(-270).map((x) => +x.toFixed(3)), c: d.c.slice(-270).map((x) => +x.toFixed(3)), o: d.o.slice(-270).map((x) => +x.toFixed(3)) }));
@@ -649,10 +708,12 @@ export class Screener {
             if (baru.length) {
                 this.st.baris = baru.sort((a, b) => a.s.localeCompare(b.s));
                 this.st.teknikalSesi = sesi; this.st.teknikalAt = Date.now(); this.st.gagal = gagal; this.st.spyC = spy.c[spy.c.length - 1];
+                const nLuas = this.st.baris.filter((b) => b.luar === 'luas').length, nSp = this.st.baris.filter((b) => !b.luar).length;
+                this.st.semesta = { at: Date.now(), sp: nSp, pilihan: this.st.baris.length - nSp - nLuas, luas: nLuas, calon: this.calonN, tipis, batasMcap: BATAS_MCAP_LUAS };
                 this.segarkanHorison();
                 this.simpan();
             }
-            statusHarga.galat = !baru.length ? `Semua ${semesta.length} saham gagal diambil: ${contohGalat}` : gagal.length > semesta.length * 0.3 ? `${gagal.length} dari ${semesta.length} saham gagal diambil (${contohGalat}). Coba ↻ lagi nanti.` : '';
+            statusHarga.galat = !baru.length ? `Semua ${semesta.length} saham gagal diambil: ${contohGalat}` : gagal.length > (semesta.length - tipis) * 0.3 ? `${gagal.length} dari ${semesta.length} saham gagal diambil (${contohGalat}). Coba ↻ lagi nanti.` : '';
             // Pita indeks (S&P 500, Nasdaq 100, Dow, Russell 2000, VIX)
             const tape: Array<{ s: string; nama: string; harga: number; chg: number }> = [];
             for (const [s, nama] of [['SPY', 'S&P 500'], ['QQQ', 'Nasdaq 100'], ['DIA', 'Dow Jones'], ['IWM', 'Russell 2000'], ['^VIX', 'VIX']]) {
@@ -662,7 +723,7 @@ export class Screener {
             // Kapitalisasi (1 permintaan ke Nasdaq) — untuk ukuran kotak peta panas.
             this.progres = 'kapitalisasi pasar';
             try {
-                const kap = await kapNasdaq();
+                const kap = this.kapTerakhir && Date.now() - this.kapTerakhir.at < 3600_000 ? this.kapTerakhir.m : await kapNasdaq();
                 let n = 0;
                 for (const b of this.st.baris) { const k = kap.get(b.s); if (k) { b.mcap = Math.round(k.mcap / 1e6); if (!b.industri) b.industri = k.industri; n++; } }
                 this.langkah('kap', n, n ? '' : 'Nasdaq tidak punya data kapitalisasi untuk saham-saham ini');
@@ -672,17 +733,58 @@ export class Screener {
             // Masing-masing berdiri sendiri: kalau satu gagal, yang lain tetap jalan.
             const fs0 = this.st.status?.fundamental;
             if (Date.now() - this.st.fundamentalAt > 7 * 86400_000 || !fs0?.n) { this.sibuk = ''; await this.perbaruiFundamental().catch((e) => console.warn('[Screener] fundamental', e?.message || e)); }
+            else { this.sibuk = ''; await this.isiFundamentalKosong().catch((e) => console.warn('[Screener] fundamental kosong', e?.message || e)); }
             this.sibuk = ''; await this.perbaruiBerita().catch((e) => console.warn('[Screener] berita', e?.message || e));
         } finally { this.sibuk = ''; this.progres = ''; }
     }
 
+    /**
+     * Fundamental untuk saham yang belum punya (mis. baru masuk semesta luas) — tanpa menunggu pembaruan mingguan.
+     * Saham yang gagal dicoba lagi paling cepat 3 hari kemudian.
+     */
+    async isiFundamentalKosong() {
+        if (this.sibuk) return;
+        const coba = this.st.fundCoba || (this.st.fundCoba = {});
+        const daftar = this.st.baris.filter((b) => !b.f && Date.now() - (coba[b.s] || 0) > 3 * 86400_000);
+        if (!daftar.length) return;
+        this.sibuk = 'fundamental';
+        try {
+            let i = 0, ok = 0, gagalBeruntun = 0;
+            const kerja = async () => {
+                while (i < daftar.length) {
+                    if (gagalBeruntun >= 30) return;
+                    const b = daftar[i++];
+                    this.progres = `fundamental saham baru ${i}/${daftar.length}`;
+                    coba[b.s] = Date.now();
+                    try { const { _cek, ...f } = await fundamentalNasdaq(b.s, b.mcap ?? null); b.f = { ...f, tahun: '' } as Fundamental; if (b.mcap == null && f.mcap) b.mcap = f.mcap; ok++; gagalBeruntun = 0; }
+                    catch { gagalBeruntun++; }
+                    if (i % 100 === 0) this.simpan();
+                    await new Promise((r) => setTimeout(r, 250));
+                }
+            };
+            await Promise.all([kerja(), kerja()]);
+            for (const k of Object.keys(coba)) if (Date.now() - coba[k] > 30 * 86400_000) delete coba[k];
+            console.log(`[Screener] fundamental saham baru: ${ok}/${daftar.length}`);
+            this.simpan();
+        } finally { this.sibuk = ''; this.progres = ''; }
+    }
+    /** Berita saham semesta luas diambil bergiliran (separuh tiap sesi) supaya sumber berita tidak menolak; sisanya umur ≤ ±4 hari. */
+    private giliranBerita(b: Baris, sesi: string) {
+        if (b.luar !== 'luas') return true;
+        const br = this.st.berita?.[b.s];
+        if (!br || Date.now() - (br.at || 0) > 3.5 * 86400_000) return true;
+        let h = 0; for (const ch of b.s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+        const hari = Math.floor(Date.parse(sesi || new Date().toISOString().slice(0, 10)) / 86400_000) || 0;
+        return h % 2 === hari % 2;
+    }
     /** Sentimen berita semua saham + transaksi orang dalam untuk watchlist (±4 menit). */
     async perbaruiBerita() {
         if (this.sibuk) return;
         this.sibuk = 'berita';
         try {
-            const daftar = this.st.baris.map((b) => b.s);
+            const daftar = this.st.baris.filter((b) => this.giliranBerita(b, this.st.teknikalSesi)).map((b) => b.s);
             const out: Record<string, Berita> = { ...(this.st.berita || {}) };
+            const masih = new Set(this.st.baris.map((b) => b.s)); for (const k of Object.keys(out)) if (!masih.has(k)) delete out[k];
             let i = 0, ok = 0, berjudul = 0, galat = '', gagalBeruntun = 0;
             const kerja = async () => {
                 while (i < daftar.length) {

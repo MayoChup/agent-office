@@ -4605,3 +4605,8 @@ body.no-office #phaser-container { visibility: hidden; }
 .bd-sel small { color: var(--muted); font-size: 11.5px; } .bd-sel.putusan b { font-size: 13px; } .bd-tunggu { color: #d97706; }
 .bd-kode { display: flex; flex-direction: column; align-items: flex-start; border: none; background: none; color: var(--text); font: inherit; cursor: pointer; padding: 0; text-align: left; } .bd-kode small { color: var(--muted); font-size: 11.5px; }
 .bd-hapus { border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 13px; }
+
+/* Pilih semesta saham (S&P 500 / semua AS ≥ $2 miliar) */
+.smst { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.smst-lbl { font-size: 13px; font-weight: 600; color: var(--muted); }
+.smst .sb-seg { max-width: 100%; overflow-x: auto; }

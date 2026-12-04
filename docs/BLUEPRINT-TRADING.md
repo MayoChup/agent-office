@@ -234,6 +234,11 @@ Input: array harga penutupan `c` dan volume `v` (urut lama→baru, ±1 tahun).
 2. Gagal → pakai daftar lama dari `data.json`.
 3. Tambah `EKSTRA` (±40 saham populer non-S&P: TSM, ASML, ARM, SAP, BABA, PDD, NVO, SHOP, MELI, SE, GRAB, NU, SPOT, MSTR, RIVN, SNOW, NET, RBLX, SOFI, ASTS, RKLB, dll.; ditandai `luar: 'ADR' | 'non-S&P'`).
 4. Tambah semua simbol dari watchlist utama + semua folder watchlist + posisi terbuka (callback dari `index.ts`).
+5. **Semesta luas** (`luar: 'luas'`): semua saham AS dari Nasdaq screener (1 permintaan, `kapNasdaq` → `pilihLuas`) dengan kapitalisasi ≥ $2 miliar (`BATAS_MCAP_LUAS`), harga ≥ $5, nilai transaksi hari itu ≥ $2 juta, bukan waran/hak/unit/preferen/obligasi/reksa dana; kelas saham ganda dibuang lewat `namaDasar()` (yang paling ramai dipertahankan). Sektor Nasdaq dipetakan ke nama sektor kantor. Saat teknikal dihitung, saham luas dengan rata-rata nilai transaksi 20 hari < $10 juta dibuang (`tipis`). Ringkasan jumlah di `semesta` (sp, pilihan, luas, calon, tipis).
+   - Fundamental saham yang belum punya diisi tiap sesi (`isiFundamentalKosong`, coba ulang ≥3 hari); pembaruan penuh tetap mingguan.
+   - Berita saham luas diambil bergiliran (separuh per sesi, `giliranBerita`), gerbang data berita untuk saham luas ≤6 hari (lainnya ≤4 hari).
+   - Uji mundur hanya memakai `simbolUji()` (S&P 500 + pilihan + watchlist), supaya tetap selesai di akhir pekan.
+   - UI: tombol **Saham: S&P 500 / Semua AS** (`pages/trading/Semesta.tsx`, disimpan `kantor:semesta`) menyaring Trend Signal, Reversal, Pasar (ikhtisar dihitung ulang), Peta panas, dan Penyaring. Watchlist selalu lengkap.
 
 ### 5.2 Siklus pembaruan
 `start(isClosed)`: 3 menit setelah server hidup, lalu **tiap 60 menit**, jalankan `perbaruiTeknikal()` **hanya saat bursa AS tutup** (`!marketOpen()`).
