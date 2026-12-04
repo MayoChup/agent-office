@@ -314,26 +314,28 @@ async function kerjakan(c: Config, rid: string) {
         const lokal = (n: string) => `http://127.0.0.1:${srv!.port}/f/${encodeURIComponent(n)}`;
         // 1) Unduh semua media ke folder kerja (gambar, rekaman, musik, font)
         const daftar: Array<{ url: string; set: (u: string) => void; nama: string }> = [];
-        P.adegan.forEach((a: any, i: number) => a.gambar.forEach((g: any, j: number) => daftar.push({ url: g.media.url, nama: `g${i}_${j}${path.extname(new URL(g.media.url).pathname.split('/').pop() || '') || '.jpg'}`, set: (u) => (g.media.url = u) })));
-        if (P.musik?.url) daftar.push({ url: P.musik.url, nama: `musik${path.extname(new URL(P.musik.url).pathname) || '.mp3'}`, set: (u) => (P.musik.url = u) });
+        const bahan = O.mode === 'bahan';
+        if (!bahan) P.adegan.forEach((a: any, i: number) => a.gambar.forEach((g: any, j: number) => daftar.push({ url: g.media.url, nama: `g${i}_${j}${path.extname(new URL(g.media.url).pathname.split('/').pop() || '') || '.jpg'}`, set: (u) => (g.media.url = u) })));
+        if (!bahan && P.musik?.url) daftar.push({ url: P.musik.url, nama: `musik${path.extname(new URL(P.musik.url).pathname) || '.mp3'}`, set: (u) => (P.musik.url = u) });
         if (P.rekaman?.url) daftar.push({ url: P.rekaman.url, nama: `rekaman${path.extname(new URL(P.rekaman.url).pathname) || '.mp4'}`, set: (u) => (P.rekaman.url = u) });
-        if (P.tema?.fontUrl) daftar.push({ url: P.tema.fontUrl, nama: 'font.ttf', set: (u) => (P.tema.fontUrl = u) });
+        if (!bahan && P.tema?.fontUrl) daftar.push({ url: P.tema.fontUrl, nama: 'font.ttf', set: (u) => (P.tema.fontUrl = u) });
         for (let i = 0; i < daftar.length; i++) {
             const x = daftar[i]; await kabar(2 + (i / Math.max(1, daftar.length)) * 6, `Mengunduh bahan ${i + 1}/${daftar.length}`);
             try { await unduh(x.url, path.join(kerja, x.nama)); x.set(lokal(x.nama)); }
             catch (e: any) { if (x.nama.startsWith('rekaman')) throw e; lapor(`Bahan dilewati (${x.nama}): ${e?.message || e}`); x.set(''); }
         }
-        P.adegan.forEach((a: any) => (a.gambar = a.gambar.filter((g: any) => g.media.url)));
-        if (P.musik && !P.musik.url) P.musik = null;
+        if (!bahan) P.adegan.forEach((a: any) => (a.gambar = a.gambar.filter((g: any) => g.media.url)));
+        if (!bahan && P.musik && !P.musik.url) P.musik = null;
         if (P.tema && !P.tema.fontUrl) delete P.tema.fontUrl;
         const model = process.env.WHISPER_MODEL || (P.gaya === 'wajah' ? 'small' : 'base');
 
         // 2) Suara & waktu
+        let potongan = false;
         let waktu: Array<{ mulai: number; durasi: number }> = [], kata: Array<{ teks: string; dari: number; sampai: number }> | null = null;
         if (P.gaya === 'wajah') {
             const masuk = path.join(kerja, decodeURIComponent(P.rekaman.url.split('/f/')[1]));
             let rek = masuk;
-            if (O.potongJeda) { await kabar(10, 'Memotong jeda & napas'); const k2 = path.join(kerja, 'rekaman-potong.mp4'); const cara = await potongJeda(masuk, k2, lapor); rek = k2; lapor(`Jeda dipotong (${cara}).`); P.rekaman.url = lokal('rekaman-potong.mp4'); }
+            if (O.potongJeda) { await kabar(10, 'Memotong jeda & napas'); const k2 = path.join(kerja, 'rekaman-potong.mp4'); const cara = await potongJeda(masuk, k2, lapor); rek = k2; potongan = true; lapor(`Jeda dipotong (${cara}).`); P.rekaman.url = lokal('rekaman-potong.mp4'); }
             const total = await durasi(rek);
             await kabar(22, 'Membuat subtitle (whisper.cpp)');
             const wav = path.join(kerja, 'rekaman.wav'); await keWav24(rek, wav);
@@ -379,6 +381,19 @@ async function kerjakan(c: Config, rid: string) {
             }
         }
         P.sfx = sfx;
+
+        // Mode "bahan": perangkat Bapak (browser) yang merakit videonya — di sini cukup kirim suara, subtitle & efek.
+        if (bahan) {
+            await kabar(36, 'Mengirim suara & subtitle', undefined, true);
+            const kirim = async (f: string) => { await unggah(c, `/api/kantor/studio-agen/tugas/${rid}/bahan?nama=${encodeURIComponent(f)}`, path.join(kerja, f)); return f; };
+            const hasil: any = { waktu: P.waktu || null, kata: P.kata || null, suara: null, rekaman: null, sfx: [] };
+            if (P.suara?.url) hasil.suara = await kirim('suara.wav');
+            if (potongan) hasil.rekaman = await kirim('rekaman-potong.mp4');
+            for (const x of sfx) hasil.sfx.push({ nama: await kirim(decodeURIComponent(x.url.split('/f/')[1])), detik: x.detik, volume: x.volume });
+            await api(c, 'POST', `/api/kantor/studio-agen/tugas/${rid}/bahan-selesai`, hasil);
+            log('Bahan siap:', b.proyek?.judul);
+            return;
+        }
 
         // 4) Render (Remotion)
         await kabar(35, 'Menyiapkan perender', undefined, true);
@@ -430,7 +445,22 @@ async function sambung(server: string, kode: string) {
     fs.writeFileSync(CONFIG, JSON.stringify({ server, token: j.token, id: j.id, nama: j.nama }, null, 1), { mode: 0o600 });
     console.log(`Tersambung sebagai "${j.nama}". Agen Studio siap menerima tugas render.`);
 }
+/** Penanda lokal: tampilan kantor di komputer yang sama bisa tahu Agen Studio menyala di sini (tanpa data apa pun). */
+const PORT_HALO = 47321;
+function halo(c: Config) {
+    try {
+        const srv = http.createServer((req, res) => {
+            res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Private-Network', 'true'); res.setHeader('Access-Control-Allow-Headers', '*');
+            if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+            if (req.url === '/halo') { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ agen: 'studio', id: c.id || '', versi: VERSI })); return; }
+            res.writeHead(404); res.end();
+        });
+        srv.on('error', () => { /* port terpakai: abaikan */ });
+        srv.listen(PORT_HALO, '127.0.0.1');
+    } catch { /* tidak penting */ }
+}
 async function loop(c: Config) {
+    if (!ada('vps')) halo(c);
     log(`Agen Studio ${VERSI} — server ${c.server}${ada('vps') ? ' (VPS)' : ''}`);
     if (!ada('vps')) try { fs.writeFileSync(path.join(DASAR, 'agen.pid'), String(process.pid)); } catch { /* */ }
     let alat: any = await cekAlat(), alatAt = Date.now(), sibuk = '', diam = Date.now(), gagalBeruntun = 0;

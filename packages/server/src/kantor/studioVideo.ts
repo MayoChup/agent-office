@@ -22,6 +22,14 @@ import type { Konten } from './sosmed';
 export type Rasio = '9:16' | '16:9' | '4:5' | '1:1';
 export type GayaVideo = 'animasi' | 'wajah';
 export type PosisiGambar = 'penuh' | 'popup' | 'bagi' | 'latar';
+export type Tampilan = 'standar' | 'kinetik' | 'motion2d' | 'papantulis' | 'kolase';
+const TAMPILAN: Tampilan[] = ['standar', 'kinetik', 'motion2d', 'papantulis', 'kolase'];
+/** Gaya konten (kalender) → gaya video studio. Gaya berbasis gambar (kartun 3D, clay, anime, buatan sendiri) = standar + ilustrasi bergaya itu. */
+export function dariGayaKonten(id: string): { gaya: GayaVideo; tampilan: Tampilan } {
+    if (id === 'real') return { gaya: 'wajah', tampilan: 'standar' };
+    return { gaya: 'animasi', tampilan: (TAMPILAN as string[]).includes(id) ? (id as Tampilan) : 'standar' };
+}
+const FONT_TAMPILAN: Partial<Record<Tampilan, string>> = { kinetik: 'ArchivoBlack', papantulis: 'Caveat', kolase: 'Syne', motion2d: 'Outfit' };
 /** ref: "berkas:<path di Berkas>" atau URL https */
 export interface MediaRef { ref: string; kredit?: string; lisensi?: string; judul?: string }
 export interface GambarP { id: string; media: MediaRef; posisi: PosisiGambar; mulai: number; durasi: number }
@@ -29,11 +37,13 @@ export interface AdeganP { id: string; narasi: string; teksLayar: string; ikon?:
 export interface TemaP { latar: string; latar2: string; teks: string; aksen: string; font: string }
 export interface RenderSt {
     id: string; status: 'antre' | 'jalan' | 'selesai' | 'gagal' | 'batal'; pilih: string; pekerja?: string; persen: number; langkah: string;
-    log: string[]; dibuat: number; mulai?: number; selesai?: number; galat?: string; hasil?: string; detak?: number
+    log: string[]; dibuat: number; mulai?: number; selesai?: number; galat?: string; hasil?: string; detak?: number;
+    /** 'browser': VPS menyiapkan suara & subtitle (tahap bahan), lalu perangkat yang menekan Render merakit videonya (tahap rakit). */
+    cara?: 'agen' | 'browser'; tahap?: 'bahan' | 'rakit'; browser?: string; perangkat?: string; bahan?: any
 }
 export interface Proyek {
     id: string; akun: string; kontenId: string; judul: string; status: 'menyusun' | 'siap' | 'gagal'; galat?: string;
-    gaya: GayaVideo; rasio: Rasio; fps: number;
+    gaya: GayaVideo; rasio: Rasio; fps: number; tampilan?: Tampilan; gayaKonten?: string;
     caption: { aktif: boolean; gaya: 'sorot' | 'pop' | 'bersih'; posisi: 'bawah' | 'tengah' };
     tema: TemaP; adegan: AdeganP[];
     suara: { mesin: 'otomatis' | 'voicestudio' | 'piper' | 'tanpa'; suara?: string; kecepatan: number };
@@ -49,7 +59,7 @@ export interface Pekerja {
 }
 interface Simpanan { proyek: Proyek[]; pekerja: Pekerja[]; kode: Array<{ kode: string; exp: number }> }
 
-type Ctx = { a: { id: string; nama: string; platform: string }; s: { st: { konten: Konten[] }; cari: (id: string) => Konten; pasangAset: (id: string, p: string, tambah?: boolean) => Konten; simpan: () => void } };
+type Ctx = { a: { id: string; nama: string; platform: string }; s: { semuaGaya?: Array<{ id: string; nama: string; jenis: string; deskripsi: string }>; st: { konten: Konten[]; profil?: { gayaVideo?: string } }; cari: (id: string) => Konten; pasangAset: (id: string, p: string, tambah?: boolean) => Konten; simpan: () => void } };
 export interface DepsStudioVideo {
     app: Express; requireToken: RequestHandler; berkas: Berkas; papan: Papan; dataDir: string;
     ctx: (akun: string) => Ctx; semua: () => Ctx[]; folderAkun: (a: Ctx['a']) => string;
@@ -257,7 +267,7 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
         const m = p.meta && p.meta.waktu.length === p.adegan.length ? p.meta : null;
         const sfx = p.sfxAktif && m ? p.adegan.map((a, i) => (a.sfx ? { nama: a.sfx, detik: m.waktu[i].mulai } : null)).filter(Boolean) : [];
         return {
-            judul: p.judul, gaya: p.gaya, rasio: p.rasio, fps: p.fps, caption: p.caption,
+            judul: p.judul, gaya: p.gaya, rasio: p.rasio, fps: p.fps, caption: p.caption, tampilan: p.tampilan || 'standar',
             tema: { latar: p.tema.latar, latar2: p.tema.latar2, teks: p.tema.teks, aksen: p.tema.aksen, fontNama: p.tema.font, fontUrl: `${dasar}/api/kantor/studio-video/fonta/${p.tema.font}.ttf` },
             adegan: p.adegan.map((a) => ({ id: a.id, narasi: a.narasi, teksLayar: a.teksLayar, ikon: a.ikon, sorot: a.sorot, sfx: a.sfx, gambar: a.gambar.map((g) => ({ id: g.id, posisi: g.posisi, mulai: g.mulai, durasi: g.durasi, media: { url: url(g.media.ref, dasar), kredit: g.media.kredit, lisensi: g.media.lisensi } })).filter((g) => g.media.url) })),
             waktu: m?.waktu || null, kata: m?.kata || null,
@@ -273,6 +283,8 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
     function terapkan(p: Proyek, b: any) {
         if (b.gaya && ['animasi', 'wajah'].includes(b.gaya)) p.gaya = b.gaya;
         if (b.rasio && ['9:16', '16:9', '4:5', '1:1'].includes(b.rasio)) p.rasio = b.rasio;
+        if (b.tampilan && (TAMPILAN as string[]).includes(b.tampilan)) p.tampilan = b.tampilan;
+        if (b.gayaKonten !== undefined) p.gayaKonten = teks(b.gayaKonten, 40) || undefined;
         if (b.caption) p.caption = { aktif: b.caption.aktif !== false, gaya: ['sorot', 'pop', 'bersih'].includes(b.caption.gaya) ? b.caption.gaya : p.caption.gaya, posisi: b.caption.posisi === 'tengah' ? 'tengah' : 'bawah' };
         if (b.tema) p.tema = { latar: warnaOk(b.tema.latar, p.tema.latar), latar2: warnaOk(b.tema.latar2, p.tema.latar2), teks: warnaOk(b.tema.teks, p.tema.teks), aksen: warnaOk(b.tema.aksen, p.tema.aksen), font: fontAda(b.tema.font) || p.tema.font };
         if (b.suara) p.suara = { mesin: ['otomatis', 'voicestudio', 'piper', 'tanpa'].includes(b.suara.mesin) ? b.suara.mesin : p.suara.mesin, suara: teks(b.suara.suara, 80) || undefined, kecepatan: angka(b.suara.kecepatan, 0.7, 1.5, 1) };
@@ -312,17 +324,22 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
     app.get('/api/kantor/studio-video', requireToken, r((req) => {
         const akun = String(req.query.akun || 'utama'), konten = String(req.query.konten || '');
         const daftar = st.proyek.filter((p) => p.akun === akun && (!konten || p.kontenId === konten)).sort((a, b) => b.diubah - a.diubah);
-        return { proyek: daftar.map(infoProyek), pekerja: ringkasPekerja(), sfx: SFX_DAFTAR, font: fs.existsSync(d.fontDir) ? fs.readdirSync(d.fontDir).filter((f) => f.endsWith('.ttf')).map((f) => f.slice(0, -4)) : [] };
+        let gayaKonten: any[] = []; try { gayaKonten = (d.ctx(akun).s.semuaGaya || []).map((g) => ({ id: g.id, nama: g.nama, jenis: g.jenis, deskripsi: g.deskripsi })); } catch { /* akun belum ada */ }
+        return { proyek: daftar.map(infoProyek), pekerja: ringkasPekerja(), sfx: SFX_DAFTAR, gayaKonten, font: fs.existsSync(d.fontDir) ? fs.readdirSync(d.fontDir).filter((f) => f.endsWith('.ttf')).map((f) => f.slice(0, -4)) : [] };
     }));
     app.post('/api/kantor/studio-video/buat', requireToken, r((req) => {
         const b = req.body || {}, akun = String(b.akun || 'utama'), c = d.ctx(akun), k = c.s.cari(String(b.konten || ''));
         const ada = st.proyek.find((p) => p.akun === akun && p.kontenId === k.id);
         if (ada && !b.ulang) return { proyek: infoProyek(ada) };
-        const gaya: GayaVideo = b.gaya === 'wajah' ? 'wajah' : 'animasi';
+        const idGaya = teks(b.gayaKonten, 40) || k.gayaId || (c.s.st.profil?.gayaVideo && c.s.st.profil.gayaVideo !== 'otomatis' ? c.s.st.profil.gayaVideo : '');
+        const dari = dariGayaKonten(idGaya);
+        const gaya: GayaVideo = b.gaya === 'wajah' || b.gaya === 'animasi' ? b.gaya : dari.gaya;
+        const tampilan: Tampilan = (TAMPILAN as string[]).includes(b.tampilan) ? b.tampilan : dari.tampilan;
+        const tema = temaAkun(akun); if (FONT_TAMPILAN[tampilan] && fontAda(FONT_TAMPILAN[tampilan])) tema.font = FONT_TAMPILAN[tampilan]!;
         const rasio: Rasio = ['9:16', '16:9', '4:5', '1:1'].includes(b.rasio) ? b.rasio : k.format === 'video' ? '16:9' : '9:16';
         const p: Proyek = {
-            id: ada?.id || gid(), akun, kontenId: k.id, judul: k.judul, status: 'menyusun', gaya, rasio, fps: 30,
-            caption: { aktif: true, gaya: 'sorot', posisi: 'bawah' }, tema: temaAkun(akun), adegan: [], suara: { mesin: 'otomatis', kecepatan: 1 },
+            id: ada?.id || gid(), akun, kontenId: k.id, judul: k.judul, status: 'menyusun', gaya, rasio, fps: 30, tampilan, gayaKonten: idGaya || undefined,
+            caption: { aktif: true, gaya: 'sorot', posisi: 'bawah' }, tema, adegan: [], suara: { mesin: 'otomatis', kecepatan: 1 },
             rekaman: ada?.rekaman || null, potongJeda: true, musik: null, sfxAktif: true, akhir: null, meta: null, render: null, riwayat: ada?.riwayat || [], dibuat: ada?.dibuat || Date.now(), diubah: Date.now()
         };
         st.proyek = [p, ...st.proyek.filter((x) => x.id !== p.id)].slice(0, MAKS_PROYEK); simpan();
@@ -368,16 +385,22 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
         if (p.status !== 'siap') throw new Error('Proyek masih disiapkan.');
         if (p.render && ['antre', 'jalan'].includes(p.render.status)) throw new Error('Video ini sudah dalam antrean render.');
         if (p.gaya === 'wajah' && !p.rekaman) throw new Error('Gaya wajah butuh rekaman video. Unggah dulu rekamannya.');
-        const pilih = String(req.body?.pekerja || 'otomatis');
-        if (pilih !== 'otomatis' && !st.pekerja.some((w) => w.id === pilih)) throw new Error('Perangkat tidak ditemukan.');
-        p.render = { id: gid(), status: 'antre', pilih, persen: 0, langkah: 'Menunggu perangkat', log: [], dibuat: Date.now() };
+        const b = req.body || {};
+        if (b.cara === 'browser') {
+            const bid = teks(b.browser, 40); if (!bid) throw new Error('Perangkat tidak dikenali.');
+            p.render = { id: gid(), status: 'antre', pilih: 'vps', cara: 'browser', tahap: 'bahan', browser: bid, perangkat: teks(b.perangkat, 40) || 'perangkat ini', persen: 0, langkah: 'Menyiapkan suara & subtitle', log: [], dibuat: Date.now() };
+        } else {
+            const pilih = String(b.pekerja || 'otomatis');
+            if (pilih !== 'otomatis' && !st.pekerja.some((w) => w.id === pilih)) throw new Error('Perangkat tidak ditemukan.');
+            p.render = { id: gid(), status: 'antre', pilih, cara: 'agen', persen: 0, langkah: 'Menunggu perangkat', log: [], dibuat: Date.now() };
+        }
         p.diubah = Date.now(); simpan();
         setTimeout(cekVps, 500);
         return { proyek: infoProyek(p) };
     }));
     app.post('/api/kantor/studio-video/:id/batal-render', requireToken, r((req) => {
         const p = cariP(String(req.params.id));
-        if (p.render && ['antre', 'jalan'].includes(p.render.status)) { p.render.status = 'batal'; p.render.selesai = Date.now(); p.render.log.push('Dibatalkan Pak Rico.'); }
+        if (p.render && ['antre', 'jalan'].includes(p.render.status)) { p.render.status = 'batal'; p.render.selesai = Date.now(); p.render.log.push('Dibatalkan Pak Rico.'); hapusBahan(p.render.id); }
         simpan(); return { proyek: infoProyek(p) };
     }));
     app.post('/api/kantor/studio-video/pekerja/kode', requireToken, r(() => {
@@ -429,13 +452,14 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
         if (b.nama) w.nama = teks(b.nama, 40) || w.nama;
         w.sibuk = teks(b.sibuk, 40) || undefined;
         // Render "jalan" yang pekerjanya hilang > 3 menit → antre lagi.
-        for (const p of st.proyek) if (p.render?.status === 'jalan' && p.render.pekerja && Date.now() - (p.render.detak || p.render.mulai || 0) > 180_000) { p.render.status = 'antre'; p.render.log.push(`Perangkat ${p.render.pekerja} tidak memberi kabar 3 menit — diantrekan lagi.`); p.render.pekerja = undefined; }
+        for (const p of st.proyek) if (p.render?.status === 'jalan' && p.render.pekerja && p.render.tahap !== 'rakit' && Date.now() - (p.render.detak || p.render.mulai || 0) > 180_000) { p.render.status = 'antre'; p.render.log.push(`Perangkat ${p.render.pekerja} tidak memberi kabar 3 menit — diantrekan lagi.`); p.render.pekerja = undefined; }
         let tugas: { id: string } | null = null;
         if (!w.sibuk && b.siap !== false) {
             const pcOnline = st.pekerja.some((x) => !x.vps && online(x) && !x.sibuk);
             const calon = st.proyek.filter((p) => p.render?.status === 'antre').sort((a, b2) => a.render!.dibuat - b2.render!.dibuat).find((p) => {
                 const rd = p.render!;
                 if (rd.pilih === w.id) return true;
+                if (rd.pilih === 'vps') return !!w.vps;
                 if (rd.pilih !== 'otomatis') return false;
                 if (!w.vps) return true;
                 // VPS hanya mengambil kalau tidak ada PC yang siap, atau sudah menunggu > 90 detik.
@@ -452,7 +476,7 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
         const pr: any = props(p, (req as any).pekerja.vps ? `http://127.0.0.1:${d.portLokal}` : dasar);
         return {
             proyek: { id: p.id, judul: p.judul }, props: { ...pr, waktu: null, kata: null, _sfx: undefined },
-            opsi: { suara: p.suara, potongJeda: p.potongJeda, sfx: p.sfxAktif ? p.adegan.map((a, i) => (a.sfx ? { adegan: i, nama: a.sfx } : null)).filter(Boolean) : [], namaBerkas: `${p.judul}`.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 50).trim() || 'video' }
+            opsi: { mode: p.render?.cara === 'browser' ? 'bahan' : 'penuh', suara: p.suara, potongJeda: p.potongJeda, sfx: p.sfxAktif ? p.adegan.map((a, i) => (a.sfx ? { adegan: i, nama: a.sfx } : null)).filter(Boolean) : [], namaBerkas: `${p.judul}`.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 50).trim() || 'video' }
         };
     }));
     app.post('/api/kantor/studio-agen/tugas/:rid/progres', agen, r((req) => {
@@ -471,42 +495,157 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
     }));
     app.post('/api/kantor/studio-agen/tugas/:rid/gagal', agen, r((req) => {
         const { w, p, rd } = tugasPekerja(req);
-        rd.status = 'gagal'; rd.galat = teks(req.body?.galat, 400) || 'Gagal tanpa keterangan'; rd.selesai = Date.now(); rd.log.push(`Gagal: ${rd.galat}`); simpan();
+        rd.status = 'gagal'; rd.galat = teks(req.body?.galat, 400) || 'Gagal tanpa keterangan'; rd.selesai = Date.now(); rd.log.push(`Gagal: ${rd.galat}`); simpan(); hapusBahan(rd.id);
         d.kabari(`⚠️ Render video "${p.judul}" gagal di ${w.nama}: ${rd.galat}`).catch(() => {});
         return {};
     }));
-    /** Hasil MP4 dikirim mentah (stream). Disimpan di folder konten, lalu dipasang sebagai aset → "Siap tinjau". */
+    /** Terima unggahan mentah (stream) ke berkas sementara. */
+    function terima(req: Request, ke: string, maks: number): Promise<number> {
+        let n = 0;
+        return new Promise<number>((ok, gagal) => {
+            const out = fs.createWriteStream(ke);
+            req.on('data', (x: Buffer) => { n += x.length; if (n > maks) { req.unpipe(out); out.destroy(); gagal(new Error('Berkas terlalu besar.')); } });
+            req.pipe(out); out.on('finish', () => ok(n)); out.on('error', gagal); req.on('aborted', () => gagal(new Error('Unggahan terputus')));
+        });
+    }
+    /** ffmpeg di VPS: dari sistem, atau bawaan Remotion yang ikut terpasang bersama pekerja VPS. */
+    function cariFfmpeg(): { bin: string; env: NodeJS.ProcessEnv } | null {
+        for (const n of ['compositor-linux-x64-gnu', 'compositor-linux-x64-musl', 'compositor-linux-arm64-gnu']) {
+            const dir = path.join(dirVps, 'node_modules', '@remotion', n);
+            if (fs.existsSync(path.join(dir, 'ffmpeg'))) return { bin: path.join(dir, 'ffmpeg'), env: { ...process.env, LD_LIBRARY_PATH: dir } };
+        }
+        for (const dir of (process.env.PATH || '').split(':')) if (dir && fs.existsSync(path.join(dir, 'ffmpeg'))) return { bin: path.join(dir, 'ffmpeg'), env: process.env };
+        return null;
+    }
+    /** Video dari browser: suara disamakan −14 LUFS; WebM diubah ke MP4 H.264 supaya diterima semua platform. */
+    async function rapikan(masuk: string, keluar: string, webm: boolean): Promise<string> {
+        const f = cariFfmpeg();
+        if (!f) { fs.renameSync(masuk, keluar); return 'tanpa ffmpeg'; }
+        const v = webm ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p'] : ['-c:v', 'copy'];
+        try {
+            await new Promise<void>((ok, gagal) => execFile(f.bin, ['-hide_banner', '-loglevel', 'error', '-y', '-i', masuk, ...v, '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', keluar], { env: f.env, timeout: 20 * 60_000, maxBuffer: 10e6 }, (e, _o, er) => (e ? gagal(new Error(String(er || e.message).slice(-300))) : ok())));
+            fs.rmSync(masuk, { force: true }); return 'dirapikan';
+        } catch (e: any) { console.warn('[Studio video] rapikan:', e?.message || e); fs.renameSync(masuk, keluar); return 'apa adanya'; }
+    }
+    function tujuanHasil(p: Proyek, namaQ: string) {
+        const c = d.ctx(p.akun), k = c.s.cari(p.kontenId), folder = folderKonten(c, k);
+        const nama = `${(k.kode ? `${k.kode} ` : '') + (String(namaQ || p.judul).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 50).trim() || 'video')}.mp4`;
+        let rel = `${folder}/${nama}`;
+        for (let i = 2; fs.existsSync(absBerkas(rel)); i++) rel = `${folder}/${nama.replace(/\.mp4$/, '')} (${i}).mp4`;
+        return { c, k, rel };
+    }
+    /** Video selesai: catat, pasang ke konten → "Siap tinjau", kabari Pak Rico. */
+    function selesaikan(p: Proyek, rd: RenderSt, rel: string, oleh: string) {
+        const c = d.ctx(p.akun), k = c.s.cari(p.kontenId);
+        const mb = (() => { try { return fs.statSync(absBerkas(rel)).size / 1e6; } catch { return 0; } })();
+        rd.status = 'selesai'; rd.persen = 100; rd.langkah = 'Selesai'; rd.selesai = Date.now(); rd.hasil = rel; rd.bahan = undefined; rd.log.push(`Selesai (${mb.toFixed(1)} MB).`);
+        p.riwayat = [...(p.riwayat || []), { at: Date.now(), path: rel, pekerja: oleh }].slice(-10);
+        c.s.pasangAset(k.id, rel, false);
+        simpan(true); hapusBahan(rd.id);
+        const lama = Math.round(((rd.selesai || 0) - (rd.mulai || rd.dibuat || 0)) / 1000);
+        d.kabari(`🎬 Video "${p.judul}" selesai dirender di ${oleh} (${Math.floor(lama / 60)}m ${lama % 60}d). Siap ditinjau di Konten — terbit setelah Bapak menekan Setujui.`).catch(() => {});
+    }
+    /** Hasil MP4 dari Agen Studio (stream). */
     app.post('/api/kantor/studio-agen/tugas/:rid/hasil', agen, async (req: Request, res: Response) => {
         let tmp = '';
         try {
             const { w, p, rd } = tugasPekerja(req);
-            const c = d.ctx(p.akun), k = c.s.cari(p.kontenId), folder = folderKonten(c, k);
             const ukuran = Number(req.headers['content-length'] || 0);
             if (berkas.terpakai() + ukuran > berkas.kuota) throw new Error('Kuota Berkas penuh. Hapus berkas lain dulu.');
-            const nama = `${(k.kode ? `${k.kode} ` : '') + (String(req.query.nama || p.judul).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 50).trim() || 'video')}.mp4`;
-            let rel = `${folder}/${nama}`;
-            for (let i = 2; fs.existsSync(absBerkas(rel)); i++) rel = `${folder}/${nama.replace(/\.mp4$/, '')} (${i}).mp4`;
+            const { rel } = tujuanHasil(p, String(req.query.nama || ''));
             tmp = absBerkas(rel) + '.unggah';
-            let n = 0;
-            await new Promise<void>((ok, gagal) => {
-                const out = fs.createWriteStream(tmp);
-                req.on('data', (x: Buffer) => { n += x.length; if (n > 2e9) { req.unpipe(out); out.destroy(); gagal(new Error('Video terlalu besar (>2 GB).')); } });
-                req.pipe(out); out.on('finish', () => ok()); out.on('error', gagal); req.on('aborted', () => gagal(new Error('Unggahan terputus')));
-            });
+            const n = await terima(req, tmp, 2e9);
             if (n < 1000) throw new Error('Video kosong.');
             fs.renameSync(tmp, absBerkas(rel)); tmp = '';
-            rd.status = 'selesai'; rd.persen = 100; rd.langkah = 'Selesai'; rd.selesai = Date.now(); rd.hasil = rel; rd.log.push(`Selesai (${(n / 1e6).toFixed(1)} MB).`);
-            p.riwayat = [...(p.riwayat || []), { at: Date.now(), path: rel, pekerja: w.nama }].slice(-10);
-            c.s.pasangAset(k.id, rel, false);
-            simpan(true);
-            const lama = Math.round(((rd.selesai || 0) - (rd.mulai || 0)) / 1000);
-            d.kabari(`🎬 Video "${p.judul}" selesai dirender di ${w.nama} (${Math.floor(lama / 60)}m ${lama % 60}d). Siap ditinjau di Konten — terbit setelah Bapak menekan Setujui.`).catch(() => {});
+            selesaikan(p, rd, rel, w.nama);
             res.json({ ok: true, path: rel });
         } catch (e: any) {
             if (tmp) try { fs.rmSync(tmp, { force: true }); } catch { /* */ }
             res.status(400).json({ ok: false, error: String(e?.message || e) });
         }
     });
+
+    /* ── Render di perangkat (browser): bahan dari VPS, dirakit di HP/laptop yang menekan Render ── */
+    const dirBahan = path.join(d.dataDir, 'studio-bahan');
+    const amanNama = (x: any) => String(x || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 60);
+    function hapusBahan(rid: string) { try { fs.rmSync(path.join(dirBahan, amanNama(rid)), { recursive: true, force: true }); } catch { /* */ } }
+    app.post('/api/kantor/studio-agen/tugas/:rid/bahan', agen, async (req: Request, res: Response) => {
+        try {
+            const { rd } = tugasPekerja(req), nama = amanNama(req.query.nama);
+            if (!/\.(wav|mp4|mp3)$/.test(nama)) throw new Error('Jenis bahan tidak dikenal.');
+            const dir = path.join(dirBahan, rd.id); fs.mkdirSync(dir, { recursive: true });
+            await terima(req, path.join(dir, nama), 2e9);
+            rd.detak = Date.now(); res.json({ ok: true });
+        } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
+    });
+    app.post('/api/kantor/studio-agen/tugas/:rid/bahan-selesai', agen, r((req) => {
+        const { p, rd } = tugasPekerja(req), b = req.body || {};
+        const u = (n: any) => `/api/kantor/studio-video/bahan/${rd.id}/${amanNama(n)}`;
+        const dasar: any = props(p);
+        const waktu = Array.isArray(b.waktu) && b.waktu.length === p.adegan.length ? b.waktu.map((x: any) => ({ mulai: angka(x?.mulai, 0, 3600, 0), durasi: angka(x?.durasi, 0.1, 600, 1) })) : null;
+        const kata = Array.isArray(b.kata) ? b.kata.slice(0, 4000).map((x: any) => ({ teks: teks(x?.teks, 40), dari: angka(x?.dari, 0, 3600, 0), sampai: angka(x?.sampai, 0, 3600, 0) })).filter((x: any) => x.teks) : null;
+        if (waktu) p.meta = { waktu, kata: kata || [], at: Date.now(), renderId: rd.id };
+        rd.bahan = {
+            ...dasar, _sfx: undefined, waktu, kata,
+            suara: b.suara ? { url: u(b.suara) } : null,
+            rekaman: b.rekaman ? { url: u(b.rekaman) } : dasar.rekaman,
+            sfx: Array.isArray(b.sfx) ? b.sfx.slice(0, 60).map((x: any) => ({ url: u(x?.nama), detik: angka(x?.detik, 0, 3600, 0), volume: angka(x?.volume, 0, 1, 0.55) })) : []
+        };
+        rd.tahap = 'rakit'; rd.pekerja = undefined; rd.detak = Date.now(); rd.persen = Math.max(rd.persen, 40);
+        rd.langkah = `Merakit video di ${rd.perangkat || 'perangkat Bapak'}`; rd.log.push('Suara & subtitle siap. Video dirakit di perangkat Bapak.');
+        simpan(); return {};
+    }));
+    /** Bahan untuk browser (alamat acak per render, dihapus setelah selesai). */
+    app.get('/api/kantor/studio-video/bahan/:rid/:nama', (req, res) => {
+        const f = path.join(dirBahan, amanNama(req.params.rid), amanNama(req.params.nama));
+        if (!fs.existsSync(f)) { res.status(404).end(); return; }
+        res.setHeader('Access-Control-Allow-Origin', '*'); res.sendFile(f);
+    });
+    const rakitan = (req: Request) => {
+        const p = cariP(String(req.params.id)), rd = p.render;
+        if (!rd || rd.cara !== 'browser') throw new Error('Tidak ada render di perangkat untuk video ini.');
+        if (rd.browser !== teks(req.body?.browser ?? req.query.browser, 40)) throw new Error('Video ini sedang dirakit di perangkat lain.');
+        return { p, rd };
+    };
+    app.post('/api/kantor/studio-video/:id/rakit/progres', requireToken, r((req) => {
+        const { rd } = rakitan(req), b = req.body || {};
+        if (rd.status !== 'jalan' || rd.tahap !== 'rakit') return { batal: true };
+        rd.persen = angka(b.persen, 0, 100, rd.persen); rd.langkah = teks(b.langkah, 80) || rd.langkah; rd.detak = Date.now(); simpan(); return { batal: false };
+    }));
+    /** Perangkat tidak sanggup / galat → dialihkan otomatis ke render penuh (komputer Bapak atau VPS). */
+    function alihkan(p: Proyek, rd: RenderSt, alasan: string) {
+        hapusBahan(rd.id);
+        p.render = { id: gid(), status: 'antre', pilih: 'otomatis', cara: 'agen', persen: 0, langkah: 'Dialihkan ke VPS', log: [...rd.log, `${alasan} — dialihkan ke render cadangan.`].slice(-40), dibuat: Date.now() };
+        simpan(); setTimeout(cekVps, 500);
+    }
+    app.post('/api/kantor/studio-video/:id/rakit/gagal', requireToken, r((req) => { const { p, rd } = rakitan(req); if (rd.status === 'jalan') alihkan(p, rd, `Perangkat gagal merakit: ${teks(req.body?.galat, 200)}`); return { proyek: infoProyek(p) }; }));
+    app.post('/api/kantor/studio-video/:id/rakit/hasil', requireToken, async (req: Request, res: Response) => {
+        let tmp = '';
+        try {
+            const { p, rd } = rakitan(req);
+            if (rd.status !== 'jalan' || rd.tahap !== 'rakit') throw new Error('Render ini sudah tidak aktif.');
+            const ukuran = Number(req.headers['content-length'] || 0);
+            if (berkas.terpakai() + ukuran * 2 > berkas.kuota) throw new Error('Kuota Berkas penuh. Hapus berkas lain dulu.');
+            const { rel } = tujuanHasil(p, String(req.query.nama || ''));
+            const webm = /webm/.test(String(req.query.jenis || ''));
+            tmp = path.join(dirBahan, rd.id, `mentah.${webm ? 'webm' : 'mp4'}`); fs.mkdirSync(path.dirname(tmp), { recursive: true });
+            const n = await terima(req, tmp, 2e9);
+            if (n < 1000) throw new Error('Video kosong.');
+            rd.persen = 97; rd.langkah = 'Menyamakan kerasnya suara'; rd.detak = Date.now(); simpan();
+            const cara = await rapikan(tmp, absBerkas(rel), webm); tmp = '';
+            rd.log.push(`Diterima dari ${rd.perangkat || 'perangkat'} (${cara}).`);
+            selesaikan(p, rd, rel, rd.perangkat || 'perangkat Bapak');
+            res.json({ ok: true, path: rel });
+        } catch (e: any) {
+            if (tmp) try { fs.rmSync(tmp, { force: true }); } catch { /* */ }
+            res.status(400).json({ ok: false, error: String(e?.message || e) });
+        }
+    });
+    // Perangkat yang merakit menghilang (tab ditutup / HP terkunci) > 4 menit → dialihkan otomatis.
+    setInterval(() => {
+        for (const p of st.proyek) { const rd = p.render; if (rd?.status === 'jalan' && rd.tahap === 'rakit' && Date.now() - (rd.detak || 0) > 240_000) alihkan(p, rd, `${rd.perangkat || 'Perangkat'} berhenti memberi kabar`); }
+        try { for (const f of fs.existsSync(dirBahan) ? fs.readdirSync(dirBahan) : []) { const x = path.join(dirBahan, f); if (Date.now() - fs.statSync(x).mtimeMs > 86400_000 && !st.proyek.some((p) => p.render?.id === f && p.render.status === 'jalan')) fs.rmSync(x, { recursive: true, force: true }); } } catch { /* */ }
+    }, 60_000).unref();
 
     /* ── Paket & penginstal Agen Studio ── */
     function versiAgen() { try { return JSON.parse(fs.readFileSync(path.join(d.agenDir, 'package.json'), 'utf8')).version || '0'; } catch { return '0'; } }

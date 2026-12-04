@@ -25,6 +25,9 @@ export interface AdeganV {
 }
 export interface WaktuAdegan { mulai: number; durasi: number }
 export interface KataV { teks: string; dari: number; sampai: number }
+/** Gaya visual animasi. Gaya konten berbasis gambar (kartun 3D, clay, anime) memakai 'standar' + gambar ilustrasi bergaya itu. */
+export type Tampilan = 'standar' | 'kinetik' | 'motion2d' | 'papantulis' | 'kolase';
+export const TAMPILAN: Tampilan[] = ['standar', 'kinetik', 'motion2d', 'papantulis', 'kolase'];
 export interface Tema {
     latar: string; latar2: string; teks: string; aksen: string;
     /** URL berkas .ttf (dari server kantor) — kosong = font sistem */
@@ -50,6 +53,8 @@ export interface PropsVideo {
     sfx?: Array<{ url: string; detik: number; volume?: number }> | null;
     caption: Caption;
     tema: Tema;
+    /** gaya visual animasi (dari pilihan gaya konten) — kosong = standar */
+    tampilan?: Tampilan;
     /** ajakan penutup (2 detik terakhir) */
     akhir?: { teks: string } | null;
 }

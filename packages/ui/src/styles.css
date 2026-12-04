@@ -4705,3 +4705,5 @@ body.no-office #phaser-container { visibility: hidden; }
   .sv-kiri { position: static; }
   .sv-layar.r9-16 { max-width: 240px; }
 }
+.sv-render-btn { align-self: stretch; }
+.sv-render-lain { display: flex; flex-direction: column; gap: 8px; }

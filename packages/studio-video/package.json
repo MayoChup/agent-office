@@ -2,9 +2,10 @@
     "name": "@agent-office/studio-video",
     "version": "1.0.0",
     "private": true,
-    "description": "Komposisi video konten (Remotion) — dipakai pratinjau di tampilan & render di Agen Studio.",
+    "description": "Komposisi video konten (Remotion) \u2014 dipakai pratinjau di tampilan & render di Agen Studio.",
     "main": "src/index.ts",
     "dependencies": {
+        "@remotion/media": "4.0.545",
         "remotion": "4.0.545"
     },
     "peerDependencies": {

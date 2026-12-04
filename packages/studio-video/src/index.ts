@@ -1,3 +1,3 @@
 export * from './tipe';
 export * from './waktu';
-export { VideoKonten, lamaFrame } from './Video';
+export { VideoKonten, lamaFrame, temaTampilan } from './Video';
