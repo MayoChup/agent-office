@@ -69,6 +69,9 @@ export interface Hasil { at: number; sumber: 'ig' | 'manual'; umurJam: number; t
 export type StatusKonten = 'rencana' | 'sketsa' | 'naskah' | 'prompt' | 'aset' | 'terjadwal' | 'mengunggah' | 'terbit' | 'manual' | 'gagal';
 export interface Konten {
     id: string; kode?: string; arahan?: string; look?: string; grade?: string; efek?: string[]; tgl: string; pilar: string; format: Format; judul: string; varian?: Varian[]; pilih?: number; sudut: string; tujuan: string; dasar?: string; gayaId?: string;
+    /** Folder dari ide Pak Rico/rekomendasi: langsung ke naskah (tanpa 4 sketsa), pakai pola dari Bank pola & materi hasil riset. */
+    langsung?: boolean; pola?: { id: string; nama: string } | null; ideAsal?: string;
+    materi?: { valid: boolean; alasan: string; ringkas: string; fakta: Array<{ teks: string; sumber: string }>; perluKonfirmasi: string[]; web: boolean; at: number } | null;
     sudutPilihan?: Sudut[]; hook?: string; hookLain?: string[]; naskah?: string; voiceover?: string; jumlahKata?: number; storyboard?: Adegan[]; subtitle?: string[]; slide?: Slide[];
     caption?: string; hashtag?: string[]; ajakan?: string; captionTiktok?: string; youtube?: { judul: string; deskripsi: string };
     promptVideo?: string; promptGambar?: string; rekam?: string; promptEdit?: string; promptSuara?: { teks: string; gaya: string; pengaturan: string }; musik?: string; sampul?: string;

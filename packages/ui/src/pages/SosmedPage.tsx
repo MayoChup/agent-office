@@ -11,6 +11,7 @@ import { Starter, type JawabanStarter } from './sosmed/Starter';
 import { TabAset, StudioKonten, PilihPalet, type SaranAset } from './sosmed/Studio';
 import { StudioVideo } from './sosmed/StudioVideo';
 import { TabProyek } from './sosmed/Proyek';
+import { TabBankPola, useRiset } from './sosmed/BankPola';
 
 import { Ikon } from '../components/Ikon';
 import { Hidup } from '../components/Hidup';
@@ -103,6 +104,11 @@ async function unggahBerkas(folder: string, f: File, onPct: (n: number) => void)
     });
 }
 
+function PlannerAkun({ akun, x, kabar, muat }: { akun: string; x: Data; kabar: (m: string) => void; muat: () => void }) {
+    const r = useRiset(akun);
+    return <TabProyek akun={akun} konten={[...x.semua, ...x.terbit] as any} gaya={x.gaya} hari={x.hari} kabar={kabar} muat={muat} ideRekomendasi={(r.data?.ide || []).filter((i) => !i.dipakai)} />;
+}
+
 /** Divisi Social Media: tim AI menganalisa & merencanakan; Pak Rico produksi; unggah setelah disetujui; hasil dianalisa. */
 export function SosmedPage() {
     const [akunId, setAkunS] = useState(() => { try { return localStorage.getItem('kantor:sosmed-akun') || 'beranda'; } catch { return 'beranda'; } });
@@ -114,7 +120,7 @@ export function SosmedPage() {
     const nAntre = x?.semua.filter((k) => k.tgl >= x.hari && ['prompt', 'aset', 'gagal'].includes(k.status)).length || 0;
     const nKom = x?.komentar.filter((c) => c.status === 'draf' || c.status === 'baru').length || 0;
     const TAB = useMemo(() => beranda ? [{ k: 'ringkasan', ico: '📊', label: 'Ringkasan performa' }, { k: 'kalender', ico: '🗓️', label: 'Kalender master' }] : [
-        { k: 'hari', ico: '🎬', label: 'Hari ini' }, { k: 'antre', ico: '📤', label: 'Antrean unggah', badge: nAntre || undefined }, { k: 'kalender', ico: '🗓️', label: 'Kalender' }, { k: 'proyek', ico: '📁', label: 'Proyek video' }, { k: 'aset', ico: '🧰', label: 'Gudang aset' }, { k: 'kinerja', ico: '📈', label: 'Hasil posting' }, { k: 'komentar', ico: '💬', label: 'Komentar & DM', badge: nKom || undefined }, { k: 'analisa', ico: '🔎', label: 'Analisa niche' }, { k: 'strategi', ico: '🧭', label: 'Strategi' },
+        { k: 'hari', ico: '🎬', label: 'Hari ini' }, { k: 'antre', ico: '📤', label: 'Antrean unggah', badge: nAntre || undefined }, { k: 'kalender', ico: '🗓️', label: 'Kalender' }, { k: 'proyek', ico: '📁', label: 'Planner' }, { k: 'pola', ico: '🧬', label: 'Bank pola & ide' }, { k: 'aset', ico: '🧰', label: 'Gudang aset' }, { k: 'kinerja', ico: '📈', label: 'Hasil posting' }, { k: 'komentar', ico: '💬', label: 'Komentar & DM', badge: nKom || undefined }, { k: 'analisa', ico: '🔎', label: 'Analisa niche' }, { k: 'strategi', ico: '🧭', label: 'Strategi' },
         { k: 'gaya', ico: '🎨', label: 'Gaya & efek' }, { k: 'profil', ico: '🪪', label: 'Profil & bio' }, { k: 'akun', ico: '⚙️', label: 'Akun & tim' }
     ], [nKom, nAntre, beranda]);
     const [tabAkun, setTabAkun] = useState(() => { try { return localStorage.getItem(LS) || 'hari'; } catch { return 'hari'; } });
@@ -143,7 +149,7 @@ export function SosmedPage() {
     if (!d.data) return <div className="pg sm">{kepala}<section className="sb-card">{d.error ? <div className="error">{d.error}</div> : <div className="pg-skel" style={{ height: 200 }} />}</section></div>;
     if (!beranda && !daftar.some((a) => a.id === akunId)) { setTimeout(() => pilihAkun('beranda'), 0); return null; }
     // Tab utama (dipakai tiap hari) di depan; sisanya di "Lainnya" supaya tidak 10 tab sejajar.
-    const UTAMA = ['hari', 'antre', 'kalender', 'proyek', 'aset', 'kinerja', 'komentar'];
+    const UTAMA = ['hari', 'proyek', 'pola', 'antre', 'kalender', 'aset', 'kinerja', 'komentar'];
     const tombolTab = (t: (typeof TAB)[number]) => <button key={t.k} role="tab" aria-selected={tab === t.k} className={tab === t.k ? 'on' : ''} onClick={() => { setTab(t.k); if (UTAMA.includes(t.k)) setLain(false); }}><Ikon e={t.ico} /> {t.label}{(t as any).badge ? <em>{(t as any).badge}</em> : null}</button>;
     const tabLain = beranda ? [] : TAB.filter((t) => !UTAMA.includes(t.k));
     const bukaLain = lain || tabLain.some((t) => t.k === tab);
@@ -173,7 +179,8 @@ export function SosmedPage() {
             {x.siap && <Hidup key={`${akunId}-hari`} aktif={tab === 'hari'}><RutinitasHari {...p} /><TabHari {...p} /></Hidup>}
             {x.siap && <Hidup key={`${akunId}-antre`} aktif={tab === 'antre'}><TabAntre {...p} /></Hidup>}
             {x.siap && <Hidup key={`${akunId}-kalender`} aktif={tab === 'kalender'}><TabKalender {...p} /></Hidup>}
-            {x.siap && <Hidup key={`${akunId}-proyek`} aktif={tab === 'proyek'}><TabProyek akun={akunId} konten={[...x.semua, ...x.terbit] as any} gaya={x.gaya} hari={x.hari} kabar={kabar} muat={() => d.reload()} /></Hidup>}
+            {x.siap && <Hidup key={`${akunId}-proyek`} aktif={tab === 'proyek'}><PlannerAkun akun={akunId} x={x} kabar={kabar} muat={() => d.reload()} /></Hidup>}
+            {x.siap && <Hidup key={`${akunId}-pola`} aktif={tab === 'pola'}><TabBankPola akun={akunId} kabar={kabar} hari={x.hari} jadikanFolder={(i, tgl) => apiPost(`/api/kantor/sosmed/folder?akun=${encodeURIComponent(akunId)}`, { ideId: i.id, tgl }).then(() => { kabar(`Folder "${i.judul}" dibuat di ${tgl}. Tim menulis naskahnya — lihat di Planner.`); d.reload(); }).catch((e) => kabar(String(e.message || e)))} /></Hidup>}
             {x.siap && <Hidup key={`${akunId}-aset`} aktif={tab === 'aset'}><TabAset akun={akunId} kabar={kabar} namaAkun={x.akun.find((a) => a.id === akunId)?.nama || ''} /></Hidup>}
             {x.siap && <Hidup key={`${akunId}-analisa`} aktif={tab === 'analisa'}><TabAnalisa {...p} /></Hidup>}
             {x.siap && <Hidup key={`${akunId}-strategi`} aktif={tab === 'strategi'}><TabStrategi {...p} /><KartuTumbuh {...p} /></Hidup>}

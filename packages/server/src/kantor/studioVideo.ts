@@ -48,6 +48,8 @@ export interface Proyek {
     tema: TemaP; adegan: AdeganP[];
     suara: { mesin: 'otomatis' | 'voicestudio' | 'piper' | 'tanpa'; suara?: string; kecepatan: number };
     rekaman?: MediaRef | null; potongJeda: boolean;
+    /** gaya wajah: 'asli' = suara rekaman; 'ai' = rekaman dibisukan, narasi dibacakan suara AI */
+    suaraRekaman?: 'asli' | 'ai';
     musik?: (MediaRef & { volume: number }) | null; musikKueri?: string;
     sfxAktif: boolean; akhir?: { teks: string } | null;
     meta?: { waktu: Array<{ mulai: number; durasi: number }>; kata: Array<{ teks: string; dari: number; sampai: number }>; at: number; renderId: string } | null;
@@ -57,7 +59,9 @@ export interface Proyek {
 export interface Pekerja {
     id: string; nama: string; os: string; tokenHash: string; terakhir: number; alat: Record<string, any>; sibuk?: string; vps?: boolean; versi?: string; dibuat: number
 }
-interface Simpanan { proyek: Proyek[]; pekerja: Pekerja[]; kode: Array<{ kode: string; exp: number }> }
+/** Tugas lain untuk Agen Studio di komputer Pak Rico (riset Instagram, login akun riset). */
+export interface TugasLain { id: string; jenis: string; pekerja: string; akun: string; status: 'antre' | 'jalan' | 'selesai' | 'gagal'; data: any; persen: number; langkah: string; galat?: string; dibuat: number; detak?: number; selesai?: number }
+interface Simpanan { proyek: Proyek[]; pekerja: Pekerja[]; kode: Array<{ kode: string; exp: number }>; tugas?: TugasLain[] }
 
 type Ctx = { a: { id: string; nama: string; platform: string }; s: { semuaGaya?: Array<{ id: string; nama: string; jenis: string; deskripsi: string }>; st: { konten: Konten[]; profil?: { gayaVideo?: string } }; cari: (id: string) => Konten; pasangAset: (id: string, p: string, tambah?: boolean) => Konten; simpan: () => void } };
 export interface DepsStudioVideo {
@@ -267,7 +271,7 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
         const m = p.meta && p.meta.waktu.length === p.adegan.length ? p.meta : null;
         const sfx = p.sfxAktif && m ? p.adegan.map((a, i) => (a.sfx ? { nama: a.sfx, detik: m.waktu[i].mulai } : null)).filter(Boolean) : [];
         return {
-            judul: p.judul, gaya: p.gaya, rasio: p.rasio, fps: p.fps, caption: p.caption, tampilan: p.tampilan || 'standar',
+            judul: p.judul, gaya: p.gaya, rasio: p.rasio, fps: p.fps, caption: p.caption, tampilan: p.tampilan || 'standar', bisu: p.gaya === 'animasi' && p.suara.mesin === 'tanpa', rekamanBisu: p.gaya === 'wajah' && p.suaraRekaman === 'ai',
             tema: { latar: p.tema.latar, latar2: p.tema.latar2, teks: p.tema.teks, aksen: p.tema.aksen, fontNama: p.tema.font, fontUrl: `${dasar}/api/kantor/studio-video/fonta/${p.tema.font}.ttf` },
             adegan: p.adegan.map((a) => ({ id: a.id, narasi: a.narasi, teksLayar: a.teksLayar, ikon: a.ikon, sorot: a.sorot, sfx: a.sfx, gambar: a.gambar.map((g) => ({ id: g.id, posisi: g.posisi, mulai: g.mulai, durasi: g.durasi, media: { url: url(g.media.ref, dasar), kredit: g.media.kredit, lisensi: g.media.lisensi } })).filter((g) => g.media.url) })),
             waktu: m?.waktu || null, kata: m?.kata || null,
@@ -287,8 +291,10 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
         if (b.gayaKonten !== undefined) p.gayaKonten = teks(b.gayaKonten, 40) || undefined;
         if (b.caption) p.caption = { aktif: b.caption.aktif !== false, gaya: ['sorot', 'pop', 'bersih'].includes(b.caption.gaya) ? b.caption.gaya : p.caption.gaya, posisi: b.caption.posisi === 'tengah' ? 'tengah' : 'bawah' };
         if (b.tema) p.tema = { latar: warnaOk(b.tema.latar, p.tema.latar), latar2: warnaOk(b.tema.latar2, p.tema.latar2), teks: warnaOk(b.tema.teks, p.tema.teks), aksen: warnaOk(b.tema.aksen, p.tema.aksen), font: fontAda(b.tema.font) || p.tema.font };
+        if (b.suara && b.suara.mesin && b.suara.mesin !== p.suara.mesin) p.meta = null;
         if (b.suara) p.suara = { mesin: ['otomatis', 'voicestudio', 'piper', 'tanpa'].includes(b.suara.mesin) ? b.suara.mesin : p.suara.mesin, suara: teks(b.suara.suara, 80) || undefined, kecepatan: angka(b.suara.kecepatan, 0.7, 1.5, 1) };
         if (b.potongJeda !== undefined) p.potongJeda = !!b.potongJeda;
+        if (b.suaraRekaman === 'asli' || b.suaraRekaman === 'ai') { if (p.suaraRekaman !== b.suaraRekaman) p.meta = null; p.suaraRekaman = b.suaraRekaman; }
         if (b.sfxAktif !== undefined) p.sfxAktif = !!b.sfxAktif;
         if (b.akhir !== undefined) p.akhir = teks(b.akhir?.teks ?? b.akhir, 60) ? { teks: teks(b.akhir?.teks ?? b.akhir, 60) } : null;
         if (b.musikVolume !== undefined && p.musik) p.musik.volume = angka(b.musikVolume, 0, 1, 0.5);
@@ -459,6 +465,10 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
         // Render "jalan" yang pekerjanya hilang > 3 menit → antre lagi.
         for (const p of st.proyek) if (p.render?.status === 'jalan' && p.render.pekerja && p.render.tahap !== 'rakit' && Date.now() - (p.render.detak || p.render.mulai || 0) > 180_000) { p.render.status = 'antre'; p.render.log.push(`Perangkat ${p.render.pekerja} tidak memberi kabar 3 menit — diantrekan lagi.`); p.render.pekerja = undefined; }
         let tugas: { id: string } | null = null;
+        if (!w.sibuk && b.siap !== false && !w.vps) {
+            const t = (st.tugas || []).find((x) => x.status === 'antre' && x.pekerja === w.id);
+            if (t) { t.status = 'jalan'; t.detak = Date.now(); t.langkah = 'Dimulai'; simpan(); return { tugas: { id: t.id, jenis: t.jenis }, versi: versiAgen() }; }
+        }
         if (!w.sibuk && b.siap !== false) {
             const pcOnline = st.pekerja.some((x) => !x.vps && online(x) && !x.sibuk);
             const calon = st.proyek.filter((p) => p.render?.status === 'antre').sort((a, b2) => a.render!.dibuat - b2.render!.dibuat).find((p) => {
@@ -710,5 +720,61 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
         anak.on('exit', (kode) => { console.log(`[Studio video] pekerja VPS berhenti (${kode})`); anak = null; if (vps) vps.terakhir = 0; });
     }
     setInterval(() => { cekVps().catch(() => {}); }, 30_000).unref();
-    return { st, versiAgen };
+    /* ── Tugas lain (riset) ── */
+    const penangan: Record<string, (t: TugasLain, hasil: any) => Promise<void> | void> = {};
+    const dirTugas = path.join(d.dataDir, 'studio-tugas');
+    const tugasAgen = (req: Request) => {
+        const w = (req as any).pekerja as Pekerja, t = (st.tugas || []).find((x) => x.id === String(req.params.tid));
+        if (!t || t.pekerja !== w.id) throw new Error('Tugas tidak ditemukan untuk perangkat ini.');
+        return t;
+    };
+    app.get('/api/kantor/studio-agen/kerja/:tid', agen, r((req) => { const t = tugasAgen(req); return { jenis: t.jenis, data: t.data }; }));
+    app.post('/api/kantor/studio-agen/kerja/:tid/progres', agen, r((req) => {
+        const t = tugasAgen(req), b = req.body || {};
+        if (t.status !== 'jalan') return { batal: true };
+        t.persen = angka(b.persen, 0, 100, t.persen); t.langkah = teks(b.langkah, 120) || t.langkah; t.detak = Date.now(); simpan(); return { batal: false };
+    }));
+    app.post('/api/kantor/studio-agen/kerja/:tid/berkas', agen, async (req: Request, res: Response) => {
+        try {
+            const t = tugasAgen(req), nama = String(req.query.nama || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 80);
+            if (!/\.(jpg|json)$/.test(nama)) throw new Error('Jenis berkas tidak dikenal.');
+            const dir = path.join(dirTugas, t.id); fs.mkdirSync(dir, { recursive: true });
+            await terima(req, path.join(dir, nama), 30e6); t.detak = Date.now(); res.json({ ok: true });
+        } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
+    });
+    app.post('/api/kantor/studio-agen/kerja/:tid/selesai', agen, express.json({ limit: '20mb' }), r(async (req) => {
+        const t = tugasAgen(req);
+        t.status = 'selesai'; t.persen = 100; t.langkah = 'Selesai'; t.selesai = Date.now(); simpan();
+        const fn = penangan[t.jenis];
+        if (fn) Promise.resolve(fn(t, req.body?.hasil ?? {})).catch((e: any) => console.warn('[Studio] penangan', t.jenis, e?.message || e));
+        return {};
+    }));
+    app.post('/api/kantor/studio-agen/kerja/:tid/gagal', agen, r((req) => {
+        const t = tugasAgen(req); t.status = 'gagal'; t.galat = teks(req.body?.galat, 300) || 'Gagal'; t.selesai = Date.now(); simpan();
+        const fn = penangan[`${t.jenis}:gagal`]; if (fn) Promise.resolve(fn(t, {})).catch(() => {});
+        return {};
+    }));
+    // Tugas yang perangkatnya hilang > 10 menit → gagal.
+    setInterval(() => {
+        let ubah = false;
+        for (const t of st.tugas || []) if (t.status === 'jalan' && Date.now() - (t.detak || t.dibuat) > 600_000) { t.status = 'gagal'; t.galat = 'Komputer berhenti memberi kabar (mati / tertidur).'; t.selesai = Date.now(); ubah = true; }
+        if (st.tugas && st.tugas.length > 80) { st.tugas = st.tugas.slice(-80); ubah = true; }
+        if (ubah) simpan();
+    }, 60_000).unref();
+    const api = {
+        st, versiAgen,
+        /** Komputer (bukan VPS) yang tersambung, beserta status alatnya (mis. alat.ig = akun riset yang login). */
+        pekerjaPc: () => st.pekerja.filter((w) => !w.vps).map((w) => ({ id: w.id, nama: w.nama, online: online(w), sibuk: !!w.sibuk, alat: w.alat, versi: w.versi || '' })),
+        antreTugas(jenis: string, pekerja: string, akun: string, data: any): TugasLain {
+            if (!st.pekerja.some((w) => w.id === pekerja && !w.vps)) throw new Error('Komputer tidak ditemukan.');
+            const ada = (st.tugas || []).find((x) => x.jenis === jenis && x.akun === akun && ['antre', 'jalan'].includes(x.status));
+            if (ada) return ada;
+            const t: TugasLain = { id: gid(), jenis, pekerja, akun, status: 'antre', data, persen: 0, langkah: 'Menunggu komputer', dibuat: Date.now() };
+            st.tugas = [...(st.tugas || []), t]; simpan(); return t;
+        },
+        tugas: (akun: string) => (st.tugas || []).filter((x) => x.akun === akun || x.akun === '*').slice(-10),
+        dirTugas: (id: string) => path.join(dirTugas, id),
+        daftarPenangan(jenis: string, fn: (t: TugasLain, hasil: any) => Promise<void> | void) { penangan[jenis] = fn; }
+    };
+    return api;
 }

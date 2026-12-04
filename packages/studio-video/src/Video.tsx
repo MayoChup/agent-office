@@ -97,7 +97,7 @@ function LatarAnimasi({ t }: { t: Tema }) {
 }
 
 /* ── Video wajah: zoom bergantian tiap adegan, pindah ke separuh bawah saat ada gambar "bagi" ── */
-function Wajah({ src, mulaiAdegan, bagi }: { src: string; mulaiAdegan: number[]; bagi: boolean }) {
+function Wajah({ src, mulaiAdegan, bagi, bisu }: { src: string; mulaiAdegan: number[]; bagi: boolean; bisu?: boolean }) {
     const f = useCurrentFrame(), { fps } = useVideoConfig(), t = f / fps;
     let idx = 0; for (let i = 0; i < mulaiAdegan.length; i++) if (t >= mulaiAdegan[i]) idx = i;
     const sejak = Math.max(0, f - Math.round(mulaiAdegan[idx] * fps));
@@ -106,7 +106,7 @@ function Wajah({ src, mulaiAdegan, bagi }: { src: string; mulaiAdegan: number[];
     const s = idx === 0 ? 1 : interpolate(spring({ frame: sejak, fps, config: { damping: 200 }, durationInFrames: 8 }), [0, 1], [dari, tuju]);
     return (
         <AbsoluteFill style={{ top: bagi ? '50%' : 0, overflow: 'hidden' }}>
-            <Video src={src} objectFit="cover" style={{ width: '100%', height: '100%', transform: `scale(${s})` }} />
+            <Video src={src} muted={bisu} loop={bisu} objectFit="cover" style={{ width: '100%', height: '100%', transform: `scale(${s})` }} />
         </AbsoluteFill>
     );
 }
@@ -198,7 +198,7 @@ function TeksLayar({ a, t, gaya, turun = 0, v }: { a: AdeganV; t: Tema; gaya: Pr
     );
 }
 
-function Adegan({ a, t, gaya, v }: { a: AdeganV; t: Tema; gaya: PropsVideo['gaya']; v?: Tampilan }) {
+function Adegan({ a, t, gaya, v, bisu }: { a: AdeganV; t: Tema; gaya: PropsVideo['gaya']; v?: Tampilan; bisu?: boolean }) {
     const f = useCurrentFrame(), { fps } = useVideoConfig();
     // Kartu gambar "popup" muncul → teks besar turun memberi ruang (tidak saling menutupi).
     const popup = a.gambar.filter((g) => g.posisi === 'popup');
@@ -212,12 +212,25 @@ function Adegan({ a, t, gaya, v }: { a: AdeganV; t: Tema; gaya: PropsVideo['gaya
         <AbsoluteFill>
             {a.gambar.filter((g) => g.posisi === 'latar').map(seq)}
             <TeksLayar a={a} t={t} gaya={gaya} turun={gaya === 'animasi' ? turun : 0} v={gaya === 'animasi' ? v : undefined} />
+            {bisu && gaya === 'animasi' && turun < 0.5 && <TeksIsi a={a} t={t} v={v} />}
             {a.gambar.filter((g) => g.posisi !== 'latar').map(seq)}
         </AbsoluteFill>
     );
 }
 
 /* ── Caption per kata ── */
+/** Mode tanpa suara: narasi tampil sebagai teks isi di bawah judul, muncul per baris. */
+function TeksIsi({ a, t, v }: { a: AdeganV; t: Tema; v?: Tampilan }) {
+    const f = useCurrentFrame(), { fps, width, height } = useVideoConfig(), vertikal = height > width;
+    if (!a.narasi.trim() || a.narasi.trim() === a.teksLayar.trim()) return null;
+    const m = spring({ frame: f - 10, fps, config: { damping: 18 } });
+    const terang = v === 'papantulis' || v === 'kolase';
+    return (
+        <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'flex-start', padding: vertikal ? `${height * 0.6}px 80px 0` : `${height * 0.64}px 200px 0` }}>
+            <div style={{ opacity: m, transform: `translateY(${interpolate(m, [0, 1], [24, 0])}px)`, fontSize: vertikal ? 50 : 40, fontWeight: 600, lineHeight: 1.35, textAlign: 'center', color: t.teks, background: terang ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.28)', padding: '18px 28px', borderRadius: 22, maxWidth: '100%' }}>{a.narasi}</div>
+        </AbsoluteFill>
+    );
+}
 function Captions({ kata, p }: { kata: KataV[]; p: PropsVideo }) {
     const f = useCurrentFrame(), { fps, width, height } = useVideoConfig(), t = f / fps, vertikal = height > width;
     const hal = useMemo(() => halamanCaption(kata), [kata]);
@@ -257,7 +270,7 @@ export function VideoKonten(p0: PropsVideo) {
     const p = useMemo(() => (p0.gaya === 'animasi' && p0.tampilan && p0.tampilan !== 'standar' ? { ...p0, tema: temaTampilan(p0.tema, p0.tampilan) } : p0), [p0]);
     useFont(p.tema);
     const f = useCurrentFrame(), { fps, durationInFrames } = useVideoConfig();
-    const w = useMemo(() => susunWaktu(p), [p.adegan, p.waktu, p.akhir]); // eslint-disable-line react-hooks/exhaustive-deps
+    const w = useMemo(() => susunWaktu(p), [p.adegan, p.waktu, p.akhir, p.bisu]); // eslint-disable-line react-hooks/exhaustive-deps
     const kata = useMemo(() => susunKata(p, w.adegan), [p.adegan, p.kata, w]); // eslint-disable-line react-hooks/exhaustive-deps
     const fr = (d: number) => Math.round(d * fps);
     const t = f / fps;
@@ -265,16 +278,16 @@ export function VideoKonten(p0: PropsVideo) {
     const vol = p.musik?.volume ?? 0.5;
     return (
         <AbsoluteFill style={{ background: p.tema.latar, fontFamily: fontKeluarga(p.tema), color: p.tema.teks }}>
-            {p.gaya === 'wajah' && p.rekaman ? <Wajah src={p.rekaman.url} mulaiAdegan={w.adegan.map((x) => x.mulai)} bagi={bagi} /> : <Latar t={p.tema} v={p.tampilan} />}
+            {p.gaya === 'wajah' && p.rekaman ? <Wajah src={p.rekaman.url} mulaiAdegan={w.adegan.map((x) => x.mulai)} bagi={bagi} bisu={!!p.rekamanBisu} /> : <Latar t={p.tema} v={p.tampilan} />}
             {p.adegan.map((a, i) => (
                 <Sequence key={a.id} from={fr(w.adegan[i].mulai)} durationInFrames={Math.max(1, fr(w.adegan[i].durasi))} layout="absolute-fill">
-                    <Adegan a={a} t={p.tema} gaya={p.gaya} v={p.tampilan} />
+                    <Adegan a={a} t={p.tema} gaya={p.gaya} v={p.tampilan} bisu={!!p.bisu} />
                 </Sequence>
             ))}
-            {p.caption.aktif && <Captions kata={kata} p={p} />}
+            {p.caption.aktif && !p.bisu && <Captions kata={kata} p={p} />}
             {p.akhir?.teks && <Sequence from={fr(w.isi)} durationInFrames={fr(DURASI_AKHIR)} layout="absolute-fill"><Penutup teks={p.akhir.teks} t={p.tema} /></Sequence>}
             <div style={{ position: 'absolute', top: 0, left: 0, height: 8, width: `${(f / Math.max(1, durationInFrames - 1)) * 100}%`, background: p.tema.aksen, opacity: 0.9 }} />
-            {p.gaya !== 'wajah' && p.suara && <Audio src={p.suara.url} />}
+            {p.suara && !p.bisu && (p.gaya !== 'wajah' || p.rekamanBisu) && <Audio src={p.suara.url} />}
             {p.musik?.url && <Audio src={p.musik.url} loop volume={(x) => {
                 const tt = x / fps, total = durationInFrames / fps;
                 const fade = Math.min(interpolate(tt, [0, 1], [0, 1], { extrapolateRight: 'clamp' }), interpolate(tt, [total - 1.2, total], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.quad) }));

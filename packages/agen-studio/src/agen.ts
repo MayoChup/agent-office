@@ -17,6 +17,7 @@ import http from 'http';
 import https from 'https';
 import crypto from 'crypto';
 import { execFile, spawn } from 'child_process';
+import { igMasuk, radar, statusIg, type AlatRiset } from './riset';
 
 const VERSI: string = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version; } catch { return '0'; } })();
 const arg = (n: string) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -146,7 +147,7 @@ async function autoEditor(): Promise<string | null> { const p = path.join(ALAT_D
 async function earshot(): Promise<string | null> { return diPath('earshot'); }
 const whisperSiap = () => fs.existsSync(WHISPER_DIR) && fs.readdirSync(path.join(WHISPER_DIR)).some((f) => /^ggml-.*\.bin$/.test(f)) || fs.existsSync(path.join(WHISPER_DIR, 'models')) && fs.readdirSync(path.join(WHISPER_DIR, 'models')).some((f) => /^ggml-.*\.bin$/.test(f));
 async function cekAlat() {
-    return { voicestudio: await voiceStudio(), piper: !!piperBin() && fs.existsSync(PIPER_SUARA), whisper: whisperSiap(), autoEditor: !!(await autoEditor()), earshot: !!(await earshot()), cpu: os.cpus().length, ram: `${Math.round(os.totalmem() / 1e9)} GB`, os: `${process.platform}-${process.arch}` };
+    return { ig: statusIg(DASAR), voicestudio: await voiceStudio(), piper: !!piperBin() && fs.existsSync(PIPER_SUARA), whisper: whisperSiap(), autoEditor: !!(await autoEditor()), earshot: !!(await earshot()), cpu: os.cpus().length, ram: `${Math.round(os.totalmem() / 1e9)} GB`, os: `${process.platform}-${process.arch}` };
 }
 
 async function pasangPiper(lapor: (t: string) => void) {
@@ -241,13 +242,13 @@ async function potongJeda(masuk: string, keluar: string, lapor: (t: string) => v
 }
 
 /* ── Subtitle per kata ── */
-async function transkrip(wav: string, model: string, lapor: (t: string) => void): Promise<Array<{ teks: string; dari: number; sampai: number }> | null> {
+async function transkrip(wav: string, model: string, lapor: (t: string) => void, bahasa = 'id'): Promise<Array<{ teks: string; dari: number; sampai: number }> | null> {
     if (!(await pasangWhisper(model, lapor))) return null;
     try {
         const w = require('@remotion/install-whisper-cpp');
         const w16 = wav.replace(/\.\w+$/, '') + '-16k.wav';
         await ffmpeg(['-i', wav, '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', w16]);
-        const hasil = await w.transcribe({ inputPath: w16, whisperPath: WHISPER_DIR, whisperCppVersion: WHISPER_VERSI, model, modelFolder: WHISPER_DIR, tokenLevelTimestamps: true, language: 'id', splitOnWord: true, printOutput: false });
+        const hasil = await w.transcribe({ inputPath: w16, whisperPath: WHISPER_DIR, whisperCppVersion: WHISPER_VERSI, model, modelFolder: WHISPER_DIR, tokenLevelTimestamps: true, language: bahasa as any, splitOnWord: true, printOutput: false });
         const { captions } = w.toCaptions({ whisperCppOutput: hasil });
         return (captions || []).map((c: any) => ({ teks: String(c.text || '').trim(), dari: c.startMs / 1000, sampai: c.endMs / 1000 })).filter((x: any) => x.teks);
     } catch (e: any) { log('whisper gagal:', e?.message || e); return null; }
@@ -317,7 +318,7 @@ async function kerjakan(c: Config, rid: string) {
         const bahan = O.mode === 'bahan';
         if (!bahan) P.adegan.forEach((a: any, i: number) => a.gambar.forEach((g: any, j: number) => daftar.push({ url: g.media.url, nama: `g${i}_${j}${path.extname(new URL(g.media.url).pathname.split('/').pop() || '') || '.jpg'}`, set: (u) => (g.media.url = u) })));
         if (!bahan && P.musik?.url) daftar.push({ url: P.musik.url, nama: `musik${path.extname(new URL(P.musik.url).pathname) || '.mp3'}`, set: (u) => (P.musik.url = u) });
-        if (P.rekaman?.url) daftar.push({ url: P.rekaman.url, nama: `rekaman${path.extname(new URL(P.rekaman.url).pathname) || '.mp4'}`, set: (u) => (P.rekaman.url = u) });
+        if (P.rekaman?.url && !(bahan && P.rekamanBisu)) daftar.push({ url: P.rekaman.url, nama: `rekaman${path.extname(new URL(P.rekaman.url).pathname) || '.mp4'}`, set: (u) => (P.rekaman.url = u) });
         if (!bahan && P.tema?.fontUrl) daftar.push({ url: P.tema.fontUrl, nama: 'font.ttf', set: (u) => (P.tema.fontUrl = u) });
         for (let i = 0; i < daftar.length; i++) {
             const x = daftar[i]; await kabar(2 + (i / Math.max(1, daftar.length)) * 6, `Mengunduh bahan ${i + 1}/${daftar.length}`);
@@ -332,7 +333,7 @@ async function kerjakan(c: Config, rid: string) {
         // 2) Suara & waktu
         let potongan = false;
         let waktu: Array<{ mulai: number; durasi: number }> = [], kata: Array<{ teks: string; dari: number; sampai: number }> | null = null;
-        if (P.gaya === 'wajah') {
+        if (P.gaya === 'wajah' && !P.rekamanBisu) {
             const masuk = path.join(kerja, decodeURIComponent(P.rekaman.url.split('/f/')[1]));
             let rek = masuk;
             if (O.potongJeda) { await kabar(10, 'Memotong jeda & napas'); const k2 = path.join(kerja, 'rekaman-potong.mp4'); const cara = await potongJeda(masuk, k2, lapor); rek = k2; potongan = true; lapor(`Jeda dipotong (${cara}).`); P.rekaman.url = lokal('rekaman-potong.mp4'); }
@@ -345,7 +346,11 @@ async function kerjakan(c: Config, rid: string) {
             let kum = 0;
             waktu = jml.map((n: number) => { const a0 = kum / sum; kum += n; const a1 = kum / sum; const t0 = w && w.length ? w[Math.min(w.length - 1, Math.floor(a0 * w.length))].dari * (a0 === 0 ? 0 : 1) : a0 * total; const t1 = w && w.length && a1 < 1 ? w[Math.min(w.length - 1, Math.floor(a1 * w.length))].dari : a1 * total; return { mulai: t0, durasi: Math.max(0.3, t1 - t0) }; });
             kata = w; // caption = ucapan asli
-        } else if (O.suara?.mesin !== 'tanpa') {
+        } else if (O.suara?.mesin === 'tanpa' || P.bisu) {
+            // Tanpa suara: lama adegan = waktu baca teks (sama rumusnya dengan studio-video/src/waktu.ts).
+            let t = 0; const n = (x: string) => String(x || '').split(/\s+/).filter(Boolean).length;
+            waktu = P.adegan.map((a: any) => { const d = Math.min(30, Math.max(2.5, (n(a.teksLayar) + n(a.narasi)) / 3.2 + 1.2)); const w = { mulai: t, durasi: d }; t += d; return w; });
+        } else {
             const vs = await voiceStudio();
             const potong: Int16Array[] = []; let t = 0.15, mesin = '';
             const jeda = new Int16Array(Math.round(SR * 0.25));
@@ -435,6 +440,29 @@ async function kerjakan(c: Config, rid: string) {
 }
 
 /* ── Perintah ── */
+/** Tugas selain render: login akun IG riset & radar niche (hanya membaca Instagram). */
+async function kerjakanLain(c: Config, t: { id: string; jenis: string }) {
+    const dasar = `/api/kantor/studio-agen/kerja/${t.id}`;
+    let batal = false;
+    const alat: AlatRiset = {
+        DASAR, log,
+        kabar: async (persen, langkah) => { try { const j = await api(c, 'POST', `${dasar}/progres`, { persen, langkah }); if (j.batal) batal = true; } catch { /* lanjut */ } return batal; },
+        unggahBerkas: async (nama, file) => { await unggah(c, `${dasar}/berkas?nama=${encodeURIComponent(nama)}`, file); },
+        ffmpeg, transkrip
+    };
+    try {
+        const b = await api(c, 'GET', dasar);
+        let hasil: any;
+        if (t.jenis === 'ig-masuk') hasil = await igMasuk(alat);
+        else if (t.jenis === 'radar') hasil = await radar(alat, b.data || {});
+        else throw new Error('Jenis tugas belum dikenal — Agen Studio akan diperbarui otomatis.');
+        await api(c, 'POST', `${dasar}/selesai`, { hasil });
+        log('Tugas selesai:', t.jenis);
+    } catch (e: any) {
+        const m = String(e?.message || e); log('Tugas gagal:', t.jenis, m);
+        try { await api(c, 'POST', `${dasar}/gagal`, { galat: m.slice(0, 280) }); } catch { /* */ }
+    }
+}
 async function sambung(server: string, kode: string) {
     if (!server || !kode) throw new Error('Pakai: node agen.js sambung <alamat-server> <kode>');
     server = server.replace(/\/+$/, ''); if (!/^https?:\/\//.test(server)) server = `https://${server}`;
@@ -472,7 +500,7 @@ async function loop(c: Config) {
             if (j.tugas) {
                 sibuk = j.tugas.id; log('Tugas baru', j.tugas.id);
                 const detak = setInterval(() => { api(c, 'POST', '/api/kantor/studio-agen/detak', { alat, versi: VERSI, sibuk, siap: false }).catch(() => {}); }, 10_000);
-                try { await kerjakan(c, j.tugas.id); } finally { clearInterval(detak); sibuk = ''; diam = Date.now(); alat = await cekAlat(); alatAt = Date.now(); }
+                try { if (j.tugas.jenis) await kerjakanLain(c, j.tugas); else await kerjakan(c, j.tugas.id); } finally { clearInterval(detak); sibuk = ''; diam = Date.now(); alat = await cekAlat(); alatAt = Date.now(); }
                 continue;
             }
             if (!ada('vps') && j.versi && j.versi !== VERSI && !process.env.AGEN_TANPA_UPDATE) { log(`Versi baru ${j.versi} tersedia — memperbarui…`); await perbarui(c); process.exit(75); }

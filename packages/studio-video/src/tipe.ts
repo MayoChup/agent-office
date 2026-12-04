@@ -55,6 +55,10 @@ export interface PropsVideo {
     tema: Tema;
     /** gaya visual animasi (dari pilihan gaya konten) — kosong = standar */
     tampilan?: Tampilan;
+    /** tanpa suara: teks & musik saja (narasi tampil sebagai teks, lama adegan = waktu baca) */
+    bisu?: boolean;
+    /** gaya wajah dengan suara AI: suara rekaman dimatikan, narasi AI di atasnya */
+    rekamanBisu?: boolean;
     /** ajakan penutup (2 detik terakhir) */
     akhir?: { teks: string } | null;
 }

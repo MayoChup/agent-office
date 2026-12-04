@@ -16,6 +16,7 @@ import { Sosmed, ID as ID_SOSMED, hariWib, tambahHari, ambilJson, FORMAT_VIDEO, 
 import * as P from './platform';
 import { pasangStudioVideo } from './studioVideo';
 import { LOOK, EFEK, GRADE } from './katalog';
+import { pasangStudioRiset } from './studioRiset';
 import type { Papan } from './papan';
 import type { Percakapan } from './percakapan';
 import type { Berkas } from './berkas';
@@ -86,6 +87,7 @@ export function pasangSosmed(d: DepsSosmed) {
     }
     const duaKali = async <T>(fn: () => Promise<T>): Promise<T> => { try { return await fn(); } catch { return fn(); } };
     const j = (c: Ctx, t: string) => `[${label(c.a)}] ${t}`;
+    let riset: ReturnType<typeof pasangStudioRiset> | null = null;
     const analisa = (c: Ctx) => duaKali(async () => c.s.terimaAnalisa(await kerjaSosmed(ID_SOSMED.riset, j(c, 'Analisa niche'), c.s.promptAnalisa(), 'Dasar untuk strategi dan semua ide konten.', true)));
     async function strategi(c: Ctx, arahan = '') {
         if (!c.s.st.analisa || Date.now() - c.s.st.analisa.at > UMUR_ANALISA) await analisa(c).catch((e) => console.warn('[Sosmed] analisa:', e?.message || e));
@@ -100,9 +102,40 @@ export function pasangSosmed(d: DepsSosmed) {
         }
         return baru;
     }
+    /** Riset materi untuk ide (cek kebenaran premis + fakta bersumber). Premis tidak terbukti → berhenti, tidak menulis naskah. */
+    async function materi(c: Ctx, k: Konten) {
+        const p = c.s.st.profil, web = !!d.claude?.boleh();
+        const raw = await kerjaSosmed(ID_SOSMED.riset, j(c, `Riset materi: ${k.judul}`), [
+            `Riset materi untuk satu konten ${({ reel: 'video pendek', story: 'story', video: 'video panjang', feed: 'postingan gambar', carousel: 'carousel' } as Record<string, string>)[k.format] || k.format} di akun dengan niche: ${c.s.st.strategi?.niche || p.topik} (penonton: ${p.audiens}).`,
+            `IDE DARI PEMILIK: "${k.ideAsal || k.judul}"`,
+            '1) Periksa PREMIS ide. Kalau ide berisi klaim peristiwa/fakta (mis. "X dipecat", "harga Y naik 30%"), cari sumber tepercaya (media besar, situs resmi, data pemerintah). Tidak ada sumber tepercaya atau sumber membantah → "valid": false dan jelaskan di "alasan" apa yang sebenarnya terjadi.',
+            '2) Kumpulkan 3–7 fakta penting yang dibutuhkan naskah, masing-masing dengan URL sumber. Angka harus dari sumber; jangan mengarang.',
+            '3) "perluKonfirmasi": hal yang belum pasti. 4) "judul": judul kerja yang jelas (≤80 huruf), "sudut": sudut konten yang paling menarik untuk penonton ini.',
+            /keuangan|finance|finansial|investasi|saham|kripto|uang/i.test(`${p.topik} ${c.s.st.strategi?.niche || ''}`) ? 'Topik keuangan: edukasi, bukan ajakan membeli produk/saham/aset tertentu; sebut risiko bila relevan.' : '',
+            web ? '' : 'Catatan: tidak ada akses web saat ini — kalau premis butuh berita terbaru, tulis valid true HANYA bila ini pengetahuan umum yang mapan; selain itu valid false dengan alasan "perlu dicek manual".',
+            'Keluarkan JSON saja: {"valid":true,"alasan":"…","judul":"…","sudut":"…","ringkas":"…","fakta":[{"teks":"…","sumber":"https://…"}],"perluKonfirmasi":["…"]}'
+        ].filter(Boolean).join('\n'), 'Cek kebenaran ide & kumpulkan fakta bersumber', true);
+        const x = ambilJson(raw);
+        if (!x) throw new Error('Hasil riset materi tidak terbaca.');
+        k.materi = { valid: x.valid !== false, alasan: String(x.alasan || '').slice(0, 500), ringkas: String(x.ringkas || '').slice(0, 800), web,
+            fakta: (Array.isArray(x.fakta) ? x.fakta : []).slice(0, 8).map((f: any) => ({ teks: String(f?.teks || '').slice(0, 300), sumber: /^https?:\/\//.test(String(f?.sumber || '')) ? String(f.sumber).slice(0, 300) : '' })).filter((f: any) => f.teks),
+            perluKonfirmasi: (Array.isArray(x.perluKonfirmasi) ? x.perluKonfirmasi : []).map((y: any) => String(y).slice(0, 200)).slice(0, 6), at: Date.now() };
+        if (!k.materi.valid) { k.status = 'gagal'; k.galat = `Ide tidak terbukti: ${k.materi.alasan}`.slice(0, 200); c.s.simpan(); throw new Error(k.galat); }
+        if (x.judul) k.judul = String(x.judul).slice(0, 90); if (x.sudut) k.sudut = String(x.sudut).slice(0, 260);
+        c.s.simpan();
+    }
+    /** Tambahan prompt naskah: pola dari Bank pola + fakta bersumber. */
+    function tambahanNaskah(c: Ctx, k: Konten): string {
+        const gaya = k.gayaId === 'real' ? 'wajah' : k.gayaId ? 'animasi' : undefined;
+        const bp = riset?.bagianPola(c.a.id, k.pola?.id, gaya);
+        const m = k.materi;
+        return [bp?.ada ? `\n${bp.teks}\nTambahkan kunci JSON "polaId".` : '',
+            m ? `\nMATERI HASIL RISET (hanya fakta ini yang boleh dipakai sebagai fakta; sebut sumbernya di caption bila perlu):\n${m.ringkas}\n${m.fakta.map((f) => `- ${f.teks}${f.sumber ? ` (${f.sumber})` : ''}`).join('\n')}${m.perluKonfirmasi.length ? `\nBELUM PASTI (tandai "(PERLU DIKONFIRMASI)" kalau dipakai): ${m.perluKonfirmasi.join('; ')}` : ''}` : ''].join('\n');
+    }
     async function kembangkan(c: Ctx, k: Konten) {
         const { s } = c;
-        if (FORMAT_VIDEO(k.format) && !k.pilih) {
+        if (k.langsung && (!k.materi || !k.materi.valid)) await materi(c, k);
+        if (FORMAT_VIDEO(k.format) && !k.pilih && !k.langsung) {
             // Video: 4 sketsa ide lengkap (Lala), lalu prompt video + voiceover per sketsa (Vino). Pak Rico memilih salah satu.
             if (!k.varian?.length || k.status === 'rencana') await duaKali(async () => s.terimaSketsa(k, await kerjaSosmed(ID_SOSMED.penulis, j(c, `4 sketsa ide (${k.format}): ${k.judul}`), s.promptSketsa(k), `${k.tgl} · pilar ${k.pilar} · skill reels-cepat`)));
             for (const v of k.varian || []) {
@@ -112,7 +145,7 @@ export function pasangSosmed(d: DepsSosmed) {
             }
             return;
         }
-        if (!k.naskah || k.status === 'rencana') await duaKali(async () => s.terimaNaskah(k, await kerjaSosmed(ID_SOSMED.penulis, j(c, `Naskah (${k.format}): ${k.judul}`), s.promptNaskah(k), `${k.tgl} · pilar ${k.pilar} · skill reels-cepat`)));
+        if (!k.naskah || k.status === 'rencana') await duaKali(async () => { const raw = await kerjaSosmed(ID_SOSMED.penulis, j(c, `Naskah (${k.format}): ${k.judul}`), s.promptNaskah(k) + tambahanNaskah(c, k), `${k.tgl} · pilar ${k.pilar}${k.pola ? ` · pola ${k.pola.nama}` : ''}`); const pj = ambilJson(raw); if (pj?.polaId && !k.pola) { const np = riset?.namaPola(c.a.id, String(pj.polaId)); if (np) { k.pola = np; riset?.tandaiPola(c.a.id, np.id); } } s.terimaNaskah(k, raw); });
         await duaKali(async () => s.terimaProduksi(k, await kerjaSosmed(ID_SOSMED.produksi, j(c, `Prompt produksi: ${k.judul}`), s.promptProduksi(k), `Gaya: ${s.gayaDari(k)?.nama || (FORMAT_VIDEO(k.format) ? 'dipilih AI' : 'gambar')}`)));
         if (!FORMAT_VIDEO(k.format)) await studio?.desainOtomatis(c, k).catch((e) => console.warn('[Sosmed] desain otomatis:', e?.message || e));
     }
@@ -340,9 +373,17 @@ export function pasangSosmed(d: DepsSosmed) {
         router: d.router || (() => undefined), claude: d.claude, kerjaSosmed: (ai, judul, prompt, detail) => kerjaSosmed(ai, judul, prompt, detail) });
     for (const c of semua()) studio.sambung(c);
     // Studio video: naskah → adegan → render di perangkat Pak Rico (Agen Studio) atau VPS → "Siap tinjau".
-    pasangStudioVideo({ app, requireToken, berkas, papan, dataDir: d.dataDir, ctx: ctx as any, semua: semua as any, folderAkun: folderAkun as any,
+    const studioVideo = pasangStudioVideo({ app, requireToken, berkas, papan, dataDir: d.dataDir, ctx: ctx as any, semua: semua as any, folderAkun: folderAkun as any,
         kerjaSosmed: (ai, judul, prompt, detail) => kerjaSosmed(ai, judul, prompt, detail), kabari: d.kabari, portLokal: d.portLokal || 3000,
         agenDir: path.join(__dirname, 'agen-studio'), fontDir: path.join(__dirname, 'fonta') });
+    // Riset: radar niche IG (komputer Pak Rico) → Bank pola → rekomendasi ide.
+    riset = pasangStudioRiset({
+        app, requireToken, dataDir: d.dataDir, studio: studioVideo as any, kabari: d.kabari,
+        semuaAkun: () => semua().map((c) => c.a.id),
+        profil: (akun) => { const c = ctx(akun), p = c.s.st.profil, st = c.s.st.strategi; return { nama: label(c.a), topik: p.topik, audiens: st?.audiens || p.audiens, tujuan: p.tujuan, bahasa: p.bahasa, niche: st?.niche || p.topik, pilar: (st?.pilar || []).map((x: any) => x.nama), judulMendatang: c.s.st.konten.filter((k) => k.tgl >= hariWib()).map((k) => k.judul) }; },
+        kerja: (judul, prompt, berat) => kerjaSosmed(ID_SOSMED.riset, judul, prompt, 'Riset konten', !!berat),
+        lihat: d.router?.() ? (prompt, gambar) => d.router!()!.lihat(ID_SOSMED.riset, 'Tara', prompt, gambar).then((x) => x.teks) : undefined
+    });
     const infoAkun = (a: AkunSosmed) => { const s = peta.get(a.id)!; return { ...a, tersambung: !!sambungan(a), siap: s.siap, sibuk: s.sibuk, pengikut: s.st.pengikut.length ? s.st.pengikut[s.st.pengikut.length - 1].n : null, menunggu: s.st.konten.filter((k) => k.tgl >= hariWib() && ['sketsa', 'prompt', 'aset', 'gagal'].includes(k.status)).length }; };
     const platformInfo = Object.fromEntries(Object.entries(P.PLATFORM).map(([id, p]) => [id, { nama: p.nama, ikon: p.ikon, format: p.format, label: p.label, kunci: p.kunci.map((x) => ({ k: x.k, label: x.label, rahasia: x.rahasia })), catatan: p.catatan }]));
 
@@ -525,6 +566,42 @@ export function pasangSosmed(d: DepsSosmed) {
             gayaId: FORMAT_VIDEO(f) && s.semuaGaya.some((g) => g.id === b.gayaId) ? b.gayaId : undefined, arahan: String(b.arahan || '').trim().slice(0, 1500) || undefined, status: 'rencana', dibuat: Date.now(), diubah: Date.now() };
         s.st.konten.push(k); s.ubah(k.id, {});
         return { konten: k };
+    }));
+    /** Antrean per akun untuk folder baru — beberapa folder boleh dibuat beruntun, dikerjakan satu per satu. */
+    const antrean = new Map<string, Promise<any>>();
+    const antreKembangkan = (c: Ctx, k: Konten) => { const lalu = antrean.get(c.a.id) || Promise.resolve(); const kini = lalu.then(() => kembangkan(c, k)).catch(gagalKe(c, k)); antrean.set(c.a.id, kini); return kini; };
+    /** Folder proyek baru di satu tanggal: ide Pak Rico (atau rekomendasi AI) → riset materi → naskah dengan pola terbukti. */
+    app.post('/api/kantor/sosmed/folder', requireToken, sm((req) => {
+        const c = ctxReq(req), { s, a } = c, b = req.body || {};
+        const rek = b.ideId ? riset?.tandaiIde(a.id, String(b.ideId)) : null;
+        const ide = String(rek?.judul || b.ide || '').trim().slice(0, 300); if (ide.length < 3) throw new Error('Tulis dulu idenya.');
+        const tgl = /^\d{4}-\d{2}-\d{2}$/.test(b.tgl) ? b.tgl : hariWib();
+        const f: Format = P.PLATFORM[a.platform].format.includes(b.format) ? b.format : (P.PLATFORM[a.platform].format.includes('reel' as any) ? 'reel' : P.PLATFORM[a.platform].format[0]);
+        const gayaId = b.gayaId === 'real' || rek?.gaya === 'wajah' && !b.gayaId ? 'real' : s.semuaGaya.some((g) => g.id === b.gayaId) ? b.gayaId : undefined;
+        const polaId = String(b.polaId || rek?.polaId || '');
+        const k: Konten = { id: Math.random().toString(36).slice(2, 9), tgl, jam: /^\d{2}:\d{2}$/.test(b.jam || '') ? b.jam : undefined, pilar: String(b.pilar || s.st.strategi?.pilar?.[0]?.nama || '-').slice(0, 60), format: f, judul: ide.slice(0, 90), sudut: '', tujuan: '',
+            gayaId: FORMAT_VIDEO(f) ? gayaId : undefined, arahan: rek ? `Ide rekomendasi: ${rek.judul}. Alasan: ${rek.alasan}` : ide, ideAsal: ide, langsung: true, pola: polaId ? riset?.namaPola(a.id, polaId) || null : null, status: 'rencana', dibuat: Date.now(), diubah: Date.now() } as Konten;
+        s.st.konten.push(k); s.ubah(k.id, {});
+        antreKembangkan(c, k);
+        return { konten: k };
+    }));
+    /** Isi topik 1 minggu (slot kosong sesuai jadwal), memakai rekomendasi dari radar bila ada. Naskah ditulis setelah Pak Rico setuju. */
+    app.post('/api/kantor/sosmed/isi-minggu', requireToken, sm((req) => {
+        const c = ctxReq(req), mulai = /^\d{4}-\d{2}-\d{2}$/.test(req.body?.mulai) ? req.body.mulai : hariWib();
+        if (!c.s.slotKosong(mulai, 7).length) throw new Error('Semua slot minggu ini sudah terisi. Tambah folder manual atau ubah jadwal format.');
+        const ide = riset?.ide(c.a.id) || [];
+        const arahan = ide.length ? `Pakai ide rekomendasi radar berikut bila cocok (variasikan, jangan semua dari satu pola):\n${ide.slice(0, 12).map((x) => `- ${x.judul} (${x.gaya})`).join('\n')}` : '';
+        latar(c, 'rencana', async () => { const baru = await rencana(c, mulai, 7, arahan); for (const k of baru) if (FORMAT_VIDEO(k.format)) k.langsung = true; c.s.simpan(); });
+        return {};
+    }));
+    /** Tulis naskah untuk semua topik minggu ini yang masih rencana (berurutan). */
+    app.post('/api/kantor/sosmed/naskah-minggu', requireToken, sm((req) => {
+        const c = ctxReq(req), mulai = /^\d{4}-\d{2}-\d{2}$/.test(req.body?.mulai) ? req.body.mulai : hariWib(), sampai = tambahHari(mulai, 6);
+        const daftar = c.s.st.konten.filter((k) => k.tgl >= mulai && k.tgl <= sampai && k.status === 'rencana');
+        if (!daftar.length) throw new Error('Tidak ada topik yang menunggu naskah minggu ini.');
+        for (const k of daftar) if (FORMAT_VIDEO(k.format)) k.langsung = true;
+        latar(c, 'naskah', async () => { for (const k of daftar) await kembangkan(c, k).catch(gagalKe(c, k)); });
+        return { jumlah: daftar.length };
     }));
     app.post('/api/kantor/sosmed/setujui-semua', requireToken, sm((req) => {
         const c = ctxReq(req), ids: string[] = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];

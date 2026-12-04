@@ -12,11 +12,16 @@ export function perkiraDurasi(narasi: string): number {
     return Math.min(30, Math.max(1.5, n / KATA_PER_DETIK + 0.4));
 }
 
+/** Lama baca adegan tanpa suara (teks layar + narasi tampil di layar, ±3,2 kata/detik). */
+export function durasiBaca(teksLayar: string, narasi: string): number {
+    const n = pecahKata(teksLayar).length + pecahKata(narasi).length;
+    return Math.min(30, Math.max(2.5, n / 3.2 + 1.2));
+}
 /** Waktu tiap adegan: dari pekerja kalau ada & cocok jumlahnya, kalau tidak diperkirakan. */
-export function susunWaktu(p: Pick<PropsVideo, 'adegan' | 'waktu' | 'akhir'>): { adegan: WaktuAdegan[]; isi: number; total: number } {
+export function susunWaktu(p: Pick<PropsVideo, 'adegan' | 'waktu' | 'akhir'> & { bisu?: boolean }): { adegan: WaktuAdegan[]; isi: number; total: number } {
     let adegan: WaktuAdegan[];
     if (p.waktu && p.waktu.length === p.adegan.length && p.waktu.every((w) => w.durasi > 0)) adegan = p.waktu.map((w) => ({ mulai: w.mulai, durasi: w.durasi }));
-    else { let t = 0; adegan = p.adegan.map((a) => { const d = perkiraDurasi(a.narasi); const w = { mulai: t, durasi: d }; t += d; return w; }); }
+    else { let t = 0; adegan = p.adegan.map((a) => { const d = p.bisu ? durasiBaca(a.teksLayar, a.narasi) : perkiraDurasi(a.narasi); const w = { mulai: t, durasi: d }; t += d; return w; }); }
     const isi = adegan.length ? adegan[adegan.length - 1].mulai + adegan[adegan.length - 1].durasi : 3;
     return { adegan, isi, total: isi + (p.akhir?.teks ? DURASI_AKHIR : 0) };
 }

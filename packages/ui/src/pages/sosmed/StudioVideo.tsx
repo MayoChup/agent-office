@@ -24,7 +24,7 @@ interface Proyek {
     id: string; kontenId: string; judul: string; status: 'menyusun' | 'siap' | 'gagal'; galat?: string; gaya: 'animasi' | 'wajah'; tampilan?: Tampilan; gayaKonten?: string; rasio: '9:16' | '16:9' | '4:5' | '1:1'; fps: number;
     caption: { aktif: boolean; gaya: 'sorot' | 'pop' | 'bersih'; posisi: 'bawah' | 'tengah' };
     tema: { latar: string; latar2: string; teks: string; aksen: string; font: string }; adegan: Adegan[];
-    suara: { mesin: 'otomatis' | 'voicestudio' | 'piper' | 'tanpa'; kecepatan: number }; rekaman?: MediaRef | null; potongJeda: boolean;
+    suara: { mesin: 'otomatis' | 'voicestudio' | 'piper' | 'tanpa'; kecepatan: number }; rekaman?: MediaRef | null; potongJeda: boolean; suaraRekaman?: 'asli' | 'ai';
     musik?: (MediaRef & { volume: number }) | null; musikKueri?: string; sfxAktif: boolean; akhir?: { teks: string } | null;
     meta?: { waktu: unknown[] } | null; render?: Render | null; props: any;
 }
@@ -128,7 +128,7 @@ function Editor({ akun, p, data, kabar, muat, k }: { akun: string; p: Proyek; da
         const lama = new Map<string, any>((s.adegan || []).map((a: any) => [a.id, a]));
         const narasiSama = draf.adegan.length === p.adegan.length && draf.adegan.every((a, i) => a.narasi === p.adegan[i]?.narasi);
         return {
-            ...s, gaya: draf.gaya, rasio: draf.rasio, tampilan: draf.tampilan || 'standar', caption: draf.caption, akhir: draf.akhir || null,
+            ...s, gaya: draf.gaya, rasio: draf.rasio, tampilan: draf.tampilan || 'standar', bisu: draf.gaya === 'animasi' && draf.suara.mesin === 'tanpa', rekamanBisu: draf.gaya === 'wajah' && draf.suaraRekaman === 'ai', caption: draf.caption, akhir: draf.akhir || null,
             tema: { ...s.tema, latar: draf.tema.latar, latar2: draf.tema.latar2, teks: draf.tema.teks, aksen: draf.tema.aksen },
             musik: s.musik && draf.musik ? { ...s.musik, volume: draf.musik.volume } : null,
             waktu: narasiSama ? s.waktu : null, kata: narasiSama ? s.kata : null,
@@ -142,7 +142,7 @@ function Editor({ akun, p, data, kabar, muat, k }: { akun: string; p: Proyek; da
     const simpan = async (): Promise<boolean> => {
         setSimpanJalan(true);
         try {
-            await apiPost(`${API}/${p.id}/ubah`, { gaya: draf.gaya, tampilan: draf.tampilan || 'standar', gayaKonten: draf.gayaKonten || '', rasio: draf.rasio, caption: draf.caption, tema: draf.tema, suara: draf.suara, potongJeda: draf.potongJeda, sfxAktif: draf.sfxAktif, akhir: draf.akhir || null, musikVolume: draf.musik?.volume, adegan: draf.adegan });
+            await apiPost(`${API}/${p.id}/ubah`, { gaya: draf.gaya, tampilan: draf.tampilan || 'standar', gayaKonten: draf.gayaKonten || '', rasio: draf.rasio, caption: draf.caption, tema: draf.tema, suara: draf.suara, suaraRekaman: draf.suaraRekaman || 'asli', potongJeda: draf.potongJeda, sfxAktif: draf.sfxAktif, akhir: draf.akhir || null, musikVolume: draf.musik?.volume, adegan: draf.adegan });
             setUbah(false); muat(); return true;
         } catch (e: any) { kabar(String(e.message || e)); return false; } finally { setSimpanJalan(false); }
     };
@@ -173,11 +173,15 @@ function Editor({ akun, p, data, kabar, muat, k }: { akun: string; p: Proyek; da
                         <label>Ukuran<select value={draf.rasio} onChange={(e) => set({ rasio: e.target.value as any })}>{RASIO.map((x) => <option key={x}>{x}</option>)}</select></label>
                         <label>Subtitle<select value={draf.caption.aktif ? draf.caption.gaya : 'mati'} onChange={(e) => set({ caption: e.target.value === 'mati' ? { ...draf.caption, aktif: false } : { ...draf.caption, aktif: true, gaya: e.target.value as any } })}><option value="sorot">Sorot kata</option><option value="pop">Muncul per kata</option><option value="bersih">Bersih</option><option value="mati">Tanpa subtitle</option></select></label>
                         <label>Letak subtitle<select value={draf.caption.posisi} disabled={!draf.caption.aktif} onChange={(e) => set({ caption: { ...draf.caption, posisi: e.target.value as any } })}><option value="bawah">Bawah</option><option value="tengah">Tengah</option></select></label>
-                        <label>Suara<select value={draf.suara.mesin} onChange={(e) => set({ suara: { ...draf.suara, mesin: e.target.value as any } })}><option value="otomatis">Otomatis (VoiceStudio → cadangan)</option><option value="voicestudio">VoiceStudio</option><option value="piper">Piper (cadangan)</option><option value="tanpa">Tanpa suara</option></select></label>
+                        {draf.gaya === 'wajah'
+                            ? <label>Suara<select value={draf.suaraRekaman || 'asli'} onChange={(e) => set({ suaraRekaman: e.target.value as any })}><option value="asli">Suara saya (dari rekaman)</option><option value="ai">Suara AI (rekaman dibisukan)</option></select></label>
+                            : <label>Suara<select value={draf.suara.mesin} onChange={(e) => set({ suara: { ...draf.suara, mesin: e.target.value as any } })}><option value="otomatis">Suara AI (otomatis)</option><option value="voicestudio">Suara AI · VoiceStudio</option><option value="piper">Suara AI · cadangan</option><option value="tanpa">Tanpa suara (teks & musik)</option></select></label>}
                         <label>Kecepatan bicara<select value={draf.suara.kecepatan} onChange={(e) => set({ suara: { ...draf.suara, kecepatan: +e.target.value } })}>{[0.9, 1, 1.1, 1.2].map((v) => <option key={v} value={v}>{v}×</option>)}</select></label>
                         <label>Font<select value={draf.tema.font} onChange={(e) => set({ tema: { ...draf.tema, font: e.target.value } })}>{(data.font.length ? data.font : [draf.tema.font]).map((f) => <option key={f}>{f}</option>)}</select></label>
                         <div className="sv-warna">{([['latar', 'Latar'], ['latar2', 'Latar 2'], ['teks', 'Teks'], ['aksen', 'Sorotan']] as const).map(([kk, l]) => <label key={kk} title={l}><input type="color" value={draf.tema[kk]} onChange={(e) => set({ tema: { ...draf.tema, [kk]: e.target.value } })} /><small>{l}</small></label>)}</div>
                     </div>
+                    {((draf.gaya === 'animasi' && draf.suara.mesin !== 'tanpa' && draf.suara.mesin !== 'piper') || (draf.gaya === 'wajah' && draf.suaraRekaman === 'ai')) && <small className="sb-note">Suara AI terbaik dari VoiceStudio di laptop. Suara bawaannya (OmniVoice) hanya untuk non-komersial — kalau akun ini menghasilkan uang (endorse, jualan), pilih mesin suara lain di VoiceStudio.</small>}
+                    {draf.gaya === 'animasi' && draf.suara.mesin === 'tanpa' && <small className="sb-note">Tanpa suara: narasi tampil sebagai teks di layar, lama tiap adegan mengikuti waktu baca, subtitle dimatikan.</small>}
                     {draf.gaya === 'wajah' && <Rekaman akun={akun} p={draf} pekerja={data.pekerja} kabar={kabar} muat={muat} setPotong={(v) => set({ potongJeda: v })} />}
                     <ol className="sv-adegan">
                         {draf.adegan.map((a, i) => {

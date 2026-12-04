@@ -3,7 +3,7 @@ const path = require('path'), fs = require('fs');
 const keluar = path.resolve(process.argv[2] || path.join(__dirname, 'dist'));
 (async () => {
   fs.rmSync(keluar, { recursive: true, force: true }); fs.mkdirSync(keluar, { recursive: true });
-  await require('esbuild').build({ entryPoints: [path.join(__dirname, 'src/agen.ts')], bundle: true, platform: 'node', target: 'node18', outfile: path.join(keluar, 'agen.js'), external: ['@remotion/*'], logLevel: 'warning' });
+  await require('esbuild').build({ entryPoints: [path.join(__dirname, 'src/agen.ts')], bundle: true, platform: 'node', target: 'node18', outfile: path.join(keluar, 'agen.js'), external: ['@remotion/*', 'ws'], logLevel: 'warning' });
   const { bundle } = require('@remotion/bundler');
   await bundle({ entryPoint: path.join(__dirname, '../studio-video/src/remotion.tsx'), outDir: path.join(keluar, 'bundle'), enableCaching: false });
   // Peta sumber (.map) dibiarkan: dibaca Remotion saat memilih komposisi.
