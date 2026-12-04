@@ -11,11 +11,13 @@
     },
     "dependencies": {
         "@colyseus/schema": "^2.0.37",
+        "@remotion/player": "^4.0.545",
         "colyseus.js": "^0.15.28",
+        "lightweight-charts": "~4.2.0",
         "phaser": "^3.80.1",
         "react": "^18.2.0",
         "react-dom": "^18.2.0",
-        "lightweight-charts": "~4.2.0"
+        "remotion": "^4.0.545"
     },
     "devDependencies": {
         "@babel/plugin-proposal-class-properties": "^7.18.6",

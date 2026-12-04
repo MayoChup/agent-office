@@ -293,6 +293,7 @@ app.use(['/api/kantor/catatan', '/api/kantor/berkas'], express.json({ limit: '12
 app.use('/api/kantor/keuangan/mutasi/terapkan', express.json({ limit: '2mb' }));
 app.use(['/api/kantor/keuangan/mutasi-json', '/api/kantor/keuangan/mutasi-antre-json'], express.json({ limit: '30mb' }));
 app.use('/api/kantor/crm', express.json({ limit: '3mb' }));
+app.use(['/api/kantor/studio-video', '/api/kantor/studio-agen'], express.json({ limit: '4mb' }));
 app.use(express.json({ limit: '32kb' }));
 // Kompres jawaban JSON besar (mis. data 500 saham ±1 MB → ±150 KB): jauh lebih cepat di jaringan HP.
 app.use('/api', (req, res, next) => {
@@ -1491,7 +1492,7 @@ app.post('/api/kantor/crm/wa/lepas', requireToken, (_req, res) => {
 const sosmedTim = pasangSosmed({
     app, requireToken, dataDir: config.dataDir, hermesHome: config.hermesHome, skillDir: path.join(__dirname, 'hermes-skills'),
     roster, resetRoster: () => { rosterCache.at = 0; }, papan, percakapan, llm: () => OfficeRoom.sharedLlm() as any,
-    berkas, kabari: kabarDari('sosmed'), idJoni: ID_JONI, namaJoni, aturSosmed: ATUR_SOSMED, jalankanBerkas, router: () => percakapan.router, claude: claudeLangganan
+    berkas, kabari: kabarDari('sosmed'), idJoni: ID_JONI, namaJoni, aturSosmed: ATUR_SOSMED, jalankanBerkas, router: () => percakapan.router, claude: claudeLangganan, portLokal: config.port
 });
 
 // ── Kotak "Perlu keputusan Bapak" (ATM Munder Difflin: satu antrean persetujuan, tiap item bertiket) ──

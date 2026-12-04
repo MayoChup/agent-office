@@ -33,7 +33,7 @@ const post = <T = any,>(akun: string, p: string, body: unknown) => apiPost<T>(`$
 const usd = (n: number) => `$${n < 0.1 ? n.toFixed(3) : n.toFixed(2)}`;
 const rupiah = (n: number) => `±Rp${Math.round((n * 16500) / 100) * 100 >= 1000 ? `${(Math.round((n * 16500) / 100) * 100 / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 })}rb` : Math.max(100, Math.round((n * 16500) / 100) * 100)}`;
 
-function unggahBerkas(folder: string, f: File, onPct: (n: number) => void): Promise<{ path: string }> {
+export function unggahBerkas(folder: string, f: File, onPct: (n: number) => void): Promise<{ path: string }> {
     return new Promise((ok, gagal) => {
         const xhr = new XMLHttpRequest();
         xhr.open('POST', `${serverBase()}/api/kantor/berkas/unggah?p=${encodeURIComponent(folder)}&nama=${encodeURIComponent(f.name)}&ukuran=${f.size}`);
@@ -50,7 +50,7 @@ function Salin({ teks, label = 'Salin', utama }: { teks: string; label?: string;
 
 /* ── Thumbnail aset (butuh login → blob) ── */
 const petaThumb = new Map<string, string>();
-function Thumb({ akun, id, alt, besar }: { akun: string; id: string; alt: string; besar?: boolean }) {
+export function Thumb({ akun, id, alt, besar }: { akun: string; id: string; alt: string; besar?: boolean }) {
     const kunci = `${akun}:${id}`;
     const [src, setSrc] = useState(petaThumb.get(kunci) || '');
     useEffect(() => {
@@ -64,7 +64,7 @@ function Thumb({ akun, id, alt, besar }: { akun: string; id: string; alt: string
 
 /* ── Form membuat aset baru dengan AI (hanya jalan saat ditekan) ── */
 export interface IsiBuat { jenis: string; nama: string; prompt: string; acuan: string[]; saran?: { konten: string; id: string }; transparan?: boolean }
-function FormBuat({ akun, g, awal, tutup, selesai, kabar }: { akun: string; g: DataGudang; awal?: Partial<IsiBuat>; tutup: () => void; selesai: () => void; kabar: (m: string) => void }) {
+export function FormBuat({ akun, g, awal, tutup, selesai, kabar }: { akun: string; g: DataGudang; awal?: Partial<IsiBuat>; tutup: () => void; selesai: () => void; kabar: (m: string) => void }) {
     const [f, setF] = useState<IsiBuat>({ jenis: awal?.jenis || 'maskot', nama: awal?.nama || '', prompt: awal?.prompt || '', acuan: awal?.acuan || [], saran: awal?.saran, transparan: awal?.transparan ?? ['maskot', 'produk', 'ikon', 'logo'].includes(awal?.jenis || 'maskot') });
     const [n, setN] = useState(3), [tinggi, setTinggi] = useState(false), [kirim, setKirim] = useState(false);
     const ai = g.gambarAi, biaya = n * (tinggi ? ai.perkiraan.tinggi : ai.perkiraan.standar), sisa = Math.max(0, ai.batasHari - ai.terpakaiHari);

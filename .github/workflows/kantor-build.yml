@@ -55,6 +55,9 @@ jobs:
             --external:sqlite3 --external:@whiskeysockets/baileys --external:pino --external:@napi-rs/canvas \
             --outfile=release/kantor-uji-worker.js
 
+      - name: Bangun Agen Studio (perender video di komputer Pak Rico)
+        run: bash kantor/ci-run.sh "agen studio" node packages/agen-studio/build.cjs release/agen-studio
+
       - name: Siapkan paket rilis
         run: |
           cp -r packages/ui/dist release/ui

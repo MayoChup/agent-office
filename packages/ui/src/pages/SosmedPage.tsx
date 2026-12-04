@@ -9,6 +9,7 @@ import { Beranda, type AkunInfo, type PlatInfo } from './sosmed/Beranda';
 import { GaleriPilih, PratinjauGaya } from './sosmed/Pratinjau';
 import { Starter, type JawabanStarter } from './sosmed/Starter';
 import { TabAset, StudioKonten, PilihPalet, type SaranAset } from './sosmed/Studio';
+import { StudioVideo } from './sosmed/StudioVideo';
 
 import { Ikon } from '../components/Ikon';
 import { Hidup } from '../components/Hidup';
@@ -872,7 +873,7 @@ function KartuKonten({ k, x, buka, onBuka, aksi, kabar, gambarGaya }: { k: Konte
                     </>) : (<>
                         {k.pilih && k.varian?.length ? <p className="sm-dipilih"><Ikon e="✏" /> Paket dari <b>sketsa #{k.pilih}</b> · kode berkas <b className="mono">{label(k)}</b> {!['terjadwal', 'mengunggah', 'terbit'].includes(k.status) && <button className="btn small" onClick={() => setGanti(true)}>Lihat / ganti sketsa</button>}</p> : null}
                         <div className="sm-sub-tab" role="tablist">{[['produksi', '🎬 Produksi'], ['naskah', '📝 Naskah'], ['caption', '✍️ Caption'], ['hasil', '📈 Hasil']].map(([kk, l]) => <button key={kk} role="tab" aria-selected={sub === kk} className={sub === kk ? 'on' : ''} onClick={() => setSub(kk)}>{l}</button>)}</div>
-                        {sub === 'produksi' && <><StudioKonten akun={x.akunAktif} k={k} kabar={kabar} muat={() => aksi(Promise.resolve())} sibuk={sibuk} /><Produksi k={k} x={x} aksi={aksi} kabar={kabar} /></>}
+                        {sub === 'produksi' && <>{['reel', 'story', 'video'].includes(k.format) && <StudioVideo akun={x.akunAktif} k={k} kabar={kabar} muat={() => aksi(Promise.resolve())} />}<StudioKonten akun={x.akunAktif} k={k} kabar={kabar} muat={() => aksi(Promise.resolve())} sibuk={sibuk} /><Produksi k={k} x={x} aksi={aksi} kabar={kabar} /></>}
                         {sub === 'naskah' && <Naskah k={k} durasi={x.profil.durasi} />}
                         {sub === 'caption' && <Caption k={k} aksi={aksi} />}
                         {sub === 'hasil' && <HasilKonten k={k} x={x} aksi={aksi} />}

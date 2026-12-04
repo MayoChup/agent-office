@@ -14,6 +14,7 @@ import type { ModelRouter } from './model';
 import type { ClaudeLangganan } from './claudeLangganan';
 import { Sosmed, ID as ID_SOSMED, hariWib, tambahHari, ambilJson, FORMAT_VIDEO, type Konten, type Format, type Hasil } from './sosmed';
 import * as P from './platform';
+import { pasangStudioVideo } from './studioVideo';
 import { LOOK, EFEK, GRADE } from './katalog';
 import type { Papan } from './papan';
 import type { Percakapan } from './percakapan';
@@ -30,6 +31,8 @@ export interface DepsSosmed {
     berkas: Berkas; kabari: (t: string) => Promise<any>; idJoni: string; namaJoni: () => string; aturSosmed: string; jalankanBerkas: typeof execFile;
     /** Router model (AI visi untuk label aset, kunci OpenRouter untuk gambar AI) & otak berat Claude (riset, tata desain). */
     router?: () => ModelRouter | undefined; claude?: ClaudeLangganan;
+    /** port server (pekerja render VPS memanggil server lewat 127.0.0.1) */
+    portLokal?: number;
 }
 const WARNA = ['#ec4899', '#0ea5e9', '#f59e0b', '#8b5cf6', '#10b981', '#ef4444', '#14b8a6', '#6366f1'];
 const UMUR_ANALISA = 14 * 86400_000;
@@ -336,6 +339,10 @@ export function pasangSosmed(d: DepsSosmed) {
     studio = pasangStudio({ app, requireToken, berkas, papan, dataDir: d.dataDir, ctxReq: ctxReq as any, semua: semua as any, folderAkun: folderAkun as any, label: label as any,
         router: d.router || (() => undefined), claude: d.claude, kerjaSosmed: (ai, judul, prompt, detail) => kerjaSosmed(ai, judul, prompt, detail) });
     for (const c of semua()) studio.sambung(c);
+    // Studio video: naskah → adegan → render di perangkat Pak Rico (Agen Studio) atau VPS → "Siap tinjau".
+    pasangStudioVideo({ app, requireToken, berkas, papan, dataDir: d.dataDir, ctx: ctx as any, semua: semua as any, folderAkun: folderAkun as any,
+        kerjaSosmed: (ai, judul, prompt, detail) => kerjaSosmed(ai, judul, prompt, detail), kabari: d.kabari, portLokal: d.portLokal || 3000,
+        agenDir: path.join(__dirname, 'agen-studio'), fontDir: path.join(__dirname, 'fonta') });
     const infoAkun = (a: AkunSosmed) => { const s = peta.get(a.id)!; return { ...a, tersambung: !!sambungan(a), siap: s.siap, sibuk: s.sibuk, pengikut: s.st.pengikut.length ? s.st.pengikut[s.st.pengikut.length - 1].n : null, menunggu: s.st.konten.filter((k) => k.tgl >= hariWib() && ['sketsa', 'prompt', 'aset', 'gagal'].includes(k.status)).length }; };
     const platformInfo = Object.fromEntries(Object.entries(P.PLATFORM).map(([id, p]) => [id, { nama: p.nama, ikon: p.ikon, format: p.format, label: p.label, kunci: p.kunci.map((x) => ({ k: x.k, label: x.label, rahasia: x.rahasia })), catatan: p.catatan }]));
 
