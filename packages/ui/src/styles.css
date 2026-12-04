@@ -4707,3 +4707,51 @@ body.no-office #phaser-container { visibility: hidden; }
 }
 .sv-render-btn { align-self: stretch; }
 .sv-render-lain { display: flex; flex-direction: column; gap: 8px; }
+
+/* ── Folder proyek video ── */
+.pj { display: flex; flex-direction: column; gap: 14px; }
+.pj-atas { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.pj-atas .sb-note { margin: 0; }
+.pj-hari h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.pj-hari ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pj-item { border: 1px solid var(--line); border-radius: 12px; background: var(--sb-card); }
+.pj-item.buka { border-color: var(--line-strong); }
+.pj-h { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 12px 14px; background: none; border: 0; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.pj-judul { display: flex; flex-direction: column; min-width: 0; }
+.pj-judul small { color: var(--muted); font-size: 11px; }
+.pj-judul b { font-size: 14px; font-weight: 500; }
+.pj-st { align-self: start; font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.pj-st.perlu { color: var(--warn); border-color: rgba(251, 191, 36, 0.4); }
+.pj-st.tinjau { color: var(--accent-2); border-color: rgba(77, 141, 255, 0.45); }
+.pj-st.jalan { color: var(--accent-2); }
+.pj-st.selesai { color: var(--good); border-color: rgba(74, 222, 128, 0.35); }
+.pj-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+.pj-tahap { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--faint); }
+.pj-tahap i { font-style: normal; margin-right: 4px; }
+.pj-tahap .ok { color: var(--good); }
+.pj-tahap .perlu { color: var(--warn); }
+.pj-tahap .jalan { color: var(--accent-2); }
+.pj-isi { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+.pj-rekam { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; background: rgba(77, 141, 255, 0.08); border: 1px solid rgba(77, 141, 255, 0.25); }
+.pj-rekam > div { flex: 1 1 220px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.pj-rekam small { color: var(--muted); font-size: 12px; }
+.pj-naskah summary { cursor: pointer; font-size: 13px; }
+.pj-naskah p { white-space: pre-line; font-size: 14px; line-height: 1.6; margin: 8px 0; }
+.pr { position: fixed; inset: 0; z-index: 90; background: #000; display: flex; flex-direction: column; pointer-events: auto; }
+.pr-layar { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+.pr-video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+.pr-video.cermin { transform: scaleX(-1); }
+.pr-naskah { position: absolute; left: 0; right: 0; top: 0; height: 38%; overflow: hidden; padding: 0 20px; background: linear-gradient(rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0.55) 80%, transparent); color: #fff; font-weight: 600; line-height: 1.45; text-align: center; scroll-behavior: auto; }
+.pr-naskah p { margin: 0 0 0.6em; }
+.pr-spasi { height: 40%; }
+.pr-waktu { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pr-merah { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; }
+.pr-galat { position: absolute; inset: auto 16px 16px; padding: 10px 12px; border-radius: 10px; background: rgba(0, 0, 0, 0.75); color: #fff; font-size: 13px; }
+.pr-kendali { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); background: #0b0b0f; }
+.pr-atur { display: flex; flex-direction: column; font-size: 11px; color: #aaa; }
+.pr-atur input { width: 90px; }
+.pr-tombol { width: 64px; height: 64px; border-radius: 50%; border: 4px solid #fff; background: none; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.pr-tombol span { width: 46px; height: 46px; border-radius: 50%; background: #ef4444; transition: all 0.15s; }
+.pr-tombol.on span { width: 26px; height: 26px; border-radius: 6px; }
+.pr-tombol:disabled { opacity: 0.4; }
+.pr-kirim { flex: 1; max-width: 360px; display: flex; flex-direction: column; gap: 6px; color: #ccc; font-size: 12px; }

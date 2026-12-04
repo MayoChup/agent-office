@@ -327,6 +327,11 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
         let gayaKonten: any[] = []; try { gayaKonten = (d.ctx(akun).s.semuaGaya || []).map((g) => ({ id: g.id, nama: g.nama, jenis: g.jenis, deskripsi: g.deskripsi })); } catch { /* akun belum ada */ }
         return { proyek: daftar.map(infoProyek), pekerja: ringkasPekerja(), sfx: SFX_DAFTAR, gayaKonten, font: fs.existsSync(d.fontDir) ? fs.readdirSync(d.fontDir).filter((f) => f.endsWith('.ttf')).map((f) => f.slice(0, -4)) : [] };
     }));
+    /** Ringkasan semua proyek video satu akun (untuk folder Proyek per tanggal upload). */
+    app.get('/api/kantor/studio-video/ringkas', requireToken, r((req) => {
+        const akun = String(req.query.akun || 'utama');
+        return { proyek: st.proyek.filter((p) => p.akun === akun).map((p) => ({ id: p.id, kontenId: p.kontenId, status: p.status, gaya: p.gaya, tampilan: p.tampilan || 'standar', gayaKonten: p.gayaKonten || '', rekaman: !!p.rekaman, adegan: p.adegan.length, render: p.render ? { status: p.render.status, persen: p.render.persen, langkah: p.render.langkah, hasil: p.render.hasil || '' } : null, diubah: p.diubah })) };
+    }));
     app.post('/api/kantor/studio-video/buat', requireToken, r((req) => {
         const b = req.body || {}, akun = String(b.akun || 'utama'), c = d.ctx(akun), k = c.s.cari(String(b.konten || ''));
         const ada = st.proyek.find((p) => p.akun === akun && p.kontenId === k.id);

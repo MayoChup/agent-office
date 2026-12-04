@@ -80,7 +80,7 @@ function BuatVideo({ akun, k, kabar, muat, ulang, daftarGaya }: { akun: string; 
     };
     return (
         <section className="sm-blok sv sv-buat">
-            {!ulang && <div className="sm-blok-h"><b><Ikon e="🎬" /> Studio video</b><small className="sb-note" style={{ margin: 0 }}>dirender di komputer Bapak</small></div>}
+            {!ulang && <div className="sm-blok-h"><b><Ikon e="🎬" /> Studio video</b><small className="sb-note" style={{ margin: 0 }}>dirender di perangkat Bapak</small></div>}
             <p className="sb-note">Naskah dipecah jadi adegan, lengkap dengan teks layar, gambar ilustrasi, subtitle per kata, efek suara, dan musik. Bapak bisa mengubah semuanya sebelum dirender.</p>
             <div className="sv-pilih-gaya" role="radiogroup" aria-label="Gaya video">
                 {[{ id: '', nama: 'Animasi standar', jenis: 'animasi', deskripsi: '' }, ...daftarGaya].map((g) => (
@@ -178,7 +178,7 @@ function Editor({ akun, p, data, kabar, muat, k }: { akun: string; p: Proyek; da
                         <label>Font<select value={draf.tema.font} onChange={(e) => set({ tema: { ...draf.tema, font: e.target.value } })}>{(data.font.length ? data.font : [draf.tema.font]).map((f) => <option key={f}>{f}</option>)}</select></label>
                         <div className="sv-warna">{([['latar', 'Latar'], ['latar2', 'Latar 2'], ['teks', 'Teks'], ['aksen', 'Sorotan']] as const).map(([kk, l]) => <label key={kk} title={l}><input type="color" value={draf.tema[kk]} onChange={(e) => set({ tema: { ...draf.tema, [kk]: e.target.value } })} /><small>{l}</small></label>)}</div>
                     </div>
-                    {draf.gaya === 'wajah' && <Rekaman akun={akun} p={draf} kabar={kabar} muat={muat} setPotong={(v) => set({ potongJeda: v })} />}
+                    {draf.gaya === 'wajah' && <Rekaman akun={akun} p={draf} pekerja={data.pekerja} kabar={kabar} muat={muat} setPotong={(v) => set({ potongJeda: v })} />}
                     <ol className="sv-adegan">
                         {draf.adegan.map((a, i) => {
                             const buka = bukaAdegan === a.id;
@@ -245,6 +245,24 @@ function Editor({ akun, p, data, kabar, muat, k }: { akun: string; p: Proyek; da
     );
 }
 
+/** Mulai render di perangkat yang sedang dipakai (Agen Studio di komputer ini → browser ini → VPS). */
+export async function mulaiRender(akun: string, p: { id: string; kontenId: string; judul: string; rasio: string }, pekerja: PekerjaInfo[], paksa?: string, selesai?: (ok: boolean, m: string) => void): Promise<string> {
+    const UK: Record<string, [number, number]> = { '9:16': [1080, 1920], '16:9': [1920, 1080], '4:5': [1080, 1350], '1:1': [1080, 1080] };
+    const [w, h] = UK[p.rasio] || UK['9:16'];
+    let body: any;
+    if (paksa) body = { pekerja: paksa };
+    else {
+        const agen = await agenDiSini();
+        if (agen && pekerja.some((x) => x.id === agen && x.online)) body = { pekerja: agen };
+        else if (await bisaRakit(w, h)) body = { cara: 'browser', browser: idPerangkat(), perangkat: namaPerangkat() };
+        else body = { pekerja: 'otomatis' };
+    }
+    await apiPost(`${API}/${p.id}/render?${q(akun)}`, body);
+    if (body.cara === 'browser') { pantauRakit(akun, p.kontenId, p.id, p.judul, selesai); return 'Render dimulai di perangkat ini. Biarkan aplikasi tetap terbuka sampai selesai.'; }
+    const nama = pekerja.find((x) => x.id === body.pekerja)?.nama;
+    return body.pekerja === 'otomatis' ? 'Render dikerjakan server (VPS).' : `Render dikerjakan ${nama || 'perangkat'}.`;
+}
+
 /* ── Panel render: satu tombol — dirender di perangkat yang sedang dipakai ── */
 function PanelRender({ akun, p, pekerja, ubah, simpan, kabar, muat }: { akun: string; p: Proyek; pekerja: PekerjaInfo[]; ubah: boolean; simpan: () => Promise<boolean>; kabar: (m: string) => void; muat: () => void }) {
     const [kirim, setKirim] = useState(false);
@@ -263,20 +281,7 @@ function PanelRender({ akun, p, pekerja, ubah, simpan, kabar, muat }: { akun: st
         setKirim(true);
         try {
             if (ubah && !(await simpan())) return;
-            const UK: Record<string, [number, number]> = { '9:16': [1080, 1920], '16:9': [1920, 1080], '4:5': [1080, 1350], '1:1': [1080, 1080] };
-            const [w, h] = UK[p.rasio] || UK['9:16'];
-            let body: any;
-            if (paksa) body = { pekerja: paksa };
-            else {
-                const agen = await agenDiSini();
-                if (agen && pekerja.some((x) => x.id === agen && x.online)) body = { pekerja: agen };
-                else if (await bisaRakit(w, h)) body = { cara: 'browser', browser: idPerangkat(), perangkat: namaPerangkat() };
-                else body = { pekerja: 'otomatis' };
-            }
-            await apiPost(`${API}/${p.id}/render?${q(akun)}`, body);
-            if (body.cara === 'browser') { pantauRakit(akun, p.kontenId, p.id, p.judul, (ok, m) => { kabar(m); muat(); }); kabar('Render dimulai di perangkat ini. Biarkan aplikasi tetap terbuka sampai selesai.'); }
-            else kabar(body.pekerja === 'otomatis' ? 'Perangkat ini tidak bisa merender — dikerjakan VPS cadangan.' : `Render dikerjakan ${namaPekerja(body.pekerja) || 'perangkat'}.`);
-            muat();
+            kabar(await mulaiRender(akun, p, pekerja, paksa, (ok, m) => { kabar(m); muat(); })); muat();
         } catch (e: any) { kabar(String(e.message || e)); } finally { setKirim(false); }
     };
     return (
@@ -346,7 +351,7 @@ export function PerangkatRender({ pekerja, kabar, muat }: { pekerja: PekerjaInfo
 }
 
 /* ── Rekaman wajah ── */
-function Rekaman({ akun, p, kabar, muat, setPotong }: { akun: string; p: Proyek; kabar: (m: string) => void; muat: () => void; setPotong: (v: boolean) => void }) {
+function Rekaman({ akun, p, pekerja, kabar, muat, setPotong }: { akun: string; p: Proyek; pekerja: PekerjaInfo[]; kabar: (m: string) => void; muat: () => void; setPotong: (v: boolean) => void }) {
     const [pct, setPct] = useState<number | null>(null);
     const unggah = async (f: File) => {
         try {
@@ -354,7 +359,9 @@ function Rekaman({ akun, p, kabar, muat, setPotong }: { akun: string; p: Proyek;
             const { folder } = await apiPost<{ folder: string }>(`${API}/${p.id}/folder`, {});
             const r = await unggahBerkas(folder, f, setPct);
             await apiPost(`${API}/${p.id}/rekaman`, { path: r.path });
-            kabar('Rekaman tersimpan. Jeda napas dipotong otomatis saat render.'); muat();
+            kabar('Rekaman tersimpan — langsung diedit & dirender otomatis.');
+            try { kabar(await mulaiRender(akun, p, pekerja, undefined, (_ok, m) => { kabar(m); muat(); })); } catch (e: any) { kabar(String(e.message || e)); }
+            muat();
         } catch (e: any) { kabar(String(e.message || e)); } finally { setPct(null); }
     };
     return (
