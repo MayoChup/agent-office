@@ -639,6 +639,7 @@ const percakapan = new Percakapan(config.dataDir, config.hermesBin, config.owner
 const claudeLangganan = new ClaudeLangganan(config.dataDir, config.hermesHome);
 percakapan.claude = claudeLangganan;
 app.get('/api/kantor/claude-langganan', requireToken, (_req, res) => { res.json({ ok: true, ...claudeLangganan.status() }); });
+app.post('/api/kantor/claude-langganan/mode', requireToken, express.json(), (req, res) => { try { claudeLangganan.aturMode(String(req.body?.mode || '') as any); res.json({ ok: true, ...claudeLangganan.status() }); } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); } });
 const memoriTim = new MemoriTim(config.hermesHome, () => roster().map((a) => ({ id: a.id, nama: a.nama })), () => percakapan.router?.lindungi() ?? false);
 percakapan.ingatanRekan = (ai, teks) => memoriTim.rekan(ai, teks);
 percakapan.papan = papan;

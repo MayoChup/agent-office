@@ -4838,3 +4838,6 @@ body.no-office #phaser-container { visibility: hidden; }
 .btn.sv-hapus { color: var(--bad); background: transparent; border-color: rgba(248, 113, 113, 0.35); }
 .pj-rekam-aksi { display: flex; flex-wrap: wrap; gap: 8px; }
 .btn.disabled { opacity: 0.6; pointer-events: none; }
+.oc-mode { display: inline-flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--sb-soft); border: 1px solid var(--line); align-self: flex-start; }
+.oc-mode button { padding: 6px 12px; border-radius: 8px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.oc-mode button.on { background: var(--sb-card); color: var(--text); box-shadow: 0 0 0 1px var(--line-strong); }

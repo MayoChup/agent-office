@@ -72,13 +72,13 @@ export function pasangSosmed(d: DepsSosmed) {
         // Alasan tiap jalur yang gagal dikumpulkan, supaya pesan gagal menjelaskan penyebabnya (bukan cuma "tidak menjawab").
         const alasan: string[] = [];
         const ringkas = (e: any) => String(e?.message || e || '').replace(/\s+/g, ' ').slice(0, 90);
-        // Tugas berat (riset niche, strategi): otak Claude dari langganan Pak Rico — bisa mencari di web. Gagal/habis → jalur biasa.
-        if (berat && d.claude?.boleh()) {
+        // Otak utama tim konten: Claude dari langganan Pro Pak Rico (sesuai jatah di Papan). Tugas berat boleh riset web.
+        if (d.claude?.boleh()) {
             try {
-                return await papan.jalankan({ ai: aiId, nama: `${(PERAN_SOSMED[aiId] || aiId).split(' (')[0]} · otak Claude`, judul, detail: `${detail} · riset web`.trim(), sumber: 'tugas' },
-                    async () => (await d.claude!.jalankan(aiId, `${prompt}\n\nCari data nyata di web (akun pesaing, tren, pertanyaan penonton) sebelum menjawab; sebut sumbernya di bagian "sumber" bila ada. Keluarkan JSON saja sesuai format.`)).teks);
+                return await papan.jalankan({ ai: aiId, nama: `${(PERAN_SOSMED[aiId] || aiId).split(' (')[0]} · otak Claude`, judul, detail: `${detail}${berat ? ' · riset web' : ''}`.trim(), sumber: 'tugas' },
+                    async () => (await d.claude!.jalankan(aiId, berat ? `${prompt}\n\nCari data nyata di web (akun pesaing, tren, pertanyaan penonton) sebelum menjawab; sebut sumbernya di bagian "sumber" bila ada. Keluarkan JSON saja sesuai format.` : `${prompt}\n\nKeluarkan persis sesuai format yang diminta.`)).teks);
             } catch (e: any) { alasan.push(`Claude: ${ringkas(e)}`); console.warn(`[Sosmed] Claude gagal untuk ${judul}, pakai jalur biasa:`, e?.message || e); }
-        }
+        } else if (d.claude) alasan.push('Claude: jatah kantor 5 jam/minggu ini terpakai, sedang kena limit, atau perlu login');
         if (d.roster().some((x) => x.id === aiId)) {
             try { return await percakapan.tugas(aiId, judul, prompt, detail); }
             catch (e: any) { alasan.push(`${(PERAN_SOSMED[aiId] || aiId).split(' (')[0]}: ${ringkas(e)}`); console.warn(`[Sosmed] ${aiId} gagal, pakai otak cadangan:`, e?.message || e); }
@@ -90,13 +90,6 @@ export function pasangSosmed(d: DepsSosmed) {
             return o || '';
         }).catch((e: any) => { alasan.push(`AI gratis: ${ringkas(e)}`); return ''; });
         if (cadangan) return cadangan;
-        // Jalan terakhir: otak Claude dari langganan Pak Rico (juga untuk tugas ringan) — kalau masih ada jatah hari ini.
-        if (!berat && d.claude?.boleh()) {
-            try {
-                return await papan.jalankan({ ai: aiId, nama: `${(PERAN_SOSMED[aiId] || aiId).split(' (')[0]} · otak Claude (cadangan)`, judul, detail, sumber: 'tugas' },
-                    async () => (await d.claude!.jalankan(aiId, `${prompt}\n\nKeluarkan persis sesuai format yang diminta.`)).teks);
-            } catch (e: any) { alasan.push(`Claude: ${ringkas(e)}`); }
-        } else if (!berat && d.claude && !d.claude.boleh()) alasan.push('Claude: jatah hari ini habis / perlu login');
         throw new Error(`AI tidak menjawab${alasan.length ? ` (${alasan.join(' · ')})` : ''}.`);
     }
     const duaKali = async <T>(fn: () => Promise<T>): Promise<T> => { try { return await fn(); } catch { return fn(); } };

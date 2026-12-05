@@ -1,18 +1,24 @@
 /**
  * Otak berat dari langganan Claude Pak Rico (jatah "pemakaian otomatis": kredit bulanan senilai biaya langganan, tarif API).
  * - Memanggil Claude Code RESMI (`claude -p`) yang Pak Rico login sendiri di VPS. Kantor tidak pernah membaca/menyimpan token login.
- * - Hanya untuk tugas BERAT. Chat & tugas rutin tetap FreeLLM/Hermes.
+ * - Dipakai tugas berat & kerja tim konten (riset, ide, cek fakta, naskah). Chat & tugas rutin lain tetap FreeLLM/Hermes.
  * - Hanya-baca: --permission-mode dontAsk + alat Read/Grep/Glob/WebSearch/WebFetch, di folder kerja kosong (data/claude-kerja),
  *   jadi tidak bisa mengubah berkas kantor atau menjalankan perintah.
- * - Anggaran: kredit bulanan (bawaan $20, KANTOR_CLAUDE_BULANAN) dibagi rata ke sisa hari bulan itu; tiap panggilan dibatasi --max-budget-usd.
- *   Habis / gagal / belum login → tugas berat otomatis pindah ke OpenRouter (model berbayar lama), lalu model gratis.
+ * - Jatah (langganan Claude Pro dibatasi per jendela 5 jam & per minggu, dipakai bersama Pak Rico):
+ *   mode Hemat / Normal / Maksimal = batas jumlah tugas kantor per 5 jam & per minggu. Maksimal = sampai Claude sendiri bilang limit.
+ *   Kena limit dari Claude → jeda sampai jam reset (atau 1 jam), tugas pindah ke otak berikutnya.
  */
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { spawn } from 'child_process';
 
-interface Catatan { bulan: string; usdBulan: number; hari: string; usdHari: number; n: number; gagal: number; beruntun?: number; galat: string; galatAt: number; butuhLoginAt: number; terakhirAt: number }
+export type ModeClaude = 'hemat' | 'normal' | 'maksimal';
+const BATAS: Record<ModeClaude, { jam5: number; minggu: number }> = { hemat: { jam5: 6, minggu: 50 }, normal: { jam5: 15, minggu: 140 }, maksimal: { jam5: 1e9, minggu: 1e9 } };
+interface Catatan {
+    bulan: string; usdBulan: number; hari: string; usdHari: number; n: number; gagal: number; beruntun?: number; galat: string; galatAt: number; butuhLoginAt: number; terakhirAt: number;
+    mode?: ModeClaude; jejak?: number[]; limitSampai?: number
+}
 const wib = () => new Date(Date.now() + 7 * 3600_000);
 const bulanIni = () => wib().toISOString().slice(0, 7);
 const hariIni = () => wib().toISOString().slice(0, 10);
@@ -50,8 +56,14 @@ export class ClaudeLangganan {
         if (this.env.KANTOR_CLAUDE_MATI === '1' || !this.bin()) return false;
         if (this.c.butuhLoginAt && Date.now() - this.c.butuhLoginAt < 6 * 3600_000) return false;
         if (this.c.galatAt && Date.now() - this.c.galatAt < 30 * 60_000 && (this.c.beruntun || 0) >= 3) return false;
-        return this.jatahHari() - this.c.usdHari > 0.05;
+        if (this.c.limitSampai && Date.now() < this.c.limitSampai) return false;
+        const b = BATAS[this.mode()], j = this.jejak();
+        return j.filter((t) => t > Date.now() - 5 * 3600_000).length < b.jam5 && j.length < b.minggu;
     }
+    mode(): ModeClaude { return this.c.mode && BATAS[this.c.mode] ? this.c.mode : 'normal'; }
+    aturMode(m: ModeClaude) { if (!BATAS[m]) throw new Error('Mode tidak dikenal.'); this.c.mode = m; if (m === 'maksimal') this.c.limitSampai = 0; this.simpan(); }
+    /** Waktu tugas-tugas kantor 7 hari terakhir (untuk menghitung jatah per 5 jam & per minggu). */
+    private jejak() { const j = (this.c.jejak || []).filter((t) => t > Date.now() - 7 * 86400_000); this.c.jejak = j; return j; }
     status() {
         this.gulir();
         const bin = this.bin();
@@ -60,6 +72,8 @@ export class ClaudeLangganan {
             terpasang: !!bin, perluLogin: !!login, aktif: this.boleh(),
             bulan: this.c.bulan, terpakaiBulan: +this.c.usdBulan.toFixed(3), kreditBulan: this.bulanan() + 1,
             terpakaiHari: +this.c.usdHari.toFixed(3), jatahHari: this.jatahHari(), tugasBulan: this.c.n, gagalBulan: this.c.gagal,
+            mode: this.mode(), tugas5Jam: this.jejak().filter((t) => t > Date.now() - 5 * 3600_000).length, batas5Jam: BATAS[this.mode()].jam5 >= 1e9 ? null : BATAS[this.mode()].jam5,
+            tugasMinggu: this.jejak().length, batasMinggu: BATAS[this.mode()].minggu >= 1e9 ? null : BATAS[this.mode()].minggu, limitSampai: this.c.limitSampai && this.c.limitSampai > Date.now() ? this.c.limitSampai : 0,
             galat: this.c.galat, galatAt: this.c.galatAt, terakhirAt: this.c.terakhirAt
         };
     }
@@ -73,7 +87,8 @@ export class ClaudeLangganan {
     async jalankan(aiId: string, prompt: string): Promise<{ teks: string; usd: number }> {
         const bin = this.bin(); if (!bin) throw new Error('Claude Code belum terpasang di VPS.');
         fs.mkdirSync(this.kerja, { recursive: true });
-        const batas = Math.max(0.05, Math.min(Number(this.env.KANTOR_CLAUDE_PER_TUGAS) || 1, this.jatahHari() - this.c.usdHari));
+        // Pengaman satu tugas (nilai setara tarif API, bukan tagihan — langganan Pro tidak ditagih per pakai): cegah satu tugas berputar terlalu lama.
+        const batas = Math.max(0.5, Number(this.env.KANTOR_CLAUDE_PER_TUGAS) || 3);
         const sistem = [
             this.persona(aiId),
             'Kamu sedang dijalankan oleh aplikasi Kantor Virtual sebagai "otak berat" untuk satu tugas sulit. Kamu hanya bisa membaca & mencari di web; tidak bisa menjalankan perintah atau mengubah berkas.',
@@ -100,10 +115,15 @@ export class ClaudeLangganan {
         if (galat) {
             const pesan = (teks || keluar.err || keluar.out || 'tidak ada jawaban').replace(/\s+/g, ' ').slice(0, 300);
             if (/login|log in|authenticat|api key|credential|unauthori|401|oauth/i.test(pesan)) this.c.butuhLoginAt = Date.now();
+            if (/usage limit|limit reached|rate limit|too many|429|resets?\b|batas/i.test(pesan)) {
+                // Kena limit langganan → istirahat sampai jam reset (kalau tertulis sebagai epoch), selain itu 1 jam.
+                const ep = Number((pesan.match(/\|(\d{10})\b/) || [])[1]) * 1000;
+                this.c.limitSampai = ep > Date.now() && ep < Date.now() + 8 * 86400_000 ? ep : Date.now() + 3600_000;
+            }
             this.c.gagal++; this.c.beruntun = (this.c.beruntun || 0) + 1; this.c.galat = pesan; this.c.galatAt = Date.now(); this.simpan();
             throw new Error(`Claude (langganan): ${pesan}`);
         }
-        this.c.n++; this.c.butuhLoginAt = 0; this.c.beruntun = 0; this.simpan();
+        this.c.n++; this.c.butuhLoginAt = 0; this.c.beruntun = 0; this.c.limitSampai = 0; this.c.jejak = [...this.jejak(), Date.now()]; this.simpan();
         return { teks, usd };
     }
 }

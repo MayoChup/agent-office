@@ -384,21 +384,32 @@ function KunciGratis() {
     );
 }
 
-/** Otak berat dari langganan Claude Pro: status, pemakaian kredit otomatis bulan ini, dan cara login kalau belum. */
+/** Otak utama tim konten: Claude dari langganan Pro — status login, mode jatah, pemakaian per 5 jam & per minggu. */
 function OtakClaude() {
-    const r = useApi<{ terpasang: boolean; perluLogin: boolean; aktif: boolean; terpakaiBulan: number; kreditBulan: number; terpakaiHari: number; jatahHari: number; tugasBulan: number; gagalBulan: number; galat: string; galatAt: number }>('/api/kantor/claude-langganan', 60_000);
+    const r = useApi<{ terpasang: boolean; perluLogin: boolean; aktif: boolean; tugasBulan: number; galat: string; galatAt: number; mode: 'hemat' | 'normal' | 'maksimal'; tugas5Jam: number; batas5Jam: number | null; tugasMinggu: number; batasMinggu: number | null; limitSampai: number }>('/api/kantor/claude-langganan', 60_000);
+    const [kirim, setKirim] = useState(false);
     const d = r.data; if (!d) return null;
-    const usd = (x: number) => `$${x.toFixed(2)}`;
     const siap = d.terpasang && !d.perluLogin;
+    const jam = (t: number) => new Date(t).toLocaleString('id-ID', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    const MODE: Array<['hemat' | 'normal' | 'maksimal', string, string]> = [
+        ['hemat', 'Hemat', 'Kantor maks 6 tugas per 5 jam — sisa langganan hampir semua untuk Bapak.'],
+        ['normal', 'Normal', 'Kantor maks 15 tugas per 5 jam & 140 per minggu, lalu pindah ke AI gratis.'],
+        ['maksimal', 'Maksimal', 'Kantor pakai terus sampai Claude sendiri bilang limit. Bisa bentrok kalau Bapak sedang memakai Claude.']
+    ];
     return (
         <section className="pk-kotak of">
-            <div className="pk-kh2"><b>Otak berat: Claude dari langganan Pro</b><small>Hanya untuk tugas berat. Memakai kredit otomatis bulanan langganan Bapak dulu (hangus tiap bulan), lalu saldo OpenRouter, lalu model gratis.</small></div>
+            <div className="pk-kh2"><b>Otak utama tim konten: Claude (langganan Pro)</b><small>Dipakai untuk riset, ide, cek fakta, naskah & strategi. Kalau jatah kantor terpakai atau Claude sedang limit, tugas pindah ke AI tim / AI gratis — tidak ada biaya per pakai.</small></div>
             {siap ? (
                 <>
-                    <div className="oc-meter" role="img" aria-label={`Terpakai ${usd(d.terpakaiBulan)} dari ${usd(d.kreditBulan)}`}><span style={{ width: `${Math.min(100, (d.terpakaiBulan / d.kreditBulan) * 100)}%` }} /></div>
+                    <div className="oc-mode" role="radiogroup" aria-label="Jatah Claude untuk kantor">
+                        {MODE.map(([v, l, ket]) => <button key={v} type="button" role="radio" aria-checked={d.mode === v} className={d.mode === v ? 'on' : ''} disabled={kirim} title={ket}
+                            onClick={() => { setKirim(true); apiPost('/api/kantor/claude-langganan/mode', { mode: v }).then(() => r.reload()).finally(() => setKirim(false)); }}>{l}</button>)}
+                    </div>
+                    <small className="sb-note">{MODE.find((m) => m[0] === d.mode)?.[2]}</small>
+                    {d.batas5Jam != null && <div className="oc-meter" role="img" aria-label={`${d.tugas5Jam} dari ${d.batas5Jam} tugas per 5 jam`}><span style={{ width: `${Math.min(100, (d.tugas5Jam / d.batas5Jam) * 100)}%` }} /></div>}
                     <div className="of-status"><span className={`of-titik ${d.aktif ? 'ok' : ''}`} aria-hidden /><small>
-                        Bulan ini {usd(d.terpakaiBulan)} dari {usd(d.kreditBulan)} · {d.tugasBulan} tugas berat · hari ini {usd(d.terpakaiHari)} dari jatah {usd(d.jatahHari)}
-                        {!d.aktif && ' · jatah hari ini habis, tugas berat sementara lewat OpenRouter'}
+                        5 jam terakhir: {d.tugas5Jam}{d.batas5Jam != null ? ` dari ${d.batas5Jam}` : ''} tugas · 7 hari: {d.tugasMinggu}{d.batasMinggu != null ? ` dari ${d.batasMinggu}` : ''} · bulan ini {d.tugasBulan} tugas
+                        {d.limitSampai ? ` · Claude sedang limit sampai ${jam(d.limitSampai)}` : !d.aktif ? ' · jatah kantor terpakai, sementara pakai AI tim / gratis' : ''}
                     </small></div>
                     {d.galat && d.galatAt > Date.now() - 86400_000 && <small className="pesan-salah">Gagal terakhir: {d.galat}</small>}
                 </>
@@ -406,7 +417,7 @@ function OtakClaude() {
                 <div className="oc-langkah">
                     <small>{d.terpasang ? 'Claude Code sudah terpasang tapi belum login (atau login kedaluwarsa).' : 'Claude Code belum terpasang di VPS.'} Jalankan sekali di terminal VPS (akun ubuntu):</small>
                     <pre>{d.terpasang ? 'sudo -iu kantor\nclaude\n/login' : 'sudo -iu kantor\ncurl -fsSL https://claude.ai/install.sh | bash\nclaude\n/login'}</pre>
-                    <small>Buka tautan yang muncul di HP, setujui dengan akun Claude Pro Bapak, lalu ketik /exit. Sampai saat itu tugas berat tetap lewat OpenRouter.</small>
+                    <small>Pilih login dengan akun Claude (langganan Pro), buka tautan yang muncul di HP, setujui, lalu ketik /exit. Sampai saat itu tim konten memakai AI tim / AI gratis.</small>
                 </div>
             )}
         </section>
