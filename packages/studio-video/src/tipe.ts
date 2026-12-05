@@ -9,6 +9,13 @@ export type PosisiGambar = 'penuh' | 'popup' | 'bagi' | 'latar';
 
 export interface Media { url: string; kredit?: string; lisensi?: string }
 export interface GambarV { id: string; media: Media; posisi: PosisiGambar; /** detik sejak adegan mulai */ mulai: number; durasi: number }
+/** Elemen visual pendukung di tengah adegan (diisi AI dari naskah — angka/isi harus ada di narasi). */
+export type VisualV =
+    | { jenis: 'angka'; nilai: number; awalan?: string; akhiran?: string; label?: string }
+    | { jenis: 'daftar'; butir: string[] }
+    | { jenis: 'banding'; kiri: { judul: string; isi?: string }; kanan: { judul: string; isi?: string } }
+    | { jenis: 'grafik'; label: string[]; nilai: number[]; satuan?: string }
+    | { jenis: 'kutipan'; teks: string; oleh?: string };
 export interface AdeganV {
     id: string;
     /** yang diucapkan (voice over) */
@@ -22,6 +29,8 @@ export interface AdeganV {
     sfx?: string;
     /** kata yang disorot warna aksen */
     sorot?: string[];
+    /** visual pendukung (angka bergerak, daftar, perbandingan, grafik, kutipan) */
+    visual?: VisualV | null;
 }
 export interface WaktuAdegan { mulai: number; durasi: number }
 export interface KataV { teks: string; dari: number; sampai: number }

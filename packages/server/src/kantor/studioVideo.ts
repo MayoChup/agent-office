@@ -33,7 +33,22 @@ const FONT_TAMPILAN: Partial<Record<Tampilan, string>> = { kinetik: 'ArchivoBlac
 /** ref: "berkas:<path di Berkas>" atau URL https */
 export interface MediaRef { ref: string; kredit?: string; lisensi?: string; judul?: string }
 export interface GambarP { id: string; media: MediaRef; posisi: PosisiGambar; mulai: number; durasi: number }
-export interface AdeganP { id: string; narasi: string; teksLayar: string; ikon?: string; gambar: GambarP[]; sfx?: string; sorot?: string[]; kueri?: string }
+export interface AdeganP { id: string; narasi: string; teksLayar: string; ikon?: string; gambar: GambarP[]; sfx?: string; sorot?: string[]; kueri?: string; visual?: any }
+/** Visual pendukung dari AI/editor — dibersihkan. Angka & nilai grafik WAJIB ada di narasi (tidak boleh dikarang). */
+export function bersihVisual(v: any, narasi: string): any {
+    if (!v || typeof v !== 'object') return null;
+    const t = (x: any, n: number) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+    const angkaDi = (n: number) => { const s = narasi.replace(/(\d)[.](?=\d{3}\b)/g, '$1'); return new RegExp(`(^|[^\\d])${String(n).replace('.', '[.,]')}([^\\d]|$)`).test(s); };
+    if (v.jenis === 'angka') { const n = Number(String(v.nilai).replace(',', '.')); return Number.isFinite(n) && angkaDi(n) ? { jenis: 'angka', nilai: n, awalan: t(v.awalan, 6) || undefined, akhiran: t(v.akhiran, 14) || undefined, label: t(v.label, 50) || undefined } : null; }
+    if (v.jenis === 'daftar') { const b = (Array.isArray(v.butir) ? v.butir : []).map((x: any) => t(x, 40)).filter(Boolean).slice(0, 5); return b.length >= 2 ? { jenis: 'daftar', butir: b } : null; }
+    if (v.jenis === 'banding') { const k = { judul: t(v.kiri?.judul, 28), isi: t(v.kiri?.isi, 60) || undefined }, n = { judul: t(v.kanan?.judul, 28), isi: t(v.kanan?.isi, 60) || undefined }; return k.judul && n.judul ? { jenis: 'banding', kiri: k, kanan: n } : null; }
+    if (v.jenis === 'grafik') {
+        const nilai = (Array.isArray(v.nilai) ? v.nilai : []).map((x: any) => Number(String(x).replace(',', '.'))).slice(0, 6), label = (Array.isArray(v.label) ? v.label : []).map((x: any) => t(x, 16)).slice(0, nilai.length);
+        return nilai.length >= 2 && label.length === nilai.length && nilai.every((x: number) => Number.isFinite(x) && angkaDi(x)) ? { jenis: 'grafik', label, nilai, satuan: t(v.satuan, 8) || undefined } : null;
+    }
+    if (v.jenis === 'kutipan') { const q = t(v.teks, 120); return q ? { jenis: 'kutipan', teks: q, oleh: t(v.oleh, 40) || undefined } : null; }
+    return null;
+}
 export interface TemaP { latar: string; latar2: string; teks: string; aksen: string; font: string }
 export interface RenderSt {
     id: string; status: 'antre' | 'jalan' | 'selesai' | 'gagal' | 'batal'; pilih: string; pekerja?: string; persen: number; langkah: string;
@@ -166,7 +181,10 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
         const terang = (h: string) => { const n = parseInt(h.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, bb = n & 255; return 0.299 * r + 0.587 * g + 0.114 * bb > 160; };
         // Latar selalu gelap (teks putih terbaca); warna merek dipakai sebagai gradasi & aksen.
         const gelap = w.find((x) => !terang(x));
-        return { latar: '#0b1220', latar2: gelap || '#1d4ed8', teks: '#ffffff', aksen: w.find((x) => terang(x)) || '#facc15', font: fontAda(b?.fontJudul) || 'PlusJakartaSans' };
+        // Aksen harus berwarna (bukan putih/abu) & beda dari teks putih — kalau tidak, kata yang disorot tidak kelihatan.
+        const jenuh = (h: string) => { const n = parseInt(h.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, bb = n & 255, mx = Math.max(r, g, bb), mn = Math.min(r, g, bb); return mx ? (mx - mn) / mx : 0; };
+        const aksen = w.find((x) => terang(x) && jenuh(x) > 0.45) || w.find((x) => jenuh(x) > 0.55 && x !== gelap) || '#facc15';
+        return { latar: '#0b1220', latar2: gelap || '#1d4ed8', teks: '#ffffff', aksen, font: fontAda(b?.fontJudul) || 'PlusJakartaSans' };
     }
 
     /* ── Folder konten di Berkas ── */
@@ -201,13 +219,14 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
             '', 'Aturan:',
             '- "narasi": potongan naskah di atas PERSIS kata per kata, berurutan, tanpa menambah/menghapus (gabungan semua narasi = naskah utuh). 1–3 kalimat per adegan (±6–22 kata).',
             '- "teksLayar": 2–5 kata kunci yang tampil besar di layar (bukan salinan narasi).',
-            '- "sorot": 1–2 kata dari teksLayar yang diberi warna aksen.',
-            gaya === 'animasi' ? '- "ikon": satu emoji yang mewakili adegan (boleh kosong).' : '- "ikon": kosongkan.',
+            '- "sorot": 1–2 kata dari teksLayar yang diberi warna aksen (WAJIB diisi).',
+            gaya === 'animasi' ? '- "visual": supaya video tidak monoton, beri ±setengah adegan satu visual pendukung yang muncul di tengah adegan. Pilih yang cocok dengan narasinya: {"jenis":"angka","nilai":45,"awalan":"Rp","akhiran":" juta","label":"…"} (angka yang DISEBUT di narasi), {"jenis":"daftar","butir":["…","…","…"]} (2–4 butir pendek), {"jenis":"banding","kiri":{"judul":"…","isi":"…"},"kanan":{"judul":"…","isi":"…"}} (dua hal dibandingkan), {"jenis":"grafik","label":["…","…"],"nilai":[10,30],"satuan":"%"} (SEMUA angka harus disebut di narasi), {"jenis":"kutipan","teks":"…","oleh":"…"}. Variasikan jenisnya. Jangan mengarang angka; kalau tidak ada yang cocok tulis null.' : '',
+            gaya === 'animasi' ? '- "ikon": satu emoji yang mewakili adegan (isi di hampir semua adegan; jangan ulang emoji yang sama).' : '- "ikon": kosongkan.',
             '- "gambar": hanya di adegan yang butuh konteks visual (maks separuh adegan): {"kueri": kata kunci BAHASA INGGRIS untuk mencari foto berlisensi bebas (2–4 kata, benda/tempat nyata, bukan konsep abstrak), "posisi": "popup" | "penuh" | ' + (gaya === 'wajah' ? '"bagi"' : '"latar"') + '}. Kalau tidak perlu: null.',
             `- "sfx": salah satu dari ${SFX_DAFTAR.join(', ')} atau "" (jangan di setiap adegan; untuk pergantian topik / angka penting).`,
             '- "musik": suasana musik latar dalam BAHASA INGGRIS (mis. "upbeat corporate", "calm lofi", "dramatic cinematic").',
             '- "akhir": ajakan penutup 2–6 kata (mis. "Simpan biar nggak lupa").',
-            'Jawab JSON saja: {"adegan":[{"narasi":"…","teksLayar":"…","sorot":["…"],"ikon":"…","gambar":{"kueri":"…","posisi":"popup"}|null,"sfx":"…"}],"musik":"…","akhir":"…"}'
+            'Jawab JSON saja: {"adegan":[{"narasi":"…","teksLayar":"…","sorot":["…"],"ikon":"…","gambar":{"kueri":"…","posisi":"popup"}|null,"visual":null,"sfx":"…"}],"musik":"…","akhir":"…"}'
         ].filter(Boolean).join('\n');
     }
     function bacaJson(t: string): any {
@@ -224,7 +243,7 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
         let adegan: AdeganP[] = [];
         if (Array.isArray(j?.adegan) && j.adegan.length) {
             adegan = j.adegan.slice(0, 40).filter((x: any) => teks(x?.narasi, 600)).map((x: any) => adeganBaru(teks(x.narasi, 600), {
-                teksLayar: teks(x.teksLayar, 80), ikon: p.gaya === 'animasi' ? teks(x.ikon, 8) : undefined, sorot: Array.isArray(x.sorot) ? x.sorot : [],
+                teksLayar: teks(x.teksLayar, 80), ikon: p.gaya === 'animasi' ? teks(x.ikon, 8) : undefined, sorot: Array.isArray(x.sorot) ? x.sorot : [], visual: x.visual === null ? null : bersihVisual(x.visual, String(x.narasi || '')) || undefined,
                 sfx: SFX_DAFTAR.includes(String(x.sfx || '')) ? String(x.sfx) : undefined,
                 kueri: x.gambar?.kueri ? teks(x.gambar.kueri, 80) : undefined, gambar: []
             }));
@@ -273,7 +292,7 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
         return {
             judul: p.judul, gaya: p.gaya, rasio: p.rasio, fps: p.fps, caption: p.caption, tampilan: p.tampilan || 'standar', bisu: p.gaya === 'animasi' && p.suara.mesin === 'tanpa', rekamanBisu: p.gaya === 'wajah' && p.suaraRekaman === 'ai',
             tema: { latar: p.tema.latar, latar2: p.tema.latar2, teks: p.tema.teks, aksen: p.tema.aksen, fontNama: p.tema.font, fontUrl: `${dasar}/api/kantor/studio-video/fonta/${p.tema.font}.ttf` },
-            adegan: p.adegan.map((a) => ({ id: a.id, narasi: a.narasi, teksLayar: a.teksLayar, ikon: a.ikon, sorot: a.sorot, sfx: a.sfx, gambar: a.gambar.map((g) => ({ id: g.id, posisi: g.posisi, mulai: g.mulai, durasi: g.durasi, media: { url: url(g.media.ref, dasar), kredit: g.media.kredit, lisensi: g.media.lisensi } })).filter((g) => g.media.url) })),
+            adegan: p.adegan.map((a) => ({ id: a.id, narasi: a.narasi, teksLayar: a.teksLayar, ikon: a.ikon, sorot: a.sorot, sfx: a.sfx, visual: a.visual || null, gambar: a.gambar.map((g) => ({ id: g.id, posisi: g.posisi, mulai: g.mulai, durasi: g.durasi, media: { url: url(g.media.ref, dasar), kredit: g.media.kredit, lisensi: g.media.lisensi } })).filter((g) => g.media.url) })),
             waktu: m?.waktu || null, kata: m?.kata || null,
             rekaman: p.rekaman ? { url: url(p.rekaman.ref, dasar) } : null,
             musik: p.musik ? { url: url(p.musik.ref, dasar), volume: p.musik.volume, kredit: p.musik.kredit, lisensi: p.musik.lisensi } : null,
@@ -312,7 +331,7 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
                     if (ref.startsWith('berkas:')) { try { berkas.lokasi(ref.slice(7)); } catch { return null; } }
                     return { id: String(g.id || gid()), media: { ...(g0?.media || { ref }), ref }, posisi: ['penuh', 'popup', 'bagi', 'latar'].includes(g.posisi) ? g.posisi : 'popup', mulai: angka(g.mulai, 0, 60, 0), durasi: angka(g.durasi, 0.3, 60, 2) };
                 }).filter(Boolean) as GambarP[];
-                baru.push({ id: asal ? asal.id : gid(), narasi, teksLayar: teks(x.teksLayar, 80), ikon: x.ikon ? teks(x.ikon, 8) : undefined, gambar, sfx: SFX_DAFTAR.includes(x.sfx) ? x.sfx : undefined, sorot: (Array.isArray(x.sorot) ? x.sorot : []).map((s: any) => teks(s, 30)).filter(Boolean).slice(0, 4) });
+                baru.push({ id: asal ? asal.id : gid(), narasi, teksLayar: teks(x.teksLayar, 80), ikon: x.ikon ? teks(x.ikon, 8) : undefined, visual: bersihVisual(x.visual, narasi) || undefined, gambar, sfx: SFX_DAFTAR.includes(x.sfx) ? x.sfx : undefined, sorot: (Array.isArray(x.sorot) ? x.sorot : []).map((s: any) => teks(s, 30)).filter(Boolean).slice(0, 4) });
             }
             if (!baru.length) throw new Error('Minimal satu adegan.');
             // Narasi berubah → waktu suara lama tidak berlaku lagi.

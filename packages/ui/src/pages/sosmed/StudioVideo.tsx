@@ -16,7 +16,7 @@ const Pratinjau = lazy(() => import('./PratinjauVideo'));
 type Posisi = 'penuh' | 'popup' | 'bagi' | 'latar';
 interface MediaRef { ref: string; kredit?: string; lisensi?: string; judul?: string }
 interface Gambar { id: string; media: MediaRef; posisi: Posisi; mulai: number; durasi: number }
-interface Adegan { id: string; narasi: string; teksLayar: string; ikon?: string; gambar: Gambar[]; sfx?: string; sorot?: string[] }
+interface Adegan { id: string; narasi: string; teksLayar: string; ikon?: string; gambar: Gambar[]; sfx?: string; sorot?: string[]; visual?: any }
 interface Render { id: string; status: 'antre' | 'jalan' | 'selesai' | 'gagal' | 'batal'; pilih: string; pekerja?: string; persen: number; langkah: string; log: string[]; galat?: string; hasil?: string; selesai?: number; cara?: 'agen' | 'browser'; tahap?: 'bahan' | 'rakit'; browser?: string; perangkat?: string }
 type Tampilan = 'standar' | 'kinetik' | 'motion2d' | 'papantulis' | 'kolase';
 interface GayaK { id: string; nama: string; jenis: string; deskripsi: string }
@@ -134,7 +134,7 @@ function Editor({ akun, p, data, kabar, muat, k }: { akun: string; p: Proyek; da
             waktu: narasiSama ? s.waktu : null, kata: narasiSama ? s.kata : null,
             adegan: draf.adegan.map((a) => {
                 const g0 = lama.get(a.id);
-                return { id: a.id, narasi: a.narasi, teksLayar: a.teksLayar, ikon: a.ikon, sorot: a.sorot, sfx: a.sfx, gambar: a.gambar.map((g) => ({ id: g.id, posisi: g.posisi, mulai: g.mulai, durasi: g.durasi, media: { url: urlGambar.get(g.id) || '', kredit: g.media.kredit, lisensi: g.media.lisensi } })).filter((g) => g.media.url || g0) };
+                return { id: a.id, narasi: a.narasi, teksLayar: a.teksLayar, ikon: a.ikon, sorot: a.sorot, sfx: a.sfx, visual: a.visual || null, gambar: a.gambar.map((g) => ({ id: g.id, posisi: g.posisi, mulai: g.mulai, durasi: g.durasi, media: { url: urlGambar.get(g.id) || '', kredit: g.media.kredit, lisensi: g.media.lisensi } })).filter((g) => g.media.url || g0) };
             })
         };
     }, [p.props, draf, urlGambar]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -199,6 +199,7 @@ function Editor({ akun, p, data, kabar, muat, k }: { akun: string; p: Proyek; da
                                         <label>Kata disorot<input placeholder="pisahkan dengan koma" value={(a.sorot || []).join(', ')} onChange={(e) => setA(a.id, { sorot: e.target.value.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 4) })} /></label>
                                         <label>Ikon<input maxLength={8} placeholder="emoji, mis. 💡" value={a.ikon || ''} onChange={(e) => setA(a.id, { ikon: e.target.value || undefined })} /></label>
                                         <label>Efek suara<select value={a.sfx || ''} onChange={(e) => setA(a.id, { sfx: e.target.value || undefined })}><option value="">Tanpa</option>{data.sfx.map((s) => <option key={s}>{s}</option>)}</select></label>
+                                        {draf.gaya === 'animasi' && <EditVisual a={a} ubah={(visual) => setA(a.id, { visual })} />}
                                         <div className="lebar sv-gambar">
                                             <small>Gambar ilustrasi</small>
                                             {a.gambar.map((g) => (
@@ -265,6 +266,43 @@ export async function mulaiRender(akun: string, p: { id: string; kontenId: strin
     if (body.cara === 'browser') { pantauRakit(akun, p.kontenId, p.id, p.judul, selesai); return 'Render dimulai di perangkat ini. Biarkan aplikasi tetap terbuka sampai selesai.'; }
     const nama = pekerja.find((x) => x.id === body.pekerja)?.nama;
     return body.pekerja === 'otomatis' ? 'Render dikerjakan server (VPS).' : `Render dikerjakan ${nama || 'perangkat'}.`;
+}
+
+/** Visual pendukung di tengah adegan (angka bergerak, daftar, perbandingan, grafik, kutipan). */
+const JENIS_VISUAL: Array<[string, string]> = [['', 'Tidak ada (judul saja)'], ['angka', 'Angka bergerak'], ['daftar', 'Daftar poin'], ['banding', 'Perbandingan (vs)'], ['grafik', 'Grafik batang'], ['kutipan', 'Kutipan']];
+function EditVisual({ a, ubah }: { a: Adegan; ubah: (v: any) => void }) {
+    const v = a.visual || null, j = v?.jenis || '';
+    const set = (x: any) => ubah({ ...v, ...x });
+    const ganti = (jenis: string) => ubah(!jenis ? null : jenis === 'angka' ? { jenis, nilai: 0, akhiran: '', label: '' } : jenis === 'daftar' ? { jenis, butir: ['', ''] } : jenis === 'banding' ? { jenis, kiri: { judul: '' }, kanan: { judul: '' } } : jenis === 'grafik' ? { jenis, label: ['', ''], nilai: [0, 0], satuan: '' } : { jenis, teks: '', oleh: '' });
+    const baris = (t: string) => t.split('\n').map((x) => x.trim()).filter(Boolean);
+    return (
+        <div className="lebar sv-visual">
+            <label>Visual di tengah adegan<select value={j} onChange={(e) => ganti(e.target.value)}>{JENIS_VISUAL.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+            {j === 'angka' && <div className="sv-visual-isi">
+                <label>Awalan<input maxLength={6} placeholder="Rp" value={v.awalan || ''} onChange={(e) => set({ awalan: e.target.value })} /></label>
+                <label>Angka<input type="number" value={v.nilai} onChange={(e) => set({ nilai: +e.target.value })} /></label>
+                <label>Akhiran<input maxLength={14} placeholder="%, juta, detik" value={v.akhiran || ''} onChange={(e) => set({ akhiran: e.target.value })} /></label>
+                <label className="lebar">Keterangan<input maxLength={50} value={v.label || ''} onChange={(e) => set({ label: e.target.value })} /></label>
+            </div>}
+            {j === 'daftar' && <label>Poin (satu per baris, 2–5)<textarea rows={3} value={(v.butir || []).join('\n')} onChange={(e) => set({ butir: e.target.value.split('\n').slice(0, 5) })} /></label>}
+            {j === 'banding' && <div className="sv-visual-isi">
+                <label>Kiri<input maxLength={28} value={v.kiri?.judul || ''} onChange={(e) => set({ kiri: { ...v.kiri, judul: e.target.value } })} /></label>
+                <label>Keterangan kiri<input maxLength={60} value={v.kiri?.isi || ''} onChange={(e) => set({ kiri: { ...v.kiri, isi: e.target.value } })} /></label>
+                <label>Kanan<input maxLength={28} value={v.kanan?.judul || ''} onChange={(e) => set({ kanan: { ...v.kanan, judul: e.target.value } })} /></label>
+                <label>Keterangan kanan<input maxLength={60} value={v.kanan?.isi || ''} onChange={(e) => set({ kanan: { ...v.kanan, isi: e.target.value } })} /></label>
+            </div>}
+            {j === 'grafik' && <div className="sv-visual-isi">
+                <label>Label (satu per baris)<textarea rows={3} value={(v.label || []).join('\n')} onChange={(e) => set({ label: e.target.value.split('\n').slice(0, 6) })} /></label>
+                <label>Nilai (satu per baris)<textarea rows={3} value={(v.nilai || []).join('\n')} onChange={(e) => set({ nilai: baris(e.target.value).map(Number).slice(0, 6) })} /></label>
+                <label>Satuan<input maxLength={8} placeholder="%" value={v.satuan || ''} onChange={(e) => set({ satuan: e.target.value })} /></label>
+            </div>}
+            {j === 'kutipan' && <div className="sv-visual-isi">
+                <label className="lebar">Kutipan<textarea rows={2} maxLength={120} value={v.teks || ''} onChange={(e) => set({ teks: e.target.value })} /></label>
+                <label>Oleh<input maxLength={40} value={v.oleh || ''} onChange={(e) => set({ oleh: e.target.value })} /></label>
+            </div>}
+            {(j === 'angka' || j === 'grafik') && <small className="sb-note">Angka harus sama dengan yang disebut di narasi — kalau tidak, visual ini tidak ditampilkan (supaya tidak ada angka karangan).</small>}
+        </div>
+    );
 }
 
 /* ── Panel render: satu tombol — dirender di perangkat yang sedang dipakai ── */

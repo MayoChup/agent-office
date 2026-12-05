@@ -4841,3 +4841,6 @@ body.no-office #phaser-container { visibility: hidden; }
 .oc-mode { display: inline-flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--sb-soft); border: 1px solid var(--line); align-self: flex-start; }
 .oc-mode button { padding: 6px 12px; border-radius: 8px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
 .oc-mode button.on { background: var(--sb-card); color: var(--text); box-shadow: 0 0 0 1px var(--line-strong); }
+.sv-visual { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--line-strong); }
+.sv-visual-isi { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.sv-visual-isi .lebar { grid-column: 1 / -1; }

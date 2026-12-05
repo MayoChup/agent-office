@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Audio, Video } from '@remotion/media';
 import { AbsoluteFill, Img, Sequence, continueRender, delayRender, interpolate, spring, useCurrentFrame, useVideoConfig, Easing } from 'remotion';
-import type { AdeganV, GambarV, PropsVideo, Tema, KataV, Tampilan } from './tipe';
+import type { AdeganV, GambarV, PropsVideo, Tema, KataV, Tampilan, VisualV } from './tipe';
 import { DURASI_AKHIR, halamanCaption, pecahKata, susunKata, susunWaktu } from './waktu';
 
 /* ── Font dari server kantor (ditunggu sebelum frame digambar) ── */
@@ -36,8 +36,8 @@ function Latar({ t, v }: { t: Tema; v?: Tampilan }) {
     if (v === 'motion2d') {
         const s = Math.min(width, height);
         const bentuk = [
-            { x: 0.18, y: 0.2, r: 0.16, k: 'o', w: t.aksen, op: 0.9, p: 0 }, { x: 0.82, y: 0.3, r: 0.12, k: 'kotak', w: t.teks, op: 0.12, p: 1 },
-            { x: 0.78, y: 0.82, r: 0.2, k: 'segitiga', w: t.aksen, op: 0.5, p: 2 }, { x: 0.15, y: 0.78, r: 0.09, k: 'o', w: t.teks, op: 0.14, p: 3 }
+            { x: 0.12, y: 0.1, r: 0.06, k: 'o', w: t.aksen, op: 1, p: 0 }, { x: 0.82, y: 0.3, r: 0.12, k: 'kotak', w: t.teks, op: 0.12, p: 1 },
+            { x: 0.8, y: 0.86, r: 0.16, k: 'segitiga', w: t.teks, op: 0.1, p: 2 }, { x: 0.15, y: 0.78, r: 0.09, k: 'o', w: t.teks, op: 0.14, p: 3 }
         ];
         return (
             <AbsoluteFill style={{ background: t.latar2 }}>
@@ -156,10 +156,10 @@ function Gambar({ g, t }: { g: GambarV; t: Tema }) {
 }
 
 /* ── Teks besar adegan (animasi: kata per kata) ── */
-function TeksLayar({ a, t, gaya, turun = 0, v }: { a: AdeganV; t: Tema; gaya: PropsVideo['gaya']; turun?: number; v?: Tampilan }) {
+function TeksLayar({ a, t, gaya, turun = 0, v, atas = 0 }: { a: AdeganV; t: Tema; gaya: PropsVideo['gaya']; turun?: number; v?: Tampilan; atas?: number }) {
     const f = useCurrentFrame(), { fps, width, height } = useVideoConfig(), vertikal = height > width;
     const kata = pecahKata(a.teksLayar); if (!kata.length) return null;
-    const sorot = new Set((a.sorot || []).map(bersih));
+    const sorot = new Set((a.sorot?.length ? a.sorot : sorotOtomatis(a.teksLayar)).map(bersih));
     if (gaya === 'wajah') {
         const m = spring({ frame: f, fps, config: { damping: 16 } });
         return (
@@ -172,8 +172,8 @@ function TeksLayar({ a, t, gaya, turun = 0, v }: { a: AdeganV; t: Tema; gaya: Pr
     const terang = v === 'papantulis' || v === 'kolase';
     const ikonM = spring({ frame: f, fps, config: { damping: 9, mass: 0.6 } });
     return (
-        <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', padding: vertikal ? '0 70px' : '0 160px', paddingBottom: vertikal ? height * 0.18 : height * 0.12, flexDirection: 'column', gap: 30, transform: `translateY(${turun * height * (vertikal ? 0.19 : 0.24)}px) scale(${1 - turun * 0.12})` }}>
-            {a.ikon && turun < 0.5 && <div style={{ fontSize: ukuran * 1.5, transform: `scale(${ikonM}) translateY(${Math.sin(f / 12) * 6}px)` }}>{a.ikon}</div>}
+        <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', padding: vertikal ? '0 70px' : '0 160px', paddingBottom: vertikal ? height * 0.18 : height * 0.12, flexDirection: 'column', gap: 30, transform: `translateY(${turun * height * (vertikal ? 0.19 : 0.24) - atas * height * (vertikal ? 0.27 : 0.3)}px) scale(${(1 - turun * 0.12) * (1 - atas * 0.4) * (1 + Math.min(f, 240) / 240 * 0.05)})` }}>
+            {a.ikon && turun < 0.5 && atas < 0.05 && !a.visual && <div style={{ fontSize: ukuran * 1.5, transform: `scale(${ikonM}) translateY(${Math.sin(f / 12) * 6}px)` }}>{a.ikon}</div>}
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `0 ${ukuran * 0.28}px`, fontSize: ukuran, fontWeight: 800, lineHeight: 1.1, textAlign: 'center', letterSpacing: -1 }}>
                 {kata.map((k, i) => {
                     const m = spring({ frame: f - i * 3, fps, config: { damping: 13, mass: 0.6 } });
@@ -190,16 +190,34 @@ function TeksLayar({ a, t, gaya, turun = 0, v }: { a: AdeganV; t: Tema; gaya: Pr
                         const rot = (i % 2 ? 1 : -1) * (2 + (i % 3));
                         return <span key={i} style={{ display: 'inline-block', margin: '0.06em 0', color: '#1d1d1f', background: on ? t.aksen : '#ffffff', padding: '0.02em 0.16em', boxShadow: '0 8px 0 rgba(0,0,0,0.12)', opacity: m, transform: `rotate(${rot}deg) scale(${interpolate(m, [0, 1], [0.6, 1])})` }}>{k}</span>;
                     }
-                    if (v === 'motion2d') return <span key={i} style={{ display: 'inline-block', color: on ? t.aksen : t.teks, opacity: m, transform: `translateX(${interpolate(m, [0, 1], [-80, 0])}px)` }}>{k}</span>;
-                    return <span key={i} style={{ display: 'inline-block', color: on ? t.aksen : t.teks, opacity: m, transform: `translateY(${interpolate(m, [0, 1], [50, 0])}px)`, textShadow: terang ? 'none' : '0 6px 24px rgba(0,0,0,0.35)' }}>{k}</span>;
+                    // Kata sorotan: blok warna aksen menyapu di belakang kata, teks berubah gelap.
+                    const sapu = on ? spring({ frame: f - 12 - i * 3, fps, config: { damping: 18 } }) : 0;
+                    const isi = on ? <span style={{ position: 'relative', display: 'inline-block', padding: '0 0.12em' }}><span style={{ position: 'absolute', inset: '8% 0 4% 0', background: t.aksen, borderRadius: 12, transform: `scaleX(${sapu})`, transformOrigin: 'left center', zIndex: 0 }} /><span style={{ position: 'relative', zIndex: 1, color: sapu > 0.5 ? '#111' : t.teks }}>{k}</span></span> : k;
+                    if (v === 'motion2d') return <span key={i} style={{ display: 'inline-block', color: t.teks, opacity: m, transform: `translateX(${interpolate(m, [0, 1], [-80, 0])}px)` }}>{isi}</span>;
+                    return <span key={i} style={{ display: 'inline-block', color: t.teks, opacity: m, transform: `translateY(${interpolate(m, [0, 1], [50, 0])}px) rotate(${interpolate(m, [0, 1], [i % 2 ? 4 : -4, 0])}deg)`, textShadow: terang || on ? 'none' : '0 6px 24px rgba(0,0,0,0.35)' }}>{isi}</span>;
                 })}
             </div>
         </AbsoluteFill>
     );
 }
 
-function Adegan({ a, t, gaya, v, bisu }: { a: AdeganV; t: Tema; gaya: PropsVideo['gaya']; v?: Tampilan; bisu?: boolean }) {
-    const f = useCurrentFrame(), { fps } = useVideoConfig();
+/** Kata yang disorot otomatis kalau AI tidak mengisi: angka, kalau tidak ada kata terpanjang. */
+function sorotOtomatis(teks: string): string[] {
+    const k = pecahKata(teks); const n = k.filter((x) => /\d/.test(x));
+    if (n.length) return n.slice(0, 2);
+    const p = [...k].sort((x, y) => bersih(y).length - bersih(x).length)[0];
+    return p && bersih(p).length >= 4 ? [p] : [];
+}
+/** Warna aksen yang pasti kelihatan: berwarna (jenuh) & beda dari warna teks. */
+export function aksenAman(t: Tema): Tema {
+    const rgb = (h: string) => { const n = parseInt((h || '#000000').replace('#', '').slice(0, 6), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+    const [r, g, b] = rgb(t.aksen), mx = Math.max(r, g, b), mn = Math.min(r, g, b), jenuh = mx ? (mx - mn) / mx : 0;
+    const [r2, g2, b2] = rgb(t.teks), beda = Math.abs(r - r2) + Math.abs(g - g2) + Math.abs(b - b2);
+    return jenuh < 0.35 || beda < 120 ? { ...t, aksen: '#facc15' } : t;
+}
+
+function Adegan({ a, t, gaya, v, bisu, i = 0, durasi }: { a: AdeganV; t: Tema; gaya: PropsVideo['gaya']; v?: Tampilan; bisu?: boolean; i?: number; durasi: number }) {
+    const f = useCurrentFrame(), { fps, width, height } = useVideoConfig();
     // Kartu gambar "popup" muncul → teks besar turun memberi ruang (tidak saling menutupi).
     const popup = a.gambar.filter((g) => g.posisi === 'popup');
     let turun = 0;
@@ -207,15 +225,121 @@ function Adegan({ a, t, gaya, v, bisu }: { a: AdeganV; t: Tema; gaya: PropsVideo
         const m = Math.round(g.mulai * fps), s = m + Math.round(g.durasi * fps);
         if (f >= m - 2 && f <= s + 8) turun = Math.max(turun, Math.min(spring({ frame: f - m + 2, fps, config: { damping: 200 }, durationInFrames: 10 }), interpolate(f, [s - 4, s + 8], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })));
     }
+    // Ketukan kedua di tengah adegan: judul naik mengecil, visual pendukung (angka/daftar/…/ikon besar) muncul.
+    const adaKetukan = gaya === 'animasi' && !bisu && (!!a.visual || (!!a.ikon && durasi > fps * 3.2)) && !popup.length;
+    const ketuk = Math.min(Math.round(durasi * 0.3), Math.round(fps * 1.7));
+    const atas = adaKetukan ? spring({ frame: f - ketuk, fps, config: { damping: 18 } }) : 0;
+    // Transisi masuk bergantian & keluar halus.
+    const masuk = spring({ frame: f, fps, config: { damping: 15, mass: 0.7 } });
+    const keluar = interpolate(f, [durasi - 7, durasi], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+    const pola = i % 3;
+    const geser = i === 0 ? '' : pola === 0 ? `translateX(${interpolate(masuk, [0, 1], [width * 0.35, 0])}px)` : pola === 1 ? `scale(${interpolate(masuk, [0, 1], [1.25, 1])})` : `translateY(${interpolate(masuk, [0, 1], [height * 0.18, 0])}px)`;
     const seq = (g: GambarV) => <Sequence key={g.id} from={Math.round(g.mulai * fps)} durationInFrames={Math.max(1, Math.round(g.durasi * fps))} layout="absolute-fill"><Gambar g={g} t={t} /></Sequence>;
     return (
         <AbsoluteFill>
             {a.gambar.filter((g) => g.posisi === 'latar').map(seq)}
-            <TeksLayar a={a} t={t} gaya={gaya} turun={gaya === 'animasi' ? turun : 0} v={gaya === 'animasi' ? v : undefined} />
+            <AbsoluteFill style={{ opacity: Math.min(i === 0 ? 1 : masuk * 1.4, keluar), transform: `${geser} scale(${interpolate(keluar, [0, 1], [0.94, 1])})` }}>
+                <TeksLayar a={a} t={t} gaya={gaya} turun={gaya === 'animasi' ? turun : 0} v={gaya === 'animasi' ? v : undefined} atas={atas} />
+                {adaKetukan && f >= ketuk - 1 && (a.visual ? <Visual vis={a.visual} t={t} v={v} mulai={ketuk} /> : <IkonBesar ikon={a.ikon!} mulai={ketuk} />)}
+                {gaya === 'wajah' && a.visual && f >= ketuk && <AbsoluteFill style={{ transform: `translateY(${height * 0.12}px) scale(0.78)` }}><Visual vis={a.visual} t={t} v={v} mulai={ketuk} kartu /></AbsoluteFill>}
+            </AbsoluteFill>
             {bisu && gaya === 'animasi' && turun < 0.5 && <TeksIsi a={a} t={t} v={v} />}
             {a.gambar.filter((g) => g.posisi !== 'latar').map(seq)}
+            {i > 0 && gaya === 'animasi' && <Sapuan t={t} i={i} />}
         </AbsoluteFill>
     );
+}
+
+/** Transisi: panel warna menyapu layar di awal adegan. */
+function Sapuan({ t, i }: { t: Tema; i: number }) {
+    const f = useCurrentFrame(), { width, height } = useVideoConfig();
+    if (f > 14) return null;
+    const x = interpolate(f, [0, 14], [-1.3, 1.3], { easing: Easing.inOut(Easing.cubic) });
+    const arah = i % 2 ? 1 : -1;
+    return <AbsoluteFill style={{ pointerEvents: 'none' }}><div style={{ position: 'absolute', top: -height * 0.2, left: 0, width: width * 0.9, height: height * 1.4, background: i % 2 ? t.aksen : t.latar2, transform: `translateX(${arah * x * width}px) skewX(${-14 * arah}deg)`, opacity: 0.95 }} /></AbsoluteFill>;
+}
+
+/** Emoji besar sebagai stiker di tengah, memantul & bergoyang. */
+function IkonBesar({ ikon, mulai }: { ikon: string; mulai: number }) {
+    const f = useCurrentFrame() - mulai, { fps, width, height } = useVideoConfig();
+    const m = spring({ frame: f, fps, config: { damping: 8, mass: 0.6 } });
+    const s = Math.min(width, height);
+    return (
+        <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', paddingTop: height * 0.1 }}>
+            <div style={{ width: s * 0.5, height: s * 0.5, borderRadius: '50%', background: 'rgba(255,255,255,0.1)', border: '3px solid rgba(255,255,255,0.18)', display: 'grid', placeItems: 'center', transform: `scale(${m}) rotate(${Math.sin(f / 9) * 6}deg) translateY(${Math.sin(f / 14) * 10}px)` }}>
+                <span style={{ fontSize: s * 0.26 }}>{ikon}</span>
+            </div>
+        </AbsoluteFill>
+    );
+}
+
+const fmtAngka = (n: number) => (Math.abs(n) >= 1e9 ? `${(n / 1e9).toLocaleString('id-ID', { maximumFractionDigits: 1 })} M` : Math.abs(n) >= 1e6 ? `${(n / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt` : n.toLocaleString('id-ID', { maximumFractionDigits: 1 }));
+
+/** Visual pendukung: angka bergerak, daftar, perbandingan, grafik batang, kutipan. */
+function Visual({ vis, t, v, mulai, kartu }: { vis: VisualV; t: Tema; v?: Tampilan; mulai: number; kartu?: boolean }) {
+    const f = useCurrentFrame() - mulai, { fps, width, height } = useVideoConfig(), vertikal = height > width;
+    const terang = v === 'papantulis' || v === 'kolase';
+    const bgKartu = terang ? '#ffffff' : kartu ? 'rgba(10,14,25,0.82)' : 'rgba(255,255,255,0.09)';
+    const garis = terang ? '2px solid rgba(0,0,0,0.12)' : '2px solid rgba(255,255,255,0.16)';
+    const teks = terang ? '#1d1d1f' : '#ffffff';
+    const m = spring({ frame: f, fps, config: { damping: 14 } });
+    const lebar = vertikal ? width * 0.84 : width * 0.62;
+    const wadah = (isi: React.ReactNode) => <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', paddingBottom: vertikal ? height * 0.12 : height * 0.1 }}><div style={{ width: lebar, opacity: m, transform: `translateY(${interpolate(m, [0, 1], [60, 0])}px)` }}>{isi}</div></AbsoluteFill>;
+    if (vis.jenis === 'angka') {
+        const p = interpolate(f, [0, fps * 1.1], [0, 1], { extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) });
+        const nilai = vis.nilai * p, bulat = Number.isInteger(vis.nilai);
+        return wadah(
+            <div style={{ textAlign: 'center', color: teks }}>
+                <div style={{ fontSize: vertikal ? 190 : 150, fontWeight: 900, lineHeight: 1, letterSpacing: -4, color: t.aksen, fontVariantNumeric: 'tabular-nums', transform: `scale(${1 + Math.max(0, 1 - Math.abs(f - fps * 1.1) / 6) * 0.08})` }}>
+                    {vis.awalan ? <span style={{ fontSize: '0.45em', marginRight: 10 }}>{vis.awalan}</span> : null}{fmtAngka(bulat ? Math.round(nilai) : Math.round(nilai * 10) / 10)}{vis.akhiran ? <span style={{ fontSize: '0.45em', marginLeft: 6 }}>{vis.akhiran}</span> : null}
+                </div>
+                <div style={{ height: 10, margin: '26px auto 18px', width: `${p * 70}%`, background: t.aksen, borderRadius: 6 }} />
+                {vis.label && <div style={{ fontSize: vertikal ? 48 : 40, fontWeight: 700, color: teks, opacity: interpolate(f, [fps * 0.6, fps * 1.1], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) }}>{vis.label}</div>}
+            </div>);
+    }
+    if (vis.jenis === 'daftar') return wadah(
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+            {vis.butir.map((b, i) => { const mi = spring({ frame: f - 6 - i * 9, fps, config: { damping: 15 } }); return (
+                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 24, background: bgKartu, border: garis, borderRadius: 26, padding: '22px 30px', opacity: mi, transform: `translateX(${interpolate(mi, [0, 1], [i % 2 ? 120 : -120, 0])}px)` }}>
+                    <span style={{ flex: 'none', width: 64, height: 64, borderRadius: 18, background: t.aksen, color: '#111', display: 'grid', placeItems: 'center', fontSize: 36, fontWeight: 900 }}>{i + 1}</span>
+                    <span style={{ fontSize: vertikal ? 46 : 38, fontWeight: 700, color: teks, lineHeight: 1.2 }}>{b}</span>
+                </div>); })}
+        </div>);
+    if (vis.jenis === 'banding') {
+        const k = (sisi: { judul: string; isi?: string }, i: number) => { const mi = spring({ frame: f - i * 8, fps, config: { damping: 14 } }); return (
+            <div style={{ flex: 1, background: i ? t.aksen : bgKartu, color: i ? '#111' : teks, border: i ? 'none' : garis, borderRadius: 30, padding: '34px 26px', textAlign: 'center', opacity: mi, transform: `translateX(${interpolate(mi, [0, 1], [i ? 160 : -160, 0])}px) rotate(${interpolate(mi, [0, 1], [i ? 6 : -6, 0])}deg)` }}>
+                <div style={{ fontSize: vertikal ? 50 : 42, fontWeight: 900, lineHeight: 1.1 }}>{sisi.judul}</div>
+                {sisi.isi && <div style={{ fontSize: vertikal ? 34 : 28, fontWeight: 600, marginTop: 14, opacity: 0.85, lineHeight: 1.25 }}>{sisi.isi}</div>}
+            </div>); };
+        const vs = spring({ frame: f - 16, fps, config: { damping: 8 } });
+        return wadah(
+            <div style={{ position: 'relative', display: 'flex', gap: 26, alignItems: 'stretch' }}>
+                {k(vis.kiri, 0)}{k(vis.kanan, 1)}
+                <div style={{ position: 'absolute', left: '50%', top: '50%', width: 110, height: 110, marginLeft: -55, marginTop: -55, borderRadius: '50%', background: terang ? '#1d1d1f' : '#ffffff', color: terang ? '#fff' : '#111', display: 'grid', placeItems: 'center', fontSize: 44, fontWeight: 900, transform: `scale(${vs}) rotate(${(1 - vs) * 90}deg)`, boxShadow: '0 10px 30px rgba(0,0,0,0.3)' }}>VS</div>
+            </div>);
+    }
+    if (vis.jenis === 'grafik') {
+        const maks = Math.max(...vis.nilai.map(Math.abs), 1), tinggi = vertikal ? 470 : 360;
+        return wadah(
+            <div style={{ background: bgKartu, border: garis, borderRadius: 30, padding: '36px 30px 26px' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', gap: 22, height: tinggi }}>
+                    {vis.nilai.map((n, i) => { const p = spring({ frame: f - 4 - i * 6, fps, config: { damping: 16 }, durationInFrames: 30 }); const tertinggi = Math.abs(n) === maks; return (
+                        <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%' }}>
+                            <div style={{ fontSize: vertikal ? 42 : 34, fontWeight: 900, color: tertinggi ? t.aksen : teks, marginBottom: 12, opacity: p }}>{fmtAngka(Math.round(n * p * 10) / 10)}{vis.satuan || ''}</div>
+                            <div style={{ width: '100%', height: `${(Math.abs(n) / maks) * 78 * p}%`, background: tertinggi ? t.aksen : (terang ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.35)'), borderRadius: '18px 18px 6px 6px' }} />
+                        </div>); })}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-around', gap: 22, marginTop: 16 }}>{vis.label.map((l, i) => <div key={i} style={{ flex: 1, textAlign: 'center', fontSize: vertikal ? 32 : 26, fontWeight: 700, color: teks, opacity: 0.85 }}>{l}</div>)}</div>
+            </div>);
+    }
+    // kutipan: tanda kutip besar + teks diketik
+    const n = Math.round(interpolate(f, [4, 4 + vis.teks.length * 0.9], [0, vis.teks.length], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }));
+    return wadah(
+        <div style={{ background: bgKartu, border: garis, borderRadius: 32, padding: '44px 40px 36px', color: teks, position: 'relative' }}>
+            <div style={{ position: 'absolute', top: -70, left: 26, fontSize: 200, lineHeight: 1, color: t.aksen, fontWeight: 900 }}>“</div>
+            <div style={{ fontSize: vertikal ? 52 : 42, fontWeight: 700, lineHeight: 1.3 }}>{vis.teks.slice(0, n)}<span style={{ opacity: f % 16 < 8 && n < vis.teks.length ? 1 : 0 }}>|</span></div>
+            {vis.oleh && <div style={{ marginTop: 20, fontSize: vertikal ? 34 : 28, opacity: interpolate(n, [vis.teks.length - 1, vis.teks.length], [0, 0.85], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) }}>— {vis.oleh}</div>}
+        </div>);
 }
 
 /* ── Caption per kata ── */
@@ -267,7 +391,7 @@ function Penutup({ teks, t }: { teks: string; t: Tema }) {
 
 /** Komposisi utama. */
 export function VideoKonten(p0: PropsVideo) {
-    const p = useMemo(() => (p0.gaya === 'animasi' && p0.tampilan && p0.tampilan !== 'standar' ? { ...p0, tema: temaTampilan(p0.tema, p0.tampilan) } : p0), [p0]);
+    const p = useMemo(() => { const x = p0.gaya === 'animasi' && p0.tampilan && p0.tampilan !== 'standar' ? { ...p0, tema: temaTampilan(p0.tema, p0.tampilan) } : p0; return { ...x, tema: aksenAman(x.tema) }; }, [p0]);
     useFont(p.tema);
     const f = useCurrentFrame(), { fps, durationInFrames } = useVideoConfig();
     const w = useMemo(() => susunWaktu(p), [p.adegan, p.waktu, p.akhir, p.bisu]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -281,7 +405,7 @@ export function VideoKonten(p0: PropsVideo) {
             {p.gaya === 'wajah' && p.rekaman ? <Wajah src={p.rekaman.url} mulaiAdegan={w.adegan.map((x) => x.mulai)} bagi={bagi} bisu={!!p.rekamanBisu} /> : <Latar t={p.tema} v={p.tampilan} />}
             {p.adegan.map((a, i) => (
                 <Sequence key={a.id} from={fr(w.adegan[i].mulai)} durationInFrames={Math.max(1, fr(w.adegan[i].durasi))} layout="absolute-fill">
-                    <Adegan a={a} t={p.tema} gaya={p.gaya} v={p.tampilan} bisu={!!p.bisu} />
+                    <Adegan a={a} t={p.tema} gaya={p.gaya} v={p.tampilan} bisu={!!p.bisu} i={i} durasi={Math.max(1, fr(w.adegan[i].durasi))} />
                 </Sequence>
             ))}
             {p.caption.aktif && !p.bisu && <Captions kata={kata} p={p} />}
