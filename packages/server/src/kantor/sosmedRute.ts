@@ -83,16 +83,21 @@ export function pasangSosmed(d: DepsSosmed) {
             try { return await percakapan.tugas(aiId, judul, prompt, detail); }
             catch (e: any) { alasan.push(`${(PERAN_SOSMED[aiId] || aiId).split(' (')[0]}: ${ringkas(e)}`); console.warn(`[Sosmed] ${aiId} gagal, pakai otak cadangan:`, e?.message || e); }
         }
-        return papan.jalankan({ ai: aiId, nama: `${PERAN_SOSMED[aiId] || aiId} · otak cadangan`, judul, detail, sumber: 'tugas' }, async () => {
+        const cadangan = await papan.jalankan({ ai: aiId, nama: `${PERAN_SOSMED[aiId] || aiId} · otak cadangan`, judul, detail, sumber: 'tugas' }, async () => {
             const llm: any = d.llm();
             const o = await llm?.complete('Kamu anggota tim social media yang teliti. Ikuti format keluaran yang diminta persis.', prompt, 3800, 3);
-            if (!o) {
-                const akhir = llm ? llm.snapshot?.()?.lastError : 'belum ada kunci AI gratis yang terpasang';
-                if (akhir) alasan.push(`AI gratis: ${ringkas(akhir)}`);
-                throw new Error(`AI gratis tidak menjawab${alasan.length ? ` (${alasan.join(' · ')})` : ''}.`);
-            }
-            return o;
-        });
+            if (!o) { const akhir = llm ? llm.snapshot?.()?.lastError : 'belum ada kunci AI gratis yang terpasang'; if (akhir) alasan.push(`AI gratis: ${ringkas(akhir)}`); }
+            return o || '';
+        }).catch((e: any) => { alasan.push(`AI gratis: ${ringkas(e)}`); return ''; });
+        if (cadangan) return cadangan;
+        // Jalan terakhir: otak Claude dari langganan Pak Rico (juga untuk tugas ringan) — kalau masih ada jatah hari ini.
+        if (!berat && d.claude?.boleh()) {
+            try {
+                return await papan.jalankan({ ai: aiId, nama: `${(PERAN_SOSMED[aiId] || aiId).split(' (')[0]} · otak Claude (cadangan)`, judul, detail, sumber: 'tugas' },
+                    async () => (await d.claude!.jalankan(aiId, `${prompt}\n\nKeluarkan persis sesuai format yang diminta.`)).teks);
+            } catch (e: any) { alasan.push(`Claude: ${ringkas(e)}`); }
+        } else if (!berat && d.claude && !d.claude.boleh()) alasan.push('Claude: jatah hari ini habis / perlu login');
+        throw new Error(`AI tidak menjawab${alasan.length ? ` (${alasan.join(' · ')})` : ''}.`);
     }
     const duaKali = async <T>(fn: () => Promise<T>): Promise<T> => { try { return await fn(); } catch { return fn(); } };
     const j = (c: Ctx, t: string) => `[${label(c.a)}] ${t}`;
