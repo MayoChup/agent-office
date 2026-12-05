@@ -31,12 +31,25 @@ export interface AdeganV {
     sorot?: string[];
     /** visual pendukung (angka bergerak, daftar, perbandingan, grafik, kutipan) */
     visual?: VisualV | null;
+    /** ilustrasi yang digambar (untuk gaya gambar 2D) */
+    ilustrasi?: IlustrasiV | null;
 }
 export interface WaktuAdegan { mulai: number; durasi: number }
 export interface KataV { teks: string; dari: number; sampai: number }
 /** Gaya visual animasi. Gaya konten berbasis gambar (kartun 3D, clay, anime) memakai 'standar' + gambar ilustrasi bergaya itu. */
-export type Tampilan = 'standar' | 'kinetik' | 'motion2d' | 'papantulis' | 'kolase';
-export const TAMPILAN: Tampilan[] = ['standar', 'kinetik', 'motion2d', 'papantulis', 'kolase'];
+/** Gaya gambar 2D (ilustrasi digambar AI per adegan; teknik dari animation-styles, MIT). */
+export const KULIT_ID = ['papan-putih', 'papan-kapur', 'coretan', 'blueprint', 'pensil', 'krayon', 'satu-garis', 'flat', 'guntingan', 'stiker', 'diagram', 'film-bisu', 'berita-lama', 'hologram', 'memphis'] as const;
+export type KulitId = typeof KULIT_ID[number];
+export type Tampilan = 'standar' | 'kinetik' | 'motion2d' | 'papantulis' | 'kolase' | KulitId;
+export const TAMPILAN: Tampilan[] = ['standar', 'kinetik', 'motion2d', 'papantulis', 'kolase', ...KULIT_ID];
+/** Satu bentuk dalam ilustrasi (kanvas 1000×1000). Warna: kunci palet (utama, kedua, aksen, gelap, terang, hijau, merah, kulit) atau #hex. */
+export interface ElemenIlustrasi {
+    b: 'path' | 'lingkaran' | 'kotak' | 'garis' | 'panah' | 'teks';
+    d?: string; x?: number; y?: number; x2?: number; y2?: number; w?: number; h?: number; r?: number;
+    isi?: string; garis?: string; tebal?: number; teks?: string; ukuran?: number;
+    masuk?: 'gambar' | 'pop' | 'geser' | 'naik' | 'tumbuh' | 'pudar'; mulai?: number; lalu?: 'goyang' | 'denyut' | 'putar' | 'melayang' | null;
+}
+export interface IlustrasiV { elemen: ElemenIlustrasi[] }
 export interface Tema {
     latar: string; latar2: string; teks: string; aksen: string;
     /** URL berkas .ttf (dari server kantor) — kosong = font sistem */

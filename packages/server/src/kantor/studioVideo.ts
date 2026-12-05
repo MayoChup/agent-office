@@ -22,18 +22,39 @@ import type { Konten } from './sosmed';
 export type Rasio = '9:16' | '16:9' | '4:5' | '1:1';
 export type GayaVideo = 'animasi' | 'wajah';
 export type PosisiGambar = 'penuh' | 'popup' | 'bagi' | 'latar';
-export type Tampilan = 'standar' | 'kinetik' | 'motion2d' | 'papantulis' | 'kolase';
-const TAMPILAN: Tampilan[] = ['standar', 'kinetik', 'motion2d', 'papantulis', 'kolase'];
+/** Gaya gambar 2D: ilustrasi digambar AI per adegan (teknik animation-styles, MIT). Sama dengan studio-video/src/tipe.ts. */
+export const KULIT_ID = ['papan-putih', 'papan-kapur', 'coretan', 'blueprint', 'pensil', 'krayon', 'satu-garis', 'flat', 'guntingan', 'stiker', 'diagram', 'film-bisu', 'berita-lama', 'hologram', 'memphis'] as const;
+export type Tampilan = 'standar' | 'kinetik' | 'motion2d' | 'papantulis' | 'kolase' | typeof KULIT_ID[number];
+const TAMPILAN: Tampilan[] = ['standar', 'kinetik', 'motion2d', 'papantulis', 'kolase', ...KULIT_ID];
+const adaKulit = (v?: string) => !!v && (KULIT_ID as readonly string[]).includes(v);
+const NAMA_KULIT: Record<string, string> = { 'papan-putih': 'whiteboard (spidol hitam, lalu diwarnai)', 'papan-kapur': 'papan kapur hijau (kapur warna)', coretan: 'coretan pulpen biru di buku bergaris', blueprint: 'gambar teknik blueprint (garis putih)', pensil: 'sketsa pensil', krayon: 'krayon anak', 'satu-garis': 'satu garis putih tanpa isian', flat: 'flat vector cerah tanpa garis tepi', guntingan: 'guntingan kertas berwarna', stiker: 'stiker berbingkai putih', diagram: 'diagram kapur di papan navy', 'film-bisu': 'film bisu sepia', 'berita-lama': 'siaran berita hitam-putih', hologram: 'hologram neon cyan', memphis: 'Memphis 80-an pastel' };
+/** Resep ilustrasi dari AI → dibersihkan (hanya bentuk & angka; path hanya perintah SVG yang sah). */
+export function bersihIlustrasi(x: any): any {
+    const el = Array.isArray(x?.elemen) ? x.elemen : null; if (!el) return null;
+    const n = (v: any, a = -200, b = 1200) => { const z = Number(v); return Number.isFinite(z) ? Math.max(a, Math.min(b, Math.round(z * 10) / 10)) : undefined; };
+    const w = (v: any) => { const t = String(v ?? '').trim(); return /^#[0-9a-f]{3,8}$/i.test(t) || ['utama', 'kedua', 'aksen', 'gelap', 'terang', 'hijau', 'merah', 'kulit', 'none'].includes(t) ? t : undefined; };
+    const B = ['path', 'lingkaran', 'kotak', 'garis', 'panah', 'teks'], M = ['gambar', 'pop', 'geser', 'naik', 'tumbuh', 'pudar'], L = ['goyang', 'denyut', 'putar', 'melayang'];
+    const hasil = el.slice(0, 18).map((e: any) => {
+        if (!e || !B.includes(e.b)) return null;
+        const o: any = { b: e.b, x: n(e.x), y: n(e.y), x2: n(e.x2), y2: n(e.y2), w: n(e.w, 0, 1200), h: n(e.h, 0, 1200), r: n(e.r, 0, 600), isi: w(e.isi), garis: w(e.garis), tebal: n(e.tebal, 0.2, 4),
+            masuk: M.includes(e.masuk) ? e.masuk : undefined, mulai: n(e.mulai, 0, 0.85), lalu: L.includes(e.lalu) ? e.lalu : undefined };
+        if (e.b === 'path') { const d = String(e.d || '').trim(); if (!d || d.length > 2400 || !/^[MmLlHhVvCcSsQqTtAaZz0-9\s,.\-e]+$/.test(d)) return null; o.d = d; }
+        if (e.b === 'teks') { o.teks = String(e.teks || '').replace(/[<>]/g, '').slice(0, 26); o.ukuran = n(e.ukuran, 20, 160); if (!o.teks) return null; }
+        Object.keys(o).forEach((k) => o[k] === undefined && delete o[k]);
+        return o;
+    }).filter(Boolean);
+    return hasil.length >= 2 ? { elemen: hasil } : null;
+}
 /** Gaya konten (kalender) → gaya video studio. Gaya berbasis gambar (kartun 3D, clay, anime, buatan sendiri) = standar + ilustrasi bergaya itu. */
 export function dariGayaKonten(id: string): { gaya: GayaVideo; tampilan: Tampilan } {
     if (id === 'real') return { gaya: 'wajah', tampilan: 'standar' };
     return { gaya: 'animasi', tampilan: (TAMPILAN as string[]).includes(id) ? (id as Tampilan) : 'standar' };
 }
-const FONT_TAMPILAN: Partial<Record<Tampilan, string>> = { kinetik: 'ArchivoBlack', papantulis: 'Caveat', kolase: 'Syne', motion2d: 'Outfit' };
+const FONT_TAMPILAN: Partial<Record<Tampilan, string>> = { kinetik: 'ArchivoBlack', papantulis: 'Caveat', kolase: 'Syne', motion2d: 'Outfit', 'papan-putih': 'Caveat', 'papan-kapur': 'Caveat', coretan: 'Caveat', blueprint: 'SpaceMono-Bold', pensil: 'Caveat', krayon: 'Caveat', 'satu-garis': 'Syne', flat: 'Outfit', guntingan: 'Fraunces', stiker: 'Unbounded', diagram: 'Caveat', 'film-bisu': 'BodoniModa', 'berita-lama': 'SpaceMono-Bold', hologram: 'SpaceMono-Bold', memphis: 'Unbounded' };
 /** ref: "berkas:<path di Berkas>" atau URL https */
 export interface MediaRef { ref: string; kredit?: string; lisensi?: string; judul?: string }
 export interface GambarP { id: string; media: MediaRef; posisi: PosisiGambar; mulai: number; durasi: number }
-export interface AdeganP { id: string; narasi: string; teksLayar: string; ikon?: string; gambar: GambarP[]; sfx?: string; sorot?: string[]; kueri?: string; visual?: any }
+export interface AdeganP { id: string; narasi: string; teksLayar: string; ikon?: string; gambar: GambarP[]; sfx?: string; sorot?: string[]; kueri?: string; visual?: any; ilustrasi?: any }
 /** Visual pendukung dari AI/editor — dibersihkan. Angka & nilai grafik WAJIB ada di narasi (tidak boleh dikarang). */
 export function bersihVisual(v: any, narasi: string): any {
     if (!v || typeof v !== 'object') return null;
@@ -58,7 +79,7 @@ export interface RenderSt {
 }
 export interface Proyek {
     id: string; akun: string; kontenId: string; judul: string; status: 'menyusun' | 'siap' | 'gagal'; galat?: string;
-    gaya: GayaVideo; rasio: Rasio; fps: number; tampilan?: Tampilan; gayaKonten?: string;
+    gaya: GayaVideo; rasio: Rasio; fps: number; tampilan?: Tampilan; gayaKonten?: string; menggambar?: boolean;
     caption: { aktif: boolean; gaya: 'sorot' | 'pop' | 'bersih'; posisi: 'bawah' | 'tengah' };
     tema: TemaP; adegan: AdeganP[];
     suara: { mesin: 'otomatis' | 'voicestudio' | 'piper' | 'tanpa'; suara?: string; kecepatan: number };
@@ -259,6 +280,7 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
         p.musikKueri = teks(j?.musik, 60) || 'upbeat background';
         p.akhir = { teks: teks(j?.akhir, 60) || teks(k.ajakan, 60) || 'Simpan & ikuti untuk tips berikutnya' };
         p.status = 'siap'; p.diubah = Date.now(); simpan();
+        if (p.gaya === 'animasi' && adaKulit(p.tampilan)) await gambarIlustrasi(p, c, k).catch((e) => console.warn('[Studio video] ilustrasi:', e?.message || e));
         // Gambar & musik saran: dicari di Openverse lalu disalin ke folder konten (boleh gagal, bisa diganti di editor).
         const folder = folderKonten(c, k);
         for (const a of p.adegan) {
@@ -279,6 +301,33 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
         } catch (e: any) { console.warn('[Studio video] musik saran:', e?.message || e); }
     }
 
+    /** AI (Claude bila ada) menggambar ilustrasi untuk adegan — satu panggilan untuk semua adegan yang dipilih. */
+    async function gambarIlustrasi(p: Proyek, c: Ctx, k: Konten, hanya?: string[]) {
+        const target = p.adegan.filter((a) => (hanya ? hanya.includes(a.id) : !a.ilustrasi));
+        if (!target.length) return 0;
+        p.menggambar = true; simpan();
+        try {
+            const raw = await d.kerjaSosmed(ID_PRODUKSI, `[${c.a.nama}] Menggambar ilustrasi video: ${k.judul}`, [
+                `Kamu ilustrator video penjelas (explainer). Gaya: ${NAMA_KULIT[p.tampilan || ''] || 'gambar 2D'}. Gambarkan satu ilustrasi untuk tiap adegan di bawah, sesuai isi narasinya.`,
+                `Topik video: ${k.judul}`,
+                'ADEGAN:', ...target.map((a) => `- id ${a.id} | teks layar: "${a.teksLayar}" | narasi: "${a.narasi}"`),
+                '', 'ATURAN GAMBAR:',
+                '- Kanvas 1000×1000 (x ke kanan, y ke bawah). Ilustrasi di tengah, rapi, mudah dikenali dalam 1 detik — benda/metafora konkret (grafik, dompet, koin, uang kertas, kalender, rumah, HP, orang sederhana, timbangan, panah, tanda tanya, dll.), bukan konsep abstrak.',
+                '- 5–12 elemen per adegan, digambar berurutan (urutan array = urutan digambar). Bentuk: {"b":"lingkaran","x","y","r"}, {"b":"kotak","x","y","w","h","r"}, {"b":"garis"|"panah","x","y","x2","y2"}, {"b":"teks","x","y","teks","ukuran"} (label ≤ 3 kata, jangan mengulang teks layar), {"b":"path","d":"M… L… Q… C… A… Z"} untuk bentuk bebas (hanya angka & perintah SVG).',
+                '- Warna "isi" & "garis": pakai kunci palet: utama, kedua, aksen, gelap, terang, hijau, merah, kulit (warna asli diatur gaya). Tanpa isi → hanya garis.',
+                '- Gerak: "masuk": gambar (digambar garisnya) | pop | geser | naik | tumbuh | pudar; "mulai": 0–0.8 (bagian adegan saat elemen muncul, naik bertahap); "lalu" (opsional, maks 2 elemen): goyang | denyut | putar | melayang.',
+                '- Angka di label hanya yang disebut di narasi. Jangan menggambar logo merek atau wajah orang nyata.',
+                'Jawab JSON saja: {"adegan":[{"id":"…","ilustrasi":{"elemen":[{"b":"kotak","x":150,"y":200,"w":700,"h":500,"r":30,"isi":"terang","garis":"gelap","masuk":"gambar","mulai":0}]}}]}'
+            ].join('\n'), `Ilustrasi ${target.length} adegan`);
+            const j = bacaJson(raw); let n = 0;
+            for (const x of Array.isArray(j?.adegan) ? j.adegan : []) {
+                const a = p.adegan.find((y) => y.id === String(x?.id)); const il = bersihIlustrasi(x?.ilustrasi);
+                if (a && il) { a.ilustrasi = il; n++; }
+            }
+            p.diubah = Date.now(); return n;
+        } finally { p.menggambar = false; simpan(); }
+    }
+
     /* ── Resolusi media untuk pratinjau (URL relatif server) & pekerja (absolut) ── */
     function url(ref: string | undefined, dasar = ''): string {
         if (!ref) return '';
@@ -292,7 +341,7 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
         return {
             judul: p.judul, gaya: p.gaya, rasio: p.rasio, fps: p.fps, caption: p.caption, tampilan: p.tampilan || 'standar', bisu: p.gaya === 'animasi' && p.suara.mesin === 'tanpa', rekamanBisu: p.gaya === 'wajah' && p.suaraRekaman === 'ai',
             tema: { latar: p.tema.latar, latar2: p.tema.latar2, teks: p.tema.teks, aksen: p.tema.aksen, fontNama: p.tema.font, fontUrl: `${dasar}/api/kantor/studio-video/fonta/${p.tema.font}.ttf` },
-            adegan: p.adegan.map((a) => ({ id: a.id, narasi: a.narasi, teksLayar: a.teksLayar, ikon: a.ikon, sorot: a.sorot, sfx: a.sfx, visual: a.visual || null, gambar: a.gambar.map((g) => ({ id: g.id, posisi: g.posisi, mulai: g.mulai, durasi: g.durasi, media: { url: url(g.media.ref, dasar), kredit: g.media.kredit, lisensi: g.media.lisensi } })).filter((g) => g.media.url) })),
+            adegan: p.adegan.map((a) => ({ id: a.id, narasi: a.narasi, teksLayar: a.teksLayar, ikon: a.ikon, sorot: a.sorot, sfx: a.sfx, visual: a.visual || null, ilustrasi: a.ilustrasi || null, gambar: a.gambar.map((g) => ({ id: g.id, posisi: g.posisi, mulai: g.mulai, durasi: g.durasi, media: { url: url(g.media.ref, dasar), kredit: g.media.kredit, lisensi: g.media.lisensi } })).filter((g) => g.media.url) })),
             waktu: m?.waktu || null, kata: m?.kata || null,
             rekaman: p.rekaman ? { url: url(p.rekaman.ref, dasar) } : null,
             musik: p.musik ? { url: url(p.musik.ref, dasar), volume: p.musik.volume, kredit: p.musik.kredit, lisensi: p.musik.lisensi } : null,
@@ -331,7 +380,7 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
                     if (ref.startsWith('berkas:')) { try { berkas.lokasi(ref.slice(7)); } catch { return null; } }
                     return { id: String(g.id || gid()), media: { ...(g0?.media || { ref }), ref }, posisi: ['penuh', 'popup', 'bagi', 'latar'].includes(g.posisi) ? g.posisi : 'popup', mulai: angka(g.mulai, 0, 60, 0), durasi: angka(g.durasi, 0.3, 60, 2) };
                 }).filter(Boolean) as GambarP[];
-                baru.push({ id: asal ? asal.id : gid(), narasi, teksLayar: teks(x.teksLayar, 80), ikon: x.ikon ? teks(x.ikon, 8) : undefined, visual: bersihVisual(x.visual, narasi) || undefined, gambar, sfx: SFX_DAFTAR.includes(x.sfx) ? x.sfx : undefined, sorot: (Array.isArray(x.sorot) ? x.sorot : []).map((s: any) => teks(s, 30)).filter(Boolean).slice(0, 4) });
+                baru.push({ id: asal ? asal.id : gid(), narasi, teksLayar: teks(x.teksLayar, 80), ikon: x.ikon ? teks(x.ikon, 8) : undefined, visual: bersihVisual(x.visual, narasi) || undefined, ilustrasi: x.ilustrasi === null ? undefined : bersihIlustrasi(x.ilustrasi) || asal?.ilustrasi, gambar, sfx: SFX_DAFTAR.includes(x.sfx) ? x.sfx : undefined, sorot: (Array.isArray(x.sorot) ? x.sorot : []).map((s: any) => teks(s, 30)).filter(Boolean).slice(0, 4) });
             }
             if (!baru.length) throw new Error('Minimal satu adegan.');
             // Narasi berubah → waktu suara lama tidak berlaku lagi.
@@ -377,7 +426,24 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
             .catch((e: any) => { p.status = 'gagal'; p.galat = String(e?.message || e).slice(0, 200); simpan(); });
         return { proyek: infoProyek(p) };
     }));
-    app.post('/api/kantor/studio-video/:id/ubah', requireToken, r((req) => { const p = cariP(String(req.params.id)); terapkan(p, req.body || {}); simpan(); return { proyek: infoProyek(p) }; }));
+    const latarGambar = (p: Proyek, hanya?: string[]) => {
+        if (p.menggambar) throw new Error('Ilustrasi sedang digambar. Tunggu sebentar.');
+        const c = d.ctx(p.akun), k = c.s.cari(p.kontenId);
+        gambarIlustrasi(p, c, k, hanya).catch((e) => { console.warn('[Studio video] ilustrasi:', e?.message || e); p.menggambar = false; simpan(); });
+    };
+    app.post('/api/kantor/studio-video/:id/ubah', requireToken, r((req) => {
+        const p = cariP(String(req.params.id)); terapkan(p, req.body || {}); simpan();
+        // Pindah ke gaya gambar 2D & masih ada adegan tanpa ilustrasi → AI langsung menggambar.
+        if (p.gaya === 'animasi' && adaKulit(p.tampilan) && !p.menggambar && p.adegan.some((a) => !a.ilustrasi)) try { latarGambar(p); } catch { /* sedang jalan */ }
+        return { proyek: infoProyek(p) };
+    }));
+    /** Gambar (ulang) ilustrasi: semua adegan, atau adegan tertentu. */
+    app.post('/api/kantor/studio-video/:id/ilustrasi', requireToken, r((req) => {
+        const p = cariP(String(req.params.id));
+        if (!adaKulit(p.tampilan) || p.gaya !== 'animasi') throw new Error('Pilih gaya gambar (mis. Whiteboard) dulu.');
+        const hanya = Array.isArray(req.body?.adegan) ? req.body.adegan.map(String).slice(0, 60) : p.adegan.map((a) => a.id);
+        latarGambar(p, hanya); return { proyek: infoProyek(p) };
+    }));
     app.post('/api/kantor/studio-video/:id/hapus', requireToken, r((req) => { const p = cariP(String(req.params.id)); if (p.render?.status === 'jalan') throw new Error('Video ini sedang dirender. Batalkan dulu.'); st.proyek = st.proyek.filter((x) => x.id !== p.id); simpan(); return {}; }));
     app.get('/api/kantor/studio-video/cari-gambar', requireToken, r(async (req) => ({ hasil: await cariGambarOpenverse(teks(req.query.q, 80) || 'business') })));
     app.get('/api/kantor/studio-video/cari-musik', requireToken, r(async (req) => ({ hasil: await cariMusikOpenverse(teks(req.query.q, 80) || 'upbeat') })));

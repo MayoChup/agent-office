@@ -4844,3 +4844,5 @@ body.no-office #phaser-container { visibility: hidden; }
 .sv-visual { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--line-strong); }
 .sv-visual-isi { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .sv-visual-isi .lebar { grid-column: 1 / -1; }
+.sv-gambar-ai { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-radius: 10px; background: rgba(77, 141, 255, 0.08); border: 1px solid rgba(77, 141, 255, 0.25); font-size: 13px; }
+.sv-gambar-ai > span { flex: 1 1 240px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

@@ -5,6 +5,7 @@ import { useInterval } from '../../kantor/aktif';
 import { Ikon } from '../../components/Ikon';
 import { konfirmasi } from '../../components/Konfirmasi';
 import { FormBuat, Thumb, unggahBerkas, type DataGudang } from './Studio';
+import { KULIT } from '@agent-office/studio-video/src/kulit';
 import { agenDiSini, bisaRakit, dengarRakit, idPerangkat, namaPerangkat, pantauRakit, statusRakit } from './rakit';
 
 /**
@@ -16,12 +17,12 @@ const Pratinjau = lazy(() => import('./PratinjauVideo'));
 type Posisi = 'penuh' | 'popup' | 'bagi' | 'latar';
 interface MediaRef { ref: string; kredit?: string; lisensi?: string; judul?: string }
 interface Gambar { id: string; media: MediaRef; posisi: Posisi; mulai: number; durasi: number }
-interface Adegan { id: string; narasi: string; teksLayar: string; ikon?: string; gambar: Gambar[]; sfx?: string; sorot?: string[]; visual?: any }
+interface Adegan { id: string; narasi: string; teksLayar: string; ikon?: string; gambar: Gambar[]; sfx?: string; sorot?: string[]; visual?: any; ilustrasi?: any }
 interface Render { id: string; status: 'antre' | 'jalan' | 'selesai' | 'gagal' | 'batal'; pilih: string; pekerja?: string; persen: number; langkah: string; log: string[]; galat?: string; hasil?: string; selesai?: number; cara?: 'agen' | 'browser'; tahap?: 'bahan' | 'rakit'; browser?: string; perangkat?: string }
-type Tampilan = 'standar' | 'kinetik' | 'motion2d' | 'papantulis' | 'kolase';
+type Tampilan = string;
 interface GayaK { id: string; nama: string; jenis: string; deskripsi: string }
 interface Proyek {
-    id: string; kontenId: string; judul: string; status: 'menyusun' | 'siap' | 'gagal'; galat?: string; gaya: 'animasi' | 'wajah'; tampilan?: Tampilan; gayaKonten?: string; rasio: '9:16' | '16:9' | '4:5' | '1:1'; fps: number;
+    id: string; kontenId: string; judul: string; status: 'menyusun' | 'siap' | 'gagal'; galat?: string; gaya: 'animasi' | 'wajah'; tampilan?: Tampilan; gayaKonten?: string; menggambar?: boolean; rasio: '9:16' | '16:9' | '4:5' | '1:1'; fps: number;
     caption: { aktif: boolean; gaya: 'sorot' | 'pop' | 'bersih'; posisi: 'bawah' | 'tengah' };
     tema: { latar: string; latar2: string; teks: string; aksen: string; font: string }; adegan: Adegan[];
     suara: { mesin: 'otomatis' | 'voicestudio' | 'piper' | 'tanpa'; kecepatan: number }; rekaman?: MediaRef | null; potongJeda: boolean; suaraRekaman?: 'asli' | 'ai';
@@ -31,7 +32,8 @@ interface Proyek {
 export interface PekerjaInfo { id: string; nama: string; os: string; vps: boolean; online: boolean; sibuk: string; alat: Record<string, any>; versi: string; terakhir: number }
 interface DataSV { proyek: Proyek[]; pekerja: PekerjaInfo[]; sfx: string[]; font: string[]; gayaKonten?: GayaK[] }
 const TAMPILAN_ID: Tampilan[] = ['standar', 'kinetik', 'motion2d', 'papantulis', 'kolase'];
-const FONT_TAMPILAN: Partial<Record<Tampilan, string>> = { kinetik: 'ArchivoBlack', papantulis: 'Caveat', kolase: 'Syne', motion2d: 'Outfit' };
+const FONT_TAMPILAN: Partial<Record<string, string>> = { kinetik: 'ArchivoBlack', papantulis: 'Caveat', kolase: 'Syne', motion2d: 'Outfit', ...Object.fromEntries(Object.values(KULIT).map((k) => [k.id, k.font])) };
+const DAFTAR_KULIT = Object.values(KULIT);
 /** Sama dengan server: gaya konten → gaya video. */
 function dariGaya(id: string): { gaya: 'animasi' | 'wajah'; tampilan: Tampilan } { return id === 'real' ? { gaya: 'wajah', tampilan: 'standar' } : { gaya: 'animasi', tampilan: (TAMPILAN_ID as string[]).includes(id) ? (id as Tampilan) : 'standar' }; }
 
@@ -57,7 +59,7 @@ function propsAbsolut(p: any) {
 export function StudioVideo({ akun, k, kabar, muat }: { akun: string; k: { id: string; judul: string; format: string; gayaId?: string }; kabar: (m: string) => void; muat: () => void }) {
     const d = useApi<DataSV>(`${API}?${q(akun)}&konten=${encodeURIComponent(k.id)}`, 60_000);
     const p = d.data?.proyek[0];
-    const jalan = !!p && (p.status === 'menyusun' || (!!p.render && ['antre', 'jalan'].includes(p.render.status)));
+    const jalan = !!p && (p.status === 'menyusun' || !!p.menggambar || (!!p.render && ['antre', 'jalan'].includes(p.render.status)));
     useInterval(() => d.reload(), jalan ? 4000 : null);
     const [selesaiTerakhir, setSelesai] = useState('');
     useEffect(() => { if (p?.render?.status === 'selesai' && p.render.id !== selesaiTerakhir) { if (selesaiTerakhir) muat(); setSelesai(p.render.id); } }, [p?.render?.status, p?.render?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -134,7 +136,7 @@ function Editor({ akun, p, data, kabar, muat, k }: { akun: string; p: Proyek; da
             waktu: narasiSama ? s.waktu : null, kata: narasiSama ? s.kata : null,
             adegan: draf.adegan.map((a) => {
                 const g0 = lama.get(a.id);
-                return { id: a.id, narasi: a.narasi, teksLayar: a.teksLayar, ikon: a.ikon, sorot: a.sorot, sfx: a.sfx, visual: a.visual || null, gambar: a.gambar.map((g) => ({ id: g.id, posisi: g.posisi, mulai: g.mulai, durasi: g.durasi, media: { url: urlGambar.get(g.id) || '', kredit: g.media.kredit, lisensi: g.media.lisensi } })).filter((g) => g.media.url || g0) };
+                return { id: a.id, narasi: a.narasi, teksLayar: a.teksLayar, ikon: a.ikon, sorot: a.sorot, sfx: a.sfx, visual: a.visual || null, ilustrasi: a.ilustrasi || null, gambar: a.gambar.map((g) => ({ id: g.id, posisi: g.posisi, mulai: g.mulai, durasi: g.durasi, media: { url: urlGambar.get(g.id) || '', kredit: g.media.kredit, lisensi: g.media.lisensi } })).filter((g) => g.media.url || g0) };
             })
         };
     }, [p.props, draf, urlGambar]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -166,9 +168,14 @@ function Editor({ akun, p, data, kabar, muat, k }: { akun: string; p: Proyek; da
                 </div>
                 <div className="sv-kanan">
                     <div className="sv-atur">
-                        <label>Gaya video<select value={draf.gayaKonten || (draf.gaya === 'wajah' ? 'real' : '')} onChange={(e) => { const id = e.target.value, x = dariGaya(id), font = FONT_TAMPILAN[x.tampilan]; set({ gayaKonten: id || undefined, gaya: x.gaya, tampilan: x.tampilan, tema: font && data.font.includes(font) ? { ...draf.tema, font } : draf.tema }); }}>
-                            <option value="">Animasi standar</option>
-                            {(data.gayaKonten || []).map((g) => <option key={g.id} value={g.id}>{g.id === 'real' ? 'Wajah + animasi (Real)' : g.nama}</option>)}
+                        <label>Gaya video<select value={draf.gaya === 'animasi' && KULIT[draf.tampilan as keyof typeof KULIT] ? `kulit:${draf.tampilan}` : draf.gayaKonten || (draf.gaya === 'wajah' ? 'real' : '')} onChange={(e) => {
+                            const val = e.target.value;
+                            if (val.startsWith('kulit:')) { const id = val.slice(6), font = FONT_TAMPILAN[id]; set({ gaya: 'animasi', tampilan: id, tema: font && data.font.includes(font) ? { ...draf.tema, font } : draf.tema }); return; }
+                            const x = dariGaya(val), font = FONT_TAMPILAN[x.tampilan]; set({ gayaKonten: val || undefined, gaya: x.gaya, tampilan: x.tampilan, tema: font && data.font.includes(font) ? { ...draf.tema, font } : draf.tema });
+                        }}>
+                            <optgroup label="Gaya gambar (digambar AI per adegan)">{DAFTAR_KULIT.map((g) => <option key={g.id} value={`kulit:${g.id}`}>{g.nama}</option>)}</optgroup>
+                            <optgroup label="Gaya teks & bentuk"><option value="">Animasi standar</option>
+                            {(data.gayaKonten || []).map((g) => <option key={g.id} value={g.id}>{g.id === 'real' ? 'Wajah + animasi (Real)' : g.nama}</option>)}</optgroup>
                         </select></label>
                         <label>Ukuran<select value={draf.rasio} onChange={(e) => set({ rasio: e.target.value as any })}>{RASIO.map((x) => <option key={x}>{x}</option>)}</select></label>
                         <label>Subtitle<select value={draf.caption.aktif ? draf.caption.gaya : 'mati'} onChange={(e) => set({ caption: e.target.value === 'mati' ? { ...draf.caption, aktif: false } : { ...draf.caption, aktif: true, gaya: e.target.value as any } })}><option value="sorot">Sorot kata</option><option value="pop">Muncul per kata</option><option value="bersih">Bersih</option><option value="mati">Tanpa subtitle</option></select></label>
@@ -180,6 +187,10 @@ function Editor({ akun, p, data, kabar, muat, k }: { akun: string; p: Proyek; da
                         <label>Font<select value={draf.tema.font} onChange={(e) => set({ tema: { ...draf.tema, font: e.target.value } })}>{(data.font.length ? data.font : [draf.tema.font]).map((f) => <option key={f}>{f}</option>)}</select></label>
                         <div className="sv-warna">{([['latar', 'Latar'], ['latar2', 'Latar 2'], ['teks', 'Teks'], ['aksen', 'Sorotan']] as const).map(([kk, l]) => <label key={kk} title={l}><input type="color" value={draf.tema[kk]} onChange={(e) => set({ tema: { ...draf.tema, [kk]: e.target.value } })} /><small>{l}</small></label>)}</div>
                     </div>
+                    {draf.gaya === 'animasi' && KULIT[draf.tampilan as keyof typeof KULIT] && <div className="sv-gambar-ai">
+                        <span>{p.menggambar ? <><span className="sv-titik" /> AI sedang menggambar ilustrasi tiap adegan…</> : <><b>{KULIT[draf.tampilan as keyof typeof KULIT].nama}</b> · {KULIT[draf.tampilan as keyof typeof KULIT].ket}. {draf.adegan.filter((a) => a.ilustrasi).length}/{draf.adegan.length} adegan sudah bergambar{ubah ? ' — simpan dulu supaya AI menggambar' : ''}.</>}</span>
+                        <button className="btn small" disabled={!!p.menggambar || ubah} onClick={async () => { if (await konfirmasi('Gambar ulang ilustrasi semua adegan? (memakai 1 tugas Claude)')) aksi(apiPost(`${API}/${p.id}/ilustrasi`, {}), 'AI menggambar ulang ilustrasi.'); }}>Gambar ulang semua</button>
+                    </div>}
                     {((draf.gaya === 'animasi' && draf.suara.mesin !== 'tanpa' && draf.suara.mesin !== 'piper') || (draf.gaya === 'wajah' && draf.suaraRekaman === 'ai')) && <small className="sb-note">Suara AI terbaik dari VoiceStudio di laptop. Suara bawaannya (OmniVoice) hanya untuk non-komersial — kalau akun ini menghasilkan uang (endorse, jualan), pilih mesin suara lain di VoiceStudio.</small>}
                     {draf.gaya === 'animasi' && draf.suara.mesin === 'tanpa' && <small className="sb-note">Tanpa suara: narasi tampil sebagai teks di layar, lama tiap adegan mengikuti waktu baca, subtitle dimatikan.</small>}
                     {draf.gaya === 'wajah' && <Rekaman akun={akun} p={draf} pekerja={data.pekerja} kabar={kabar} muat={muat} setPotong={(v) => set({ potongJeda: v })} />}
@@ -220,6 +231,7 @@ function Editor({ akun, p, data, kabar, muat, k }: { akun: string; p: Proyek; da
                                             <button className="btn small" disabled={i === 0} onClick={() => geser(i, -1)}>↑ Naik</button>
                                             <button className="btn small" disabled={i === draf.adegan.length - 1} onClick={() => geser(i, 1)}>↓ Turun</button>
                                             <button className="btn small" onClick={() => tambahAdegan(i)}>+ Adegan setelahnya</button>
+                                            {draf.gaya === 'animasi' && KULIT[draf.tampilan as keyof typeof KULIT] && <button className="btn small" disabled={!!p.menggambar || ubah || a.id.startsWith('baru-')} onClick={() => aksi(apiPost(`${API}/${p.id}/ilustrasi`, { adegan: [a.id] }), 'AI menggambar ulang adegan ini.')}>{a.ilustrasi ? 'Gambar ulang' : 'Gambar'}</button>}
                                             <button className="btn small sv-hapus" disabled={draf.adegan.length <= 1} onClick={() => set({ adegan: draf.adegan.filter((x) => x.id !== a.id) })}>Hapus adegan</button>
                                         </div>
                                     </div>}
