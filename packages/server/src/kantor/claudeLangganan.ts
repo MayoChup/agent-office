@@ -95,7 +95,9 @@ export class ClaudeLangganan {
             'Kalau tugas butuh aksi (mengirim berkas, mengubah jadwal, mencatat transaksi), jelaskan hasil analisismu lalu tulis langkah yang perlu dijalankan; anggota tim akan mengerjakannya.'
         ].filter(Boolean).join('\n\n');
         const args = ['-p', 'Kerjakan tugas yang diberikan lewat masukan (stdin) di bawah ini. Jawab langsung hasilnya.', '--output-format', 'json', '--permission-mode', 'dontAsk', '--allowedTools', 'Read,Grep,Glob,WebSearch,WebFetch',
-            '--max-budget-usd', batas.toFixed(2), '--append-system-prompt', sistem];
+            '--max-budget-usd', batas.toFixed(2), '--append-system-prompt', sistem,
+            // Abaikan semua server MCP dari pengaturan Claude di VPS (tidak dibutuhkan kantor; bisa gagal login OAuth & memperlambat).
+            '--strict-mcp-config'];
         if (this.env.KANTOR_CLAUDE_MODEL) args.push('--model', this.env.KANTOR_CLAUDE_MODEL);
         const keluar = await new Promise<{ code: number | null; out: string; err: string }>((ok) => {
             const p = spawn(bin, args, { cwd: this.kerja, env: { PATH: process.env.PATH || '', HOME: os.homedir(), LANG: 'C.UTF-8' }, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -113,7 +115,9 @@ export class ClaudeLangganan {
         const teks = String(j?.result ?? '').trim();
         const galat = j?.is_error || keluar.code !== 0 || !teks;
         if (galat) {
-            const pesan = (teks || keluar.err || keluar.out || 'tidak ada jawaban').replace(/\s+/g, ' ').slice(0, 300);
+            // Baris peringatan (mis. [mcp-sdk] …) bukan penyebab — ambil baris galat yang sebenarnya.
+            const err = keluar.err.split('\n').filter((l) => l.trim() && !/^\s*\[(mcp|mcp-sdk|warn|debug)/i.test(l) && !/SEP-\d+/.test(l)).join(' ');
+            const pesan = (teks || err || keluar.out || `berhenti tanpa jawaban (kode ${keluar.code})`).replace(/\s+/g, ' ').slice(0, 300);
             if (/login|log in|authenticat|api key|credential|unauthori|401|oauth/i.test(pesan)) this.c.butuhLoginAt = Date.now();
             if (/usage limit|limit reached|rate limit|too many|429|resets?\b|batas/i.test(pesan)) {
                 // Kena limit langganan → istirahat sampai jam reset (kalau tertulis sebagai epoch), selain itu 1 jam.
