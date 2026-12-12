@@ -276,7 +276,7 @@ export function pasangBrowserIdle(d: DepsBrowserIdle) {
         // ±6 gambar/detik, hanya selama ada yang menonton. Gambar yang sama persis tidak dikirim ulang.
         const r = spawn(alat.ffmpeg, ['-loglevel', 'error', '-f', 'x11grab', '-draw_mouse', '0', '-framerate', '6', '-video_size', `${u.w}x${u.h}`, '-i', `${tampilan}+0,0`, '-c:v', 'mjpeg', '-q:v', '7', '-f', 'image2pipe', 'pipe:1'], { stdio: ['ignore', 'pipe', 'ignore'] });
         rekam = r;
-        let sisa = Buffer.alloc(0);
+        let sisa: Buffer = Buffer.alloc(0);
         r.stdout!.on('data', (x: Buffer) => {
             sisa = sisa.length ? Buffer.concat([sisa, x]) : x;
             for (;;) {
