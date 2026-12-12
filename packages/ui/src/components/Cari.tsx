@@ -9,7 +9,7 @@ import { Ikon } from './Ikon';
 
 /** Pencarian global (Ctrl/⌘K atau ikon cari): menu, chat, saham, catatan, berkas — satu kotak. */
 type Hasil = { jenis: 'Menu' | 'Chat' | 'Saham' | 'Catatan' | 'Berkas' | 'Ingatan tim'; judul: string; sub?: string; ikon: string; buka: () => void };
-const MENU: Array<[string, string, string]> = [['home', 'Beranda', '🏠'], ['obrolan', 'Chat', '💬'], ['kr', 'Knowledge Reels', '🧠'], ['keuangan', 'Keuangan', '💰'], ['trading', 'Trading', '📈'], ['sosmed', 'Konten', '🎬'], ['catatan', 'Catatan', '📓'], ['berkas', 'Berkas', '☁'], ['tugas', 'Tugas', '📋'], ['jadwal', 'Jadwal', '📅'], ['kantor', 'Kantor', '🏢']];
+const MENU: Array<[string, string, string]> = [['home', 'Beranda', '🏠'], ['obrolan', 'Chat', '💬'], ['kr', 'Knowledge Reels', '🧠'], ['keuangan', 'Keuangan', '💰'], ['trading', 'Trading', '📈'], ['sosmed', 'Konten', '🎬'], ['catatan', 'Catatan', '📓'], ['berkas', 'Berkas', '☁'], ['tugas', 'Tugas', '📋'], ['jadwal', 'Jadwal', '📅'], ['browser', 'Browser Idle', '🌐'], ['kantor', 'Kantor', '🏢']];
 const ke = (page: string) => eventBus.dispatchEvent(new CustomEvent('go-page', { detail: { page } }));
 
 export function TombolCari() {

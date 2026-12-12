@@ -1,6 +1,7 @@
 import { Worker } from 'worker_threads';
 import crypto from 'crypto';
 import { ClaudeLangganan } from './kantor/claudeLangganan';
+import { pasangBrowserIdle } from './kantor/browserIdle';
 import { bacaSaluran, simpanSaluran, kabarAntre, ambilAntre, pengamatCron } from './kantor/pusatKabar';
 import ATUR_CRON_LOKAL from './kantor/skrip/atur-cron-lokal.sh';
 import { teksAturan } from './kantor/presetAi';
@@ -636,6 +637,7 @@ const papan = new Papan(config.dataDir);
 papan.namaAi = (id) => roster().find((a) => a.id === id)?.nama;
 const percakapan = new Percakapan(config.dataDir, config.hermesBin, config.ownerName, roster, () => OfficeRoom.sharedLlm(), kuotaBerat);
 // Otak berat dari langganan Claude Pak Rico (claude -p resmi, Pak Rico login sendiri di VPS). Hanya untuk tugas berat.
+pasangBrowserIdle({ app, requireToken, dataDir: config.dataDir });
 const claudeLangganan = new ClaudeLangganan(config.dataDir, config.hermesHome);
 percakapan.claude = claudeLangganan;
 app.get('/api/kantor/claude-langganan', requireToken, (_req, res) => { res.json({ ok: true, ...claudeLangganan.status() }); });

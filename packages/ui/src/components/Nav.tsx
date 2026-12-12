@@ -6,7 +6,7 @@ import { useSubNavState } from '../kantor/subnav';
 import { eventBus } from '../events';
 
 import { Ikon } from './Ikon';
-export type PageKey = 'home' | 'kantor' | 'crm' | 'keuangan' | 'trading' | 'sosmed' | 'tugas' | 'jadwal' | 'obrolan' | 'catatan' | 'berkas' | 'kr';
+export type PageKey = 'home' | 'kantor' | 'crm' | 'keuangan' | 'trading' | 'sosmed' | 'tugas' | 'jadwal' | 'obrolan' | 'catatan' | 'berkas' | 'kr' | 'browser';
 export type SidePanel = 'org' | 'activity' | 'papan' | null;
 export type KunciPanel = 'org' | 'activity' | 'papan';
 const PANEL = new Set(['org', 'activity', 'papan']);
@@ -27,6 +27,7 @@ const ALL: Array<{ key: PageKey | KunciPanel; ico: string; label: string; ket?: 
     { key: 'berkas', ico: '☁️', label: 'Berkas', ket: 'Cloud pribadi 5 GB' },
     { key: 'tugas', ico: '📋', label: 'Tugas', ket: 'Pekerjaan tim' },
     { key: 'jadwal', ico: '📅', label: 'Jadwal', ket: 'Kalender & pengingat' },
+    { key: 'browser', ico: '🌐', label: 'Browser Idle', ket: 'Tab yang tetap jalan di server' },
     { key: 'kantor', ico: '🏢', label: 'Kantor', ket: 'Kantor 2D, papan kerja AI' },
     { key: 'papan', ico: '🗂️', label: 'Papan kerja' },
     { key: 'org', ico: '🧭', label: 'Bagan' },
@@ -102,7 +103,7 @@ export function Nav({ page, panel, onGo, hidup = [] }: { page: PageKey; panel: S
                     </button>
                 ); })}
                 <button className={`dock-btn ${!BAWAH.includes(page as any) ? 'active' : ''}`} onClick={() => setLaci(true)}>
-                    <span className="ico"><Ikon e="☰" /></span><span className="dock-lbl">{!BAWAH.includes(page as any) ? (ALL.find((x) => x.key === page)?.label || 'Menu') : 'Menu'}</span>
+                    <span className="ico"><Ikon e="☰" /></span><span className="dock-lbl">{!BAWAH.includes(page as any) ? (page === 'browser' ? 'Browser' : ALL.find((x) => x.key === page)?.label || 'Menu') : 'Menu'}</span>
                 </button>
             </nav>
 

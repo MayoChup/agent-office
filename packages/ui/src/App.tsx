@@ -29,12 +29,13 @@ import { Pengaman } from './components/Pengaman';
 import { SchedulePage } from './pages/SchedulePage';
 import { SosmedPage } from './pages/SosmedPage';
 import { KnowledgeReelsPage } from './pages/kr/KnowledgeReels';
+import { BrowserIdlePage } from './pages/BrowserIdlePage';
 import { AktifCtx } from './kantor/aktif';
 
 const LS_PAGE = 'kantor:page';
 const MAKS_HIDUP = 4; // halaman yang tetap hidup di belakang layar (paling lama tidak dibuka ditutup otomatis)
-const JUDUL_HAL: Partial<Record<PageKey, string>> = { home: 'Beranda', crm: 'CRM', keuangan: 'Keuangan', trading: 'Trading', sosmed: 'Konten', tugas: 'Tugas', jadwal: 'Jadwal', obrolan: 'Chat', catatan: 'Catatan', berkas: 'Berkas', kr: 'Knowledge Reels' };
-const PAGES: PageKey[] = ['home', 'kantor', 'crm', 'keuangan', 'trading', 'sosmed', 'tugas', 'jadwal', 'obrolan', 'catatan', 'berkas', 'kr'];
+const JUDUL_HAL: Partial<Record<PageKey, string>> = { home: 'Beranda', crm: 'CRM', keuangan: 'Keuangan', trading: 'Trading', sosmed: 'Konten', tugas: 'Tugas', jadwal: 'Jadwal', obrolan: 'Chat', catatan: 'Catatan', berkas: 'Berkas', kr: 'Knowledge Reels', browser: 'Browser Idle' };
+const PAGES: PageKey[] = ['home', 'kantor', 'crm', 'keuangan', 'trading', 'sosmed', 'tugas', 'jadwal', 'obrolan', 'catatan', 'berkas', 'kr', 'browser'];
 
 function initialPage(): PageKey {
     const h = location.hash.replace('#', '') as PageKey;
@@ -156,6 +157,7 @@ export function App() {
                         {k === 'catatan' && <CatatanPage />}
                         {k === 'berkas' && <BerkasPage />}
                         {k === 'kr' && <KnowledgeReelsPage />}
+                        {k === 'browser' && <BrowserIdlePage />}
                         {k === 'tugas' && <TugasPage />}
                         {k === 'obrolan' && <ChatPage key={`chat-${prefillKe}`} prefill={prefill} />}
                       </Pengaman>

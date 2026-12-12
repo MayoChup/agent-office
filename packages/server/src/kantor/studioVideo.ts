@@ -9,6 +9,7 @@
  * Pekerja (Agen Studio) memanggil /api/kantor/studio-agen/* dengan header "X-Agen: <token>" (didapat saat menyambung
  * dengan kode 6 angka dari halaman Konten). Token disimpan sebagai hash; tidak pernah ditampilkan lagi.
  */
+import { mulaiBerat, selesaiBerat } from './bebanBerat';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -800,9 +801,10 @@ export function pasangStudioVideo(d: DepsStudioVideo) {
         }
         console.log('[Studio video] menjalankan pekerja VPS');
         anak = spawn(process.execPath, [path.join(dirVps, 'agen.js'), 'jalan', '--server', `http://127.0.0.1:${d.portLokal}`, '--token', tokenVps, '--sekali', '--vps'], { cwd: dirVps, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, AGEN_DIR: path.join(d.dataDir, 'agen-vps-kerja') } });
+        mulaiBerat('render-vps');
         anak.stdout?.on('data', (x) => process.stdout.write(`[Agen VPS] ${x}`));
         anak.stderr?.on('data', (x) => process.stderr.write(`[Agen VPS] ${x}`));
-        anak.on('exit', (kode) => { console.log(`[Studio video] pekerja VPS berhenti (${kode})`); anak = null; if (vps) vps.terakhir = 0; });
+        anak.on('exit', (kode) => { console.log(`[Studio video] pekerja VPS berhenti (${kode})`); anak = null; selesaiBerat('render-vps'); if (vps) vps.terakhir = 0; });
     }
     setInterval(() => { cekVps().catch(() => {}); }, 30_000).unref();
     /* ── Tugas lain (riset) ── */
