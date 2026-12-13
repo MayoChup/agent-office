@@ -8,8 +8,12 @@ interface Info {
     status: 'tutup' | 'menyiapkan' | 'mengunduh' | 'jalan' | 'mengalah' | 'galat';
     galat: string; persen: number; mode: string; url: string; ukuran: 'laptop' | 'hp'; jeda: boolean; terbuka: boolean;
     judul: string; lebar: number; tinggi: number; popup: boolean; ram: { chrome: number; bebas: number; total: number };
+    klik: { titik: Titik[]; menit: number; aktif: boolean; ukuran: 'laptop' | 'hp'; terakhir: number; berikutnya: number; catatan: string; jalan: boolean };
 }
 type Ev = Record<string, unknown>;
+interface Titik { x: number; y: number; jeda: number }
+const NOMOR = ['①', '②', '③', '④', '⑤'];
+const jam = (t: number) => (t ? new Date(t).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '–');
 
 const KET: Record<Info['status'], string> = {
     tutup: 'Tab tertutup', menyiapkan: 'Membuka Chrome di server…', mengunduh: 'Mengunduh Chrome ke server (sekali saja)…',
@@ -27,6 +31,9 @@ export function BrowserIdlePage() {
     const [pesan, setPesan] = useState('');
     const [ketik, setKetik] = useState('');
     const [sibuk, setSibuk] = useState(false);
+    const [pilih, setPilih] = useState(false);
+    const [draf, setDraf] = useState<Titik[]>([]);
+    const [menit, setMenit] = useState('');
     const layar = useRef<HTMLDivElement>(null);
     const antre = useRef<Ev[]>([]);
     const tekan = useRef(false);
@@ -84,6 +91,7 @@ export function BrowserIdlePage() {
     };
     const onDown = (e: React.PointerEvent) => {
         const p = posisi(e); if (!p) return;
+        if (pilih) { e.preventDefault(); setDraf((d) => (d.length >= 5 ? d : [...d, { ...p, jeda: 1 }])); return; } // mode atur titik: tidak diteruskan ke game
         e.preventDefault(); layar.current?.focus({ preventScroll: true });
         (e.target as Element).setPointerCapture?.(e.pointerId);
         tekan.current = true;
@@ -178,6 +186,10 @@ export function BrowserIdlePage() {
                                 : st === 'mengalah' ? <p>Server sedang merender video. Tab dibuka lagi otomatis setelah selesai.</p>
                                     : <p>{st ? KET[st] : ''}</p>}
                     </div>}
+                {gambar && jalan && (pilih ? draf : info?.klik.ukuran === info?.ukuran ? info?.klik.titik || [] : []).map((t, i) => (
+                    <span key={i} className={`bi-titik ${pilih ? 'baru' : ''}`} style={{ left: `${t.x * 100}%`, top: `${t.y * 100}%` }} aria-hidden="true">{i + 1}</span>
+                ))}
+                {pilih && <div className="bi-pilih-ket">Ketuk tempat yang mau diklik, berurutan ({draf.length}/5)</div>}
                 {info?.jeda && jalan && <div className="bi-jeda">Diistirahatkan. Tekan <b>Jalankan lagi</b> untuk melanjutkan game.</div>}
             </div>
 
@@ -193,10 +205,58 @@ export function BrowserIdlePage() {
                 </div>
             )}
 
+
+            {info && (
+                <section className="bi-klik" aria-label="Klik otomatis">
+                    <div className="bi-klik-h">
+                        <h3>Klik otomatis</h3>
+                        <span className={`bi-klik-st ${info.klik.aktif ? 'on' : ''}`}>
+                            {info.klik.jalan ? 'Sedang mengklik…' : info.klik.aktif ? `Aktif · tiap ${info.klik.menit} menit · berikutnya ${jam(info.klik.berikutnya)}` : 'Nonaktif'}
+                        </span>
+                    </div>
+                    {pilih ? (
+                        <>
+                            <p className="bi-klik-ket">Ketuk layar game di tempat yang mau diklik, urut dari klik pertama. Maksimal 5 titik. Ketukan ini tidak diteruskan ke game.</p>
+                            {draf.length > 0 && <ol className="bi-titik-daftar">{draf.map((t, i) => (
+                                <li key={i}><b>{NOMOR[i]}</b> Klik{i < draf.length - 1 && <>, lalu tunggu <input type="number" min={0.2} max={600} step={0.5} value={t.jeda} onChange={(e) => { const v = Number(e.target.value); setDraf((d) => d.map((x, j) => (j === i ? { ...x, jeda: v } : x))); }} aria-label={`Jeda setelah klik ${i + 1}, detik`} /> detik</>}
+                                    <button className="icon-btn" aria-label={`Hapus titik ${i + 1}`} onClick={() => setDraf((d) => d.filter((_, j) => j !== i))}>✕</button></li>
+                            ))}</ol>}
+                            <div className="bi-klik-tombol">
+                                <button className="btn primary" disabled={!draf.length || sibuk} onClick={async () => { await aksi('klik', { titik: draf }); setPilih(false); }}>Simpan {draf.length} titik</button>
+                                <button className="btn" onClick={() => { setPilih(false); setDraf([]); }}>Batal</button>
+                            </div>
+                        </>
+                    ) : (
+                        <>
+                            {info.klik.titik.length > 0 ? (
+                                <ol className="bi-titik-daftar">{info.klik.titik.map((t, i) => (
+                                    <li key={i}><b>{NOMOR[i]}</b> Klik{i < info.klik.titik.length - 1 ? `, lalu tunggu ${t.jeda} detik` : ''}</li>
+                                ))}</ol>
+                            ) : <p className="bi-klik-ket">Belum ada titik klik. Buka tab game dulu, lalu tekan <b>Atur titik klik</b>.</p>}
+                            {info.klik.titik.length > 0 && info.klik.ukuran !== info.ukuran && (
+                                <p className="bi-popup">Titik klik diatur untuk ukuran {info.klik.ukuran === 'hp' ? 'HP' : 'Laptop'}, sedangkan sekarang ukurannya {info.ukuran === 'hp' ? 'HP' : 'Laptop'}. Klik otomatis dilewati sampai ukurannya sama, atau atur ulang titiknya.</p>
+                            )}
+                            <div className="bi-klik-jadwal">
+                                <label htmlFor="bi-menit">Jalankan tiap</label>
+                                <input id="bi-menit" type="number" min={1} max={1440} step={1} value={menit !== '' ? menit : info.klik.menit}
+                                    onChange={(e) => setMenit(e.target.value)} onBlur={async () => { if (menit !== '' && Number(menit) !== info.klik.menit) await aksi('klik', { menit: Number(menit) }); setMenit(''); }} />
+                                <span>menit</span>
+                            </div>
+                            <div className="bi-klik-tombol">
+                                <button className="btn" disabled={!jalan || !!info.jeda} onClick={() => { setDraf([]); setPilih(true); layar.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}>{info.klik.titik.length ? 'Atur ulang titik' : 'Atur titik klik'}</button>
+                                <button className={`btn ${info.klik.aktif ? '' : 'primary'}`} disabled={!info.klik.titik.length} onPointerDown={(e) => e.preventDefault()} onClick={async () => { const m = menit; setMenit(''); await aksi('klik', m !== '' ? { menit: Number(m), aktif: !info.klik.aktif } : { aktif: !info.klik.aktif }); }}>{info.klik.aktif ? 'Matikan' : 'Aktifkan'}</button>
+                                <button className="btn" disabled={!info.klik.titik.length || !jalan || info.klik.jalan} onClick={() => aksi('klik/coba')}>Coba sekarang</button>
+                            </div>
+                            {info.klik.terakhir > 0 && <p className="bi-klik-ket">Terakhir jalan {jam(info.klik.terakhir)}: {info.klik.catatan}</p>}
+                        </>
+                    )}
+                </section>
+            )}
+
             <p className="bi-cat">
                 Login (termasuk Google) Bapak ketik sendiri di layar ini dan tersimpan di Chrome server. Kantor tidak mencatat ketikan.
                 Gambar layar hanya dikirim saat halaman ini dibuka. Saat ditutup, game tetap jalan di server.
-                Kalau server sedang merender video, tab diistirahatkan sebentar supaya RAM cukup.
+                Kalau server sedang merender video, tab diistirahatkan sebentar supaya RAM cukup. Klik otomatis memakai posisi di layar, jadi jangan geser halaman game setelah titiknya diatur.
             </p>
         </div>
     );

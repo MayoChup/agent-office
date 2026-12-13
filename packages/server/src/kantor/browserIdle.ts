@@ -30,7 +30,10 @@ const UKURAN: Record<Mode, Record<Ukuran, { w: number; h: number }>> = {
     layar: { laptop: { w: 1280, h: 900 }, hp: { w: 430, h: 900 } },
     cadangan: { laptop: { w: 1280, h: 800 }, hp: { w: 412, h: 860 } }
 };
-interface Simpan { terbuka: boolean; url: string; ukuran: Ukuran; jeda: boolean }
+interface TitikKlik { x: number; y: number; jeda: number }
+/** Klik otomatis: satu urutan (maks 5 titik) yang dijalankan tiap N menit, hanya selama tab berjalan. */
+interface AturKlik { titik: TitikKlik[]; menit: number; aktif: boolean; ukuran: Ukuran; terakhir: number; berikutnya: number; catatan: string }
+interface Simpan { terbuka: boolean; url: string; ukuran: Ukuran; jeda: boolean; klik?: AturKlik }
 type Status = 'tutup' | 'menyiapkan' | 'mengunduh' | 'jalan' | 'mengalah' | 'galat';
 interface Halaman { targetId: string; sesi: string; judul: string; url: string }
 
@@ -437,7 +440,8 @@ export function pasangBrowserIdle(d: DepsBrowserIdle) {
         return {
             status, galat, persen, mode, url: st.url, ukuran: st.ukuran, jeda: st.jeda, terbuka: st.terbuka, lebar: u.w, tinggi: u.h,
             judul: mode === 'layar' ? judul : aktif?.judul || halaman[0]?.judul || '', popup,
-            ram: { chrome: ramChrome(), bebas: ramBebas(), total: Math.round(os.totalmem() / 1048576) }
+            ram: { chrome: ramChrome(), bebas: ramBebas(), total: Math.round(os.totalmem() / 1048576) },
+            klik: { ...klikSt(), jalan: klikJalan }
         };
     };
 
@@ -518,6 +522,64 @@ export function pasangBrowserIdle(d: DepsBrowserIdle) {
     });
     /** Klik, gulir, dan ketikan dari aplikasi. Isinya tidak dicatat (bisa berisi kata sandi). */
     let antreXdo: Promise<unknown> = Promise.resolve();
+
+    /* ── Klik otomatis ── */
+    const klikSt = (): AturKlik => (st.klik ||= { titik: [], menit: 5, aktif: false, ukuran: st.ukuran, terakhir: 0, berikutnya: 0, catatan: '' });
+    let klikJalan = false;
+    async function klikDi(fx: number, fy: number) {
+        const u = ukuran(), x = Math.round(Math.max(0, Math.min(1, fx)) * (u.w - 1)), y = Math.round(Math.max(0, Math.min(1, fy)) * (u.h - 1));
+        if (mode === 'layar') {
+            const t = antreXdo.then(() => xd(['mousemove', String(x), String(y), 'click', '1'])); antreXdo = t.catch(() => {}); await t;
+        } else {
+            const h = aktif; if (!cdp || !h) throw new Error('Tab belum terbuka.');
+            await cdp.kirim('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, h.sesi);
+            await cdp.kirim('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 }, h.sesi);
+            await cdp.kirim('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 }, h.sesi);
+        }
+    }
+    /** Menjalankan urutan klik sekali. Berhenti di tengah kalau tab ditutup/dijeda. */
+    async function jalankanKlik(): Promise<string> {
+        const k = klikSt();
+        if (!k.titik.length) return 'Belum ada titik klik.';
+        if (status !== 'jalan' || !proses) return 'Dilewati: tab tidak sedang berjalan.';
+        if (st.jeda) return 'Dilewati: tab sedang diistirahatkan.';
+        if (k.ukuran !== st.ukuran) return `Dilewati: titik klik diatur untuk ukuran ${k.ukuran === 'hp' ? 'HP' : 'Laptop'}, sekarang ukuran ${st.ukuran === 'hp' ? 'HP' : 'Laptop'}.`;
+        if (klikJalan) return 'Urutan klik masih berjalan.';
+        klikJalan = true;
+        try {
+            for (let i = 0; i < k.titik.length; i++) {
+                if (status !== 'jalan' || st.jeda || !proses) return `Berhenti di klik ke-${i + 1}: tab tidak berjalan.`;
+                const t = k.titik[i];
+                await klikDi(t.x, t.y);
+                if (i < k.titik.length - 1) await tidur(Math.max(0.2, Math.min(600, t.jeda || 1)) * 1000);
+            }
+            return `${k.titik.length} klik berhasil.`;
+        } catch (e: any) { return `Gagal: ${String(e?.message || e).slice(0, 120)}`; }
+        finally { klikJalan = false; }
+    }
+    setInterval(() => {
+        const k = st.klik; if (!k?.aktif || klikJalan || Date.now() < k.berikutnya) return;
+        k.berikutnya = Date.now() + Math.max(1, k.menit) * 60_000;
+        void jalankanKlik().then((c) => { k.terakhir = Date.now(); k.catatan = c; simpan(); });
+    }, 5000).unref();
+    app.post(`${B}/klik`, requireToken, r((req) => {
+        const k = klikSt(), b = req.body || {};
+        if (Array.isArray(b.titik)) {
+            k.titik = b.titik.slice(0, 5).map((t: any) => ({ x: Math.max(0, Math.min(1, Number(t?.x) || 0)), y: Math.max(0, Math.min(1, Number(t?.y) || 0)), jeda: Math.max(0.2, Math.min(600, Number(t?.jeda) || 1)) }));
+            k.ukuran = st.ukuran;
+        }
+        if (b.menit !== undefined) { const m = Number(b.menit); if (!(m >= 1 && m <= 1440)) throw new Error('Jadwal harus antara 1 dan 1440 menit.'); k.menit = Math.round(m * 10) / 10; if (k.aktif) k.berikutnya = Date.now() + k.menit * 60_000; }
+        if (b.aktif !== undefined) {
+            k.aktif = !!b.aktif;
+            if (k.aktif && !k.titik.length) { k.aktif = false; throw new Error('Atur titik klik dulu.'); }
+            if (k.aktif) { k.berikutnya = Date.now() + 3000; k.catatan = ''; }
+        }
+        simpan(); return info();
+    }));
+    app.post(`${B}/klik/coba`, requireToken, r(async () => {
+        const c = await jalankanKlik(), k = klikSt(); k.terakhir = Date.now(); k.catatan = c; simpan();
+        return info();
+    }));
     app.post(`${B}/input`, requireToken, r(async (req) => {
         siap();
         penontonSampai = Date.now() + 8000;
