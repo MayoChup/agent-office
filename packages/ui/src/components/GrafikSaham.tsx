@@ -9,7 +9,7 @@ import { deteksi, gabung, rapor, type TitikSinyal, type Panel } from './autoSign
  * 1D memberi arsiran pre-market & after-hours. Pilihan diingat per perangkat.
  */
 interface Candle { t: string | number; o: number; h: number; l: number; c: number; v: number; sesi?: 'pre' | 'reg' | 'post' }
-export interface DataCandle { s: string; harian: boolean; candles: Candle[]; tampil: number; prevClose: number | null; ext: { sesi: 'pre' | 'post'; harga: number; chg: number; pct: number } | null }
+export interface DataCandle { s: string; harian: boolean; catatan?: string; candles: Candle[]; tampil: number; prevClose: number | null; ext: { sesi: 'pre' | 'post'; harga: number; chg: number; pct: number } | null }
 
 const RENTANG = ['1D', '1W', '1M', '3M', 'YTD', '1Y', '5Y'] as const;
 type Ind = 'ma20' | 'ma50' | 'ma200' | 'ema' | 'bb' | 'macd' | 'rsi' | 'vol';
@@ -288,6 +288,7 @@ export function GrafikSaham({ simbol }: { simbol: string }) {
                     )}
                 </div>
             </div>
+            {data?.catatan && <small className="gs-note">{data.catatan}</small>}
             {data && !data.harian && <small className="gs-note">Times in WIB{rentang === '1D' ? ' · shaded: pre-market (left) & after-hours (right)' : ''}</small>}
         </div>
     );

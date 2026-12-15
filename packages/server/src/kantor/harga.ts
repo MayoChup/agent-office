@@ -88,9 +88,9 @@ function dariYahoo(r: any): { rows: Bar[]; nama: string } {
 /* ── Nasdaq.com ── */
 const ETF = new Set(['SPY', 'QQQ', 'DIA', 'IWM', 'VOO', 'VTI', 'IVV', 'GLD', 'TLT', 'XLK', 'XLF', 'XLE', 'ARKK', 'SMH', 'SOXX']);
 const angka = (x: any) => Number(String(x ?? '').replace(/[$,\s]/g, ''));
-async function nasdaq(s: string): Promise<{ rows: Bar[]; nama: string }> {
+async function nasdaq(s: string, hari = 400): Promise<{ rows: Bar[]; nama: string }> {
     if (s.startsWith('^')) throw new Galat('Nasdaq: indeks tidak tersedia', false, true);
-    const dari = new Date(Date.now() - 400 * 86400_000).toISOString().slice(0, 10);
+    const dari = new Date(Date.now() - hari * 86400_000).toISOString().slice(0, 10);
     const sym = s.replace('-', '.');
     const kelas = ETF.has(s) ? ['etf', 'stocks'] : ['stocks', 'etf'];
     let terakhir: Galat | null = null;
@@ -136,14 +136,24 @@ export async function cnbcChart(s: string, kode: '1D' | '5D' | '5Y'): Promise<an
     };
 }
 
+/** Riwayat harian panjang (mis. 10 tahun) untuk grafik 5Y saat Yahoo & CNBC diblokir: Nasdaq lalu Stooq. */
+export async function hargaHarianPanjang(s: string, tahun = 10): Promise<Harian> {
+    const pesan: string[] = [];
+    for (const [nama, fn] of [['Nasdaq', () => nasdaq(s, tahun * 366)], ['Stooq', () => stooq(s, tahun * 260)]] as const) {
+        try { const r = await fn(); if (r.rows.length > 30) return { ...r, sumber: nama }; pesan.push(`${nama}: data terlalu sedikit`); }
+        catch (e: any) { pesan.push(String(e?.message || e)); }
+    }
+    throw new Error(pesan.join('; '));
+}
+
 /* ── Stooq ── */
-async function stooq(s: string): Promise<{ rows: Bar[]; nama: string }> {
+async function stooq(s: string, maks = 260): Promise<{ rows: Bar[]; nama: string }> {
     if (s.startsWith('^')) throw new Galat('Stooq: indeks tidak tersedia', false, true);
     const j = await ambilFetch(`https://stooq.com/q/d/l/?s=${encodeURIComponent(s.toLowerCase())}.us&i=d`);
     if (j.status !== 200) throw httpGalat('Stooq', j.status);
     const lines = j.body.trim().split(/\r?\n/);
     if (!/^Date,/i.test(lines[0] || '')) throw new Galat('Stooq: tidak ada data');
-    const rows = lines.slice(1).map((l) => l.split(',')).filter((c) => c.length >= 5).slice(-260)
+    const rows = lines.slice(1).map((l) => l.split(',')).filter((c) => c.length >= 5).slice(-maks)
         .map((c) => ({ t: c[0], o: +c[1], h: +c[2], l: +c[3], c: +c[4], v: +(c[5] || 0) })).filter((x) => [x.o, x.h, x.l, x.c].every(Number.isFinite));
     return { rows, nama: '' };
 }
@@ -152,8 +162,8 @@ const SUMBER: Array<[string, (s: string) => Promise<{ rows: Bar[]; nama: string 
     ['Yahoo', async (s) => dariYahoo(await yahooMentah('fetch', s, '1y', '1d'))],
     ['Yahoo (curl)', async (s) => dariYahoo(await yahooMentah('curl', s, '1y', '1d'))],
     ['CNBC', cnbc],
-    ['Nasdaq', nasdaq],
-    ['Stooq', stooq]
+    ['Nasdaq', (s) => nasdaq(s)],
+    ['Stooq', (s) => stooq(s)]
 ];
 
 /** Status untuk layar & diagnosa. */

@@ -13,7 +13,7 @@ import { Ekstra, Berita, Orang, ekstra, skorTeknikal, skorFundamental, skorBerit
  *    breakout 52 minggu, lonjakan volume.
  */
 
-import { UA, yahooChart, hargaHarian, statusHarga, cnbcChart } from './harga';
+import { UA, yahooChart, hargaHarian, hargaHarianPanjang, statusHarga, cnbcChart, type Bar } from './harga';
 import { hitungInd, Ind, Fund, PRESET, evaluasi } from './preset';
 import { fundamentalNasdaq } from './nasdaq';
 import { bacaModel, hModel, skorModel, statusModel } from './bobot';
@@ -943,23 +943,38 @@ export async function ambilCandle(simbol: string, rentang: string) {
     const hit = candleCache.get(key);
     // YTD: tampilkan sejak hari bursa pertama tahun ini.
     const tampilDari = (data: any) => r.tampil || Math.max(1, data.candles.filter((k: any) => String(k.t) >= `${new Date().getUTCFullYear()}-01-01`).length);
-    if (hit && Date.now() - hit.at < (r.prepost ? 60_000 : 180_000)) return { ...hit.data, tampil: tampilDari(hit.data) };
-    let j: any;
+    if (hit && Date.now() - hit.at < (r.prepost ? 60_000 : 180_000)) return { ...hit.data, tampil: hit.data.catatan ? Math.min(hit.data.candles.length, r.range === '1d' ? 22 : 66) : tampilDari(hit.data) };
+    let j: any, cadanganHarian = false;
     try { j = await yahooChart(s, r.range, r.interval, !!r.prepost); } catch (e: any) {
         // Yahoo diblokir → CNBC (menit / mingguan) atau harga harian dari sumber cadangan.
-        if (r.interval !== '1d') { j = await cnbcChart(s, r.range === '1d' ? '1D' : r.range === '5d' || r.range === '1mo' ? '5D' : '5Y'); }
-        else {
-        const h = await hargaHarian(s);
-        j = { meta: { currency: 'USD', longName: h.nama || s }, timestamp: h.rows.map((x) => Date.parse(x.t + 'T00:00:00Z') / 1000), indicators: { quote: [{ open: h.rows.map((x) => x.o), high: h.rows.map((x) => x.h), low: h.rows.map((x) => x.l), close: h.rows.map((x) => x.c), volume: h.rows.map((x) => x.v) }] } };
+        // Yahoo diblokir → CNBC (menit / mingguan) → riwayat harian dari sumber cadangan (Nasdaq, Stooq, dst).
+        const dariHarian = (rows: Bar[], nama: string) => ({ meta: { currency: 'USD', longName: nama || s }, timestamp: rows.map((x) => Date.parse(x.t + 'T00:00:00Z') / 1000), indicators: { quote: [{ open: rows.map((x) => x.o), high: rows.map((x) => x.h), low: rows.map((x) => x.l), close: rows.map((x) => x.c), volume: rows.map((x) => x.v) }] } });
+        if (r.interval !== '1d') {
+            try { j = await cnbcChart(s, r.range === '1d' ? '1D' : r.range === '5d' || r.range === '1mo' ? '5D' : '5Y'); }
+            catch (e2: any) {
+                if (r.interval === '1wk') {
+                    // Grafik 5Y: candle mingguan disusun dari riwayat harian panjang.
+                    const h = await hargaHarianPanjang(s, 10).catch(() => null) || await hargaHarian(s);
+                    j = dariHarian(jadiMingguan(h.rows), h.nama);
+                } else {
+                    // Grafik per menit tidak tersedia dari sumber mana pun → tampilkan candle harian supaya grafik tetap muncul.
+                    const h = await hargaHarian(s);
+                    j = dariHarian(h.rows, h.nama); cadanganHarian = true;
+                }
+            }
+        } else {
+            const h = await hargaHarian(s);
+            j = dariHarian(h.rows, h.nama);
         }
     }
     const q = j.indicators?.quote?.[0] || {};
     // Sesi tiap candle (pre-market / reguler / after-hours) untuk arsiran di grafik 1D.
     const reg = j.meta?.currentTradingPeriod?.regular;
-    const sesiDari = (t: number) => (!reg || r.harian ? 'reg' : t < reg.start ? 'pre' : t >= reg.end ? 'post' : 'reg');
+    const harian = r.harian || cadanganHarian;
+    const sesiDari = (t: number) => (!reg || harian ? 'reg' : t < reg.start ? 'pre' : t >= reg.end ? 'post' : 'reg');
     const candles = (j.timestamp || []).map((t: number, i: number) => ({
         sesi: sesiDari(t),
-        t: r.harian ? new Date((t + (j.meta?.gmtoffset || 0)) * 1000).toISOString().slice(0, 10) : t + 7 * 3600, // intraday ditampilkan dalam WIB
+        t: harian ? new Date((t + (j.meta?.gmtoffset || 0)) * 1000).toISOString().slice(0, 10) : t + 7 * 3600, // intraday ditampilkan dalam WIB
         o: q.open?.[i], h: q.high?.[i], l: q.low?.[i], c: q.close?.[i], v: q.volume?.[i] || 0
     })).filter((k: any) => [k.o, k.h, k.l, k.c].every((x) => Number.isFinite(x)));
     // Hapus tanggal ganda (Yahoo kadang mengirim baris hari ini dua kali).
@@ -969,7 +984,8 @@ export async function ambilCandle(simbol: string, rentang: string) {
     const r2 = (x: number | null) => (x == null ? null : +x.toFixed(4));
     const data = {
         s, nama: String(j.meta?.longName || j.meta?.shortName || s), mataUang: j.meta?.currency || 'USD', bursa: j.meta?.fullExchangeName || j.meta?.exchangeName || '',
-        harian: r.harian, interval: r.interval,
+        harian, interval: cadanganHarian ? '1d' : r.interval,
+        catatan: cadanganHarian ? 'Data per menit sedang tidak tersedia, jadi ditampilkan candle harian.' : '',
         candles: uniq.map((k) => ({ ...k, o: +k.o.toFixed(4), h: +k.h.toFixed(4), l: +k.l.toFixed(4), c: +k.c.toFixed(4) })),
         prevClose: Number.isFinite(j.meta?.chartPreviousClose) ? +j.meta.chartPreviousClose : Number.isFinite(j.meta?.previousClose) ? +j.meta.previousClose : null,
         ext: (() => { // harga di luar jam bursa (pre-market / after-hours), dibanding penutupan reguler terakhir
@@ -982,7 +998,20 @@ export async function ambilCandle(simbol: string, rentang: string) {
     };
     candleCache.set(key, { at: Date.now(), data });
     if (candleCache.size > 200) candleCache.delete(candleCache.keys().next().value as string);
-    return { ...data, tampil: tampilDari(data) };
+    return { ...data, tampil: cadanganHarian ? Math.min(uniq.length, r.range === '1d' ? 22 : 66) : tampilDari(data) };
+}
+
+/** Candle harian → mingguan (minggu dimulai Senin; tanggal = hari bursa pertama minggu itu). */
+export function jadiMingguan(rows: Bar[]): Bar[] {
+    const hasil: Bar[] = [];
+    let kunci = '';
+    for (const b of rows) {
+        const d = new Date(b.t + 'T00:00:00Z'), senin = new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 86400_000).toISOString().slice(0, 10);
+        const akhir = hasil[hasil.length - 1];
+        if (akhir && kunci === senin) { akhir.h = Math.max(akhir.h, b.h); akhir.l = Math.min(akhir.l, b.l); akhir.c = b.c; akhir.v += b.v || 0; }
+        else { hasil.push({ ...b, v: b.v || 0 }); kunci = senin; }
+    }
+    return hasil;
 }
 
 const SEKTOR: Record<string, string> = {
