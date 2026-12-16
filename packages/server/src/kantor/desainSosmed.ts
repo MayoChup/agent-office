@@ -51,7 +51,9 @@ export const GAYA_DESAIN: GayaDesain[] = [
     { id: 'neon-cyber', nama: 'Neon Cyber', nuansa: 'Futuristik, teknologi', gelap: true, cocok: 'teknologi, AI, gaming', judul: { f: 'Unbounded', w: 700 }, isi: { f: 'Sora', w: 400 }, w: { bg: '#0a0f1c', aksen: '#00ffcc', magenta: '#ff00aa', teks: '#e6fbff' } },
     { id: 'terminal-green', nama: 'Terminal Green', nuansa: 'Gaya programmer / hacker', gelap: true, cocok: 'coding, tutorial teknis', judul: { f: 'JetBrains Mono', w: 800 }, isi: { f: 'JetBrains Mono', w: 400 }, w: { bg: '#0d1117', aksen: '#39d353', teks: '#c9d1d9', redup: '#8b949e' } },
     { id: 'swiss-modern', nama: 'Swiss Modern', nuansa: 'Bersih, presisi, ala Bauhaus', gelap: false, cocok: 'data, fakta, bisnis', judul: { f: 'Archivo', w: 800 }, isi: { f: 'Nunito', w: 400 }, w: { bg: '#ffffff', teks: '#000000', aksen: '#ff3300', garis: '#e5e5e5' } },
-    { id: 'paper-ink', nama: 'Paper & Ink', nuansa: 'Sastrawi, tenang, mendalam', gelap: false, cocok: 'renungan, buku, kutipan', judul: { f: 'Cormorant Garamond', w: 700 }, isi: { f: 'Source Serif 4', w: 400 }, w: { bg: '#faf9f7', teks: '#1a1a1a', aksen: '#c41e3a', teks2: '#555555' } }
+    { id: 'paper-ink', nama: 'Paper & Ink', nuansa: 'Sastrawi, tenang, mendalam', gelap: false, cocok: 'renungan, buku, kutipan', judul: { f: 'Cormorant Garamond', w: 700 }, isi: { f: 'Source Serif 4', w: 400 }, w: { bg: '#faf9f7', teks: '#1a1a1a', aksen: '#c41e3a', teks2: '#555555' } },
+    { id: 'big-alpha', nama: 'Big Alpha (gelap)', nuansa: 'Berita finansial, tegas, editorial', gelap: true, cocok: 'berita, saham, ekonomi, kripto, opini pasar', judul: { f: 'Plus Jakarta Sans', w: 800 }, isi: { f: 'Plus Jakarta Sans', w: 400 }, w: { bg: '#05070c', teks: '#ffffff', teks2: '#c3cad8', aksen: '#2f7bff', pita: '#0d3ea8', kartu: '#ffffff', teksKartu: '#0b0d12' } },
+    { id: 'big-alpha-terang', nama: 'Big Alpha (terang)', nuansa: 'Berita finansial, bersih, mudah dibaca', gelap: false, cocok: 'berita, saham, ekonomi, edukasi keuangan', judul: { f: 'Plus Jakarta Sans', w: 800 }, isi: { f: 'Plus Jakarta Sans', w: 400 }, w: { bg: '#f5f6f9', teks: '#0b0d12', teks2: '#3d4555', aksen: '#1f63e6', pita: '#0d3ea8', kartu: '#ffffff', teksKartu: '#0b0d12' } }
 ];
 export const gayaDesain = (id?: string) => GAYA_DESAIN.find((g) => g.id === id) || GAYA_DESAIN[0];
 
@@ -67,7 +69,7 @@ export interface IsiSlide {
     tata?: Tata; angka?: string; poin?: string[]; kiri?: string; kanan?: string; labelKiri?: string; labelKanan?: string; kutipan?: string; sumber?: string;
     elemen?: Elemen[]; /** gambar elemen konten (mis. ilustrasi kulkas, latar transparan) */ gambar2?: Buffer | null; maskot?: Buffer | null; komentar?: { teks: string; nama: string } | null;
 }
-export interface InfoMerek { nama: string; handle?: string; warna?: string[]; logo?: Buffer | null; fontJudul?: string; fontIsi?: string; aksenMerek?: boolean }
+export interface InfoMerek { nama: string; handle?: string; warna?: string[]; logo?: Buffer | null; fontJudul?: string; fontIsi?: string; aksenMerek?: boolean; /** palet khusus gaya Big Alpha (diatur Pak Rico) */ paletBA?: { bg?: string; teks?: string; aksen?: string; pita?: string } }
 export interface OpsiRender { w?: number; h?: number }
 
 const hexOk = (s?: string) => !!s && /^#[0-9a-f]{6}$/i.test(s);
@@ -506,6 +508,7 @@ export async function renderSlide(gayaId: string, s: IsiSlide, no: number, n: nu
     const fJ = merek.fontJudul && DAFTAR_FONT.includes(merek.fontJudul) ? merek.fontJudul : st.judul.f;
     const fI = merek.fontIsi && DAFTAR_FONT.includes(merek.fontIsi) ? merek.fontIsi : st.isi.f;
     const c = createCanvas(W, H), g = c.getContext('2d');
+    if (st.id.startsWith('big-alpha')) { await gambarBigAlpha(g, st, w, s, no, n, merek, W, H, fJ, fI); return c.toBuffer('image/png'); }
     const pertama = no === 1, akhir = no === n && n > 1;
     const P = Math.round(W * 0.083); // tepi aman
     // Slide tanpa gambar: huruf dibuat lebih besar supaya ruang terisi & mudah dibaca di HP.
@@ -717,6 +720,88 @@ export async function renderSlide(gayaId: string, s: IsiSlide, no: number, n: nu
         if (!akhir) { g.strokeStyle = warnaKaki; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(W - P - 36, kakiY - 16); g.lineTo(W - P - 16, kakiY); g.lineTo(W - P - 36, kakiY + 16); g.moveTo(W - P - 52, kakiY); g.lineTo(W - P - 18, kakiY); g.stroke(); }
     }
     return c.toBuffer('image/png');
+}
+
+/**
+ * Gaya Big Alpha (diadaptasi dari gaya akun berita finansial): nama merek kecil di tengah atas, baris pengantar tipis,
+ * judul tebal, foto/ilustrasi besar, dan pita aksen di bawah (akun · kredit foto · Geser).
+ * Tata sampul: 'foto' = foto penuh + kartu judul; dengan gambar = judul di atas, gambar memudar ke latar; tanpa gambar = tipografi tengah.
+ */
+async function gambarBigAlpha(g: any, st: GayaDesain, w0: Record<string, string>, s: IsiSlide, no: number, n: number, merek: InfoMerek, W: number, H: number, fJ: string, fI: string) {
+    const w = { ...w0 };
+    for (const k of ['bg', 'teks', 'aksen', 'pita'] as const) { const v = merek.paletBA?.[k]; if (hexOk(v)) w[k] = v!; }
+    if (hexOk(merek.paletBA?.bg) && !hexOk(merek.paletBA?.teks)) { w.teks = kontras(w.bg); w.teks2 = terang(w.bg) > 0.6 ? '#3d4555' : '#c3cad8'; }
+    const P = Math.round(W * 0.07), pertama = no === 1, akhir = no === n && n > 1;
+    const atasMerek = Math.round(P * 0.75);
+    const kredit = s.gambar && s.sumber ? (/^foto/i.test(s.sumber) ? s.sumber : `Foto: ${s.sumber}`) : '';
+    const pitaH = 44, pitaY = H - Math.round(P * 0.55) - pitaH;
+    const merekNama = (warna: string) => {
+        g.font = `800 26px "${fJ}"`; g.textBaseline = 'top'; g.textAlign = 'left';
+        const t = merek.nama.toUpperCase(), tw = g.measureText(t).width, x = (W - tw) / 2 - 6;
+        g.fillStyle = warna; g.fillText(t, x, atasMerek);
+        g.fillStyle = w.aksen; g.beginPath(); g.arc(x + tw + 9, atasMerek + 4, 5, 0, Math.PI * 2); g.fill();
+    };
+    const J = (teks: string, o: { x: number; y: number; w: number; h: number; maks: number; warna: string; rata?: 'kiri' | 'tengah' }) => blok(g, teks, { f: fJ, w8: 800, min: 34, lh: 1.08, tekan: w.aksen, ...o });
+    const T = (teks: string, o: { x: number; y: number; w: number; h: number; maks: number; warna: string; rata?: 'kiri' | 'tengah'; w8?: number }) => blok(g, teks, { f: fI, w8: o.w8 ?? 300, min: 22, lh: 1.25, ...o });
+    const ukurBlok = (f: () => number) => { const simpan = g.fillStyle; g.save(); g.globalAlpha = 0; const h = f(); g.restore(); g.fillStyle = simpan; return h; };
+    g.fillStyle = w.bg; g.fillRect(0, 0, W, H);
+    const area = { x: P, w: W - P * 2 };
+    if (pertama && s.gambar && s.tata === 'foto') {
+        // Foto penuh + kartu judul putih menumpuk di atas foto
+        await pasangGambar(g, s.gambar, 0, 0, W, H, { r: 0 });
+        const gr = g.createLinearGradient(0, 0, 0, 220); gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, 220);
+        merekNama('#ffffff');
+        const kx = Math.round(P * 0.5), kw = W - kx * 2 - Math.round(P * 0.6), pad = 30;
+        const hLabel = s.label ? ukurBlok(() => T(s.label!, { x: kx + pad, y: 0, w: kw - pad * 2, h: 120, maks: 40, warna: w.teksKartu })) : 0;
+        const hJudul = ukurBlok(() => J(s.judul, { x: kx + pad, y: 0, w: kw - pad * 2, h: 330, maks: 64, warna: w.teksKartu }));
+        const kh = pad * 2 + hLabel + (hLabel ? 8 : 0) + hJudul;
+        const ky = Math.round(H * 0.46);
+        g.save(); g.shadowColor = 'rgba(0,0,0,0.28)'; g.shadowBlur = 24; g.fillStyle = w.kartu; bulat(g, kx, ky, kw, kh, 22); g.fill(); g.restore();
+        let y = ky + pad;
+        if (s.label) y += T(s.label, { x: kx + pad, y, w: kw - pad * 2, h: 120, maks: 40, warna: w.teksKartu }) + 8;
+        J(s.judul, { x: kx + pad, y, w: kw - pad * 2, h: 330, maks: 64, warna: w.teksKartu });
+    } else if (pertama && s.gambar) {
+        // Judul di atas, gambar memenuhi bagian bawah dan memudar ke warna latar
+        merekNama(w.teks);
+        let y = atasMerek + 70;
+        if (s.label) y += T(s.label, { ...area, y, h: 110, maks: 44, warna: w.teks }) + 6;
+        const hj = J(s.judul, { ...area, y, h: Math.round(H * 0.3), maks: 84, warna: w.teks });
+        y += hj;
+        if (s.isi) y += 10 + T(s.isi, { ...area, y: y + 10, h: 90, maks: 32, warna: w.teks2, w8: 400 });
+        const gy = Math.max(Math.round(H * 0.36), y + 20), gh = pitaY - gy + pitaH + Math.round(P * 0.55);
+        await pasangGambar(g, s.gambar, 0, gy, W, gh, { r: 0, utuh: false });
+        const gr = g.createLinearGradient(0, gy, 0, gy + 200); gr.addColorStop(0, w.bg); gr.addColorStop(1, `${w.bg}00`); g.fillStyle = gr; g.fillRect(0, gy - 1, W, 201);
+    } else if (pertama || (akhir && !s.gambar)) {
+        // Tipografi di tengah (sampul tanpa gambar / penutup)
+        merekNama(w.teks);
+        const hL = s.label ? ukurBlok(() => T(s.label!, { ...area, y: 0, h: 120, maks: 44, warna: w.teks, rata: 'tengah' })) : 0;
+        const hJ = ukurBlok(() => J(s.judul, { ...area, y: 0, h: Math.round(H * 0.45), maks: 96, warna: w.teks, rata: 'tengah' }));
+        const hI = s.isi ? ukurBlok(() => T(s.isi!, { ...area, y: 0, h: 220, maks: 36, warna: w.teks2, rata: 'tengah', w8: 400 })) : 0;
+        let y = Math.round((H - (hL + hJ + hI + 60)) / 2);
+        if (s.label) y += T(s.label, { ...area, y, h: 120, maks: 44, warna: w.teks, rata: 'tengah' }) + 10;
+        y += J(s.judul, { ...area, y, h: Math.round(H * 0.45), maks: 96, warna: w.teks, rata: 'tengah' }) + 24;
+        g.fillStyle = w.aksen; bulat(g, (W - 120) / 2, y, 120, 8, 4); g.fill(); y += 30;
+        if (s.isi) T(s.isi, { ...area, y, h: 220, maks: 36, warna: w.teks2, rata: 'tengah', w8: 400 });
+        if (akhir && merek.handle) { g.font = `700 34px "${fJ}"`; g.fillStyle = w.aksen; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(`@${merek.handle.replace(/^@/, '')}`, W / 2, pitaY - 90); g.textAlign = 'left'; }
+    } else {
+        // Slide isi: pengantar · judul · isi, gambar dalam kotak membulat di bawah
+        merekNama(w.teks);
+        let y = atasMerek + 70;
+        if (s.label) { g.font = `700 24px "${fI}"`; g.fillStyle = w.aksen; g.textBaseline = 'top'; g.fillText(s.label.toUpperCase(), P, y); y += 44; }
+        const g0 = !!s.gambar;
+        if (!g0) y += 40;
+        y += J(s.judul, { ...area, y, h: Math.round(H * (g0 ? 0.2 : 0.3)), maks: g0 ? 60 : 92, warna: w.teks }) + (g0 ? 18 : 40);
+        if (s.isi) y += T(s.isi, { ...area, y, h: Math.round(H * (g0 ? 0.18 : 0.4)), maks: g0 ? 32 : 48, warna: w.teks2, w8: 400 }) + (g0 ? 26 : 40);
+        if (s.poin?.length) for (const p of s.poin.slice(0, 5)) { const r = g0 ? 7 : 10, uk = g0 ? 32 : 46; g.fillStyle = w.aksen; g.beginPath(); g.arc(P + r, y + uk * 0.62, r, 0, Math.PI * 2); g.fill(); y += T(p, { x: P + r * 2 + 22, y, w: W - P * 2 - r * 2 - 22, h: uk * 3.2, maks: uk, warna: w.teks, w8: 500 }) + (g0 ? 14 : 30); }
+        if (s.gambar) { const gy = Math.min(y + 6, pitaY - 260), gh = pitaY - 26 - gy; if (gh > 200) await pasangGambar(g, s.gambar, P, gy, W - P * 2, gh, { r: 22, utuh: s.utuh }); }
+    }
+    // Pita bawah: akun · kredit · Geser
+    g.fillStyle = w.pita; bulat(g, Math.round(P * 0.5), pitaY, W - P, pitaH, pitaH / 2); g.fill();
+    g.textBaseline = 'middle'; g.fillStyle = '#ffffff';
+    g.font = `600 19px "${fI}"`; g.textAlign = 'left'; g.fillText(merek.handle ? `@${merek.handle.replace(/^@/, '')}` : merek.nama, Math.round(P * 0.5) + 22, pitaY + pitaH / 2);
+    if (kredit) { g.font = `400 15px "${fI}"`; g.globalAlpha = 0.8; g.textAlign = 'center'; g.fillText(kredit.slice(0, 60), W / 2, pitaY + pitaH / 2); g.globalAlpha = 1; }
+    if (n > 1) { g.font = `600 18px "${fI}"`; g.textAlign = 'right'; g.fillText(akhir ? `${no}/${n}` : 'Geser  ›', W - Math.round(P * 0.5) - 22, pitaY + pitaH / 2); }
+    g.textAlign = 'left';
 }
 
 /** Render semua slide satu carousel (atau 1 slide untuk feed). */

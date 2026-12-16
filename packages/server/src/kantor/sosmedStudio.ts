@@ -25,7 +25,7 @@ export const NAMA_JENIS: Record<string, string> = { logo: 'Logo', maskot: 'Masko
 const UTUH = new Set(['logo', 'maskot', 'produk', 'ikon', 'elemen']);
 
 export interface ItemGudang { id: string; jenis: string; nama: string; ket: string; path: string; mime: string; sumber: 'unggah' | 'ai' | 'kantor'; at: number; label: 'menunggu' | 'ok' | 'gagal'; calon?: string; galat?: string }
-export interface Brand { warna: string[]; fontJudul: string; fontIsi: string; gayaDesain: string; aksenMerek: boolean; logoId?: string; at: number; /** dipasang otomatis dari usulan, belum dipilih Pak Rico */ sementara?: boolean; palet?: number }
+export interface Brand { warna: string[]; fontJudul: string; fontIsi: string; gayaDesain: string; aksenMerek: boolean; logoId?: string; at: number; paletBA?: { bg?: string; teks?: string; aksen?: string; pita?: string }; /** dipasang otomatis dari usulan, belum dipilih Pak Rico */ sementara?: boolean; palet?: number }
 export interface Palet { nama: string; nuansa: string; warna: string[]; fontJudul: string; fontIsi: string; gayaDesain: string }
 interface Usulan { at: number; warna: string[]; fontJudul: string; fontIsi: string; gayaDesain: string; alasan: string; logo: KonsepLogo[]; highlight: string[]; palet?: Palet[]; arahan?: string }
 interface Kerja { id: string; jenis: 'gambar' | 'brand' | 'desain' | 'label'; judul: string; status: 'jalan' | 'selesai' | 'gagal'; galat?: string; at: number; usd?: number; batch?: string; konten?: string }
@@ -140,7 +140,7 @@ export function pasangStudio(d: DepsStudio) {
         const g = gudang(c), b = g.brand, s = c.s;
         const logo = b?.logoId ? g.item.find((x) => x.id === b.logoId) : tersedia(c).find((x) => x.jenis === 'logo');
         let logoBuf: Buffer | null = null; try { if (logo) logoBuf = baca(logo); } catch { /* */ }
-        return { nama: s.st.paketProfil?.namaTampilan?.[0] || c.a.nama, handle: (c.a.handle || s.st.profil.akun || '').replace(/^@/, ''), warna: b?.warna, logo: logoBuf, fontJudul: b?.fontJudul, fontIsi: b?.fontIsi, aksenMerek: !!b?.aksenMerek };
+        return { nama: s.st.paketProfil?.namaTampilan?.[0] || c.a.nama, handle: (c.a.handle || s.st.profil.akun || '').replace(/^@/, ''), warna: b?.warna, logo: logoBuf, fontJudul: b?.fontJudul, fontIsi: b?.fontIsi, aksenMerek: !!b?.aksenMerek, paletBA: b?.paletBA };
     };
     const ukuran = (c: Ctx) => (c.a.platform === 'tiktok' ? { w: 1080, h: 1920 } : { w: 1080, h: 1350 });
 
@@ -204,6 +204,7 @@ export function pasangStudio(d: DepsStudio) {
             '- "aset": id aset gudang yang paling cocok untuk slide itu, atau "" (jangan memaksa gambar di setiap slide; produk/maskot di slide yang relevan saja).',
             `- "gaya": pilih satu id gaya yang paling cocok untuk merek & topik ini. Gaya pilihan pemilik saat ini: ${gayaAwal}. Ganti hanya kalau jelas lebih baik.`,
             `GAYA TERSEDIA:\n${GAYA_DESAIN.map((g) => `${g.id}: ${g.nama} — ${g.nuansa}; cocok: ${g.cocok}`).join('\n')}`,
+            'Khusus gaya big-alpha / big-alpha-terang (gaya berita finansial): "label" = baris pengantar tipis di atas judul (mis. "Akibat Berebut Cip dengan AI"); slide 1 dengan foto boleh tata "foto" (foto penuh + kartu judul) atau tanpa tata (judul di atas, foto memudar di bawah); isi "sumber" dengan kredit foto bila slide memakai foto; slide isi pendek & padat.',
             `AKUN: ${c.a.nama} (${c.a.platform}) · niche: ${c.s.st.strategi?.niche || c.s.st.profil.topik} · audiens: ${c.s.st.strategi?.audiens || c.s.st.profil.audiens}`,
             `GUDANG ASET:\n${teksGudang(c) || '(kosong)'}`,
             c.s.bagianDesain(),
@@ -256,7 +257,8 @@ export function pasangStudio(d: DepsStudio) {
             acuan.length ? `Gambar acuan terlampir: ${acuan.map((a, i) => `#${i + 1} ${a.nama}${a.ket ? ` (${a.ket})` : ''}`).join('; ')}. Pertahankan tokoh/produk yang SAMA PERSIS (bentuk, warna, proporsi, label/teks produk) — hanya pose/sudut/latar yang berubah.` : '',
             brand?.warna?.length ? `Palet merek: ${brand.warna.join(', ')}.` : '',
             o.transparan ? 'Latar transparan, subjek utuh tidak terpotong, tanpa bayangan lantai.' : '',
-            'Tanpa teks/tulisan tambahan, tanpa watermark. Kualitas tinggi, pencahayaan rapi, tidak terlihat seperti gambar AI murahan.'].filter(Boolean).join('\n');
+            'Tanpa teks/tulisan tambahan, tanpa watermark. Kualitas tinggi, pencahayaan rapi, tidak terlihat seperti gambar AI murahan.',
+            'Jangan menggambar wajah tokoh nyata, pejabat, atau orang terkenal yang bisa dikira foto asli; untuk berita tentang orang nyata pakai ilustrasi konseptual (benda, simbol, grafik).'].filter(Boolean).join('\n');
         papan.jalankan({ ai: 'sosmed-produksi', nama: 'Vino', judul: `[${d.label(c.a)}] Gambar AI: ${o.nama}`, detail: `${o.n} pilihan · ${o.tinggi ? 'kualitas tinggi' : 'standar'}${acuan.length ? ` · acuan: ${acuan.map((a) => a.nama).join(', ')}` : ''}`, sumber: 'tugas' }, async () => {
             const bahan = await Promise.all(acuan.map(async (a) => ({ mime: 'image/jpeg', data: await kecilkan(baca(a), 1024) })));
             const r = await gambarAi.buat({ prompt, n: o.n, rasio: o.rasio, acuan: bahan, tinggi: o.tinggi, latarTransparan: o.transparan, untuk: `${d.label(c.a)}: ${o.nama}` });
@@ -503,7 +505,8 @@ export function pasangStudio(d: DepsStudio) {
         g.brand = { warna, fontJudul: DAFTAR_FONT.includes(b.fontJudul) ? b.fontJudul : lama?.fontJudul || 'Outfit', fontIsi: DAFTAR_FONT.includes(b.fontIsi) ? b.fontIsi : lama?.fontIsi || 'Outfit',
             gayaDesain: GAYA_DESAIN.some((x) => x.id === b.gayaDesain) ? b.gayaDesain : lama?.gayaDesain || GAYA_DESAIN[0].id, aksenMerek: b.aksenMerek != null ? !!b.aksenMerek : !!lama?.aksenMerek,
             logoId: b.logoId !== undefined ? (g.item.some((x) => x.id === b.logoId && !x.calon) ? String(b.logoId) : undefined) : lama?.logoId, at: Date.now(),
-            sementara: Array.isArray(b.warna) || b.fontJudul || b.fontIsi ? undefined : lama?.sementara, palet: Array.isArray(b.warna) ? undefined : lama?.palet };
+            sementara: Array.isArray(b.warna) || b.fontJudul || b.fontIsi ? undefined : lama?.sementara, palet: Array.isArray(b.warna) ? undefined : lama?.palet,
+            paletBA: b.paletBA && typeof b.paletBA === 'object' ? Object.fromEntries(['bg', 'teks', 'aksen', 'pita'].map((k) => [k, /^#[0-9a-f]{6}$/i.test(String(b.paletBA[k] || '')) ? String(b.paletBA[k]) : undefined]).filter((x) => x[1])) : lama?.paletBA };
         simpan(c); return { brand: g.brand };
     }));
     app.post('/api/kantor/sosmed/brand/usul', requireToken, r((req) => {

@@ -150,6 +150,43 @@ export class Panggil {
     }
 }
 
+/** Gambar AI (Nano Banana 2.1 lewat Panggil): satu panggilan per gambar. Gambar acuan dikirim sebagai data URL bila endpoint menerimanya. */
+export async function gambarPanggil(p: Panggil, o: { prompt: string; n: number; rasio?: string; acuan?: Array<{ mime: string; data: Buffer }>; untuk: string }): Promise<Array<{ data: Buffer; mime: string }>> {
+    const pakaiAcuan = !!o.acuan?.length;
+    const kebutuhan = pakaiAcuan ? 'gambar-edit' : 'gambar';
+    const r = await p.rute(kebutuhan, pakaiAcuan ? 'Nano Banana 2.1 edit: image editing and composition with reference images and a text prompt' : 'Nano Banana 2.1 text-to-image generation from a text prompt', /nano.?banana/i);
+    const kol = kolomSkema(r.skema);
+    const out: Array<{ data: Buffer; mime: string }> = [];
+    for (let i = 0; i < Math.max(1, Math.min(4, o.n)); i++) {
+        const input: Record<string, any> = isiMasukan(r.skema, { prompt: o.prompt.slice(0, 4000), rasio: o.rasio || '1:1' });
+        if (pakaiAcuan) { const k = kol.find((c) => /^(image|images|image_?urls?|input_?images?|reference_?images?|image_?input)$/i.test(c)) || 'image_urls'; const urls = o.acuan!.slice(0, 6).map((g) => `data:${g.mime};base64,${g.data.toString('base64')}`); input[k] = /s$|urls|input$/i.test(k) ? urls : urls[0]; }
+        const h = await p.get(kebutuhan, { q: `${pakaiAcuan ? 'Edit/komposisi gambar dengan Nano Banana 2.1' : 'Buat gambar dengan Nano Banana 2.1'}: ${o.prompt.slice(0, 300)}`, id: r.id, input, label: `Gambar AI: ${o.untuk.slice(0, 60)}` });
+        for (const g of await ambilGambar(h.data)) out.push(g);
+        if (!out.length) throw new Error('Panggil tidak mengembalikan gambar (lihat Diagnosa di Konten → X & Copywriting → Panggil).');
+    }
+    return out.slice(0, o.n);
+}
+/** Cari gambar di jawaban: data URL, base64 (b64_json/base64/image), atau URL gambar (diunduh). */
+async function ambilGambar(o: any): Promise<Array<{ data: Buffer; mime: string }>> {
+    const hasil: Array<{ data: Buffer; mime: string }> = []; const url: string[] = [];
+    const jalan = (x: any, k: string, d: number) => {
+        if (d > 8 || x == null) return;
+        if (typeof x === 'string') {
+            const m = /^data:(image\/[a-z+]+);base64,(.+)$/i.exec(x); if (m) { hasil.push({ mime: m[1], data: Buffer.from(m[2], 'base64') }); return; }
+            if (/^https?:\/\/\S+/i.test(x) && (/\.(png|jpe?g|webp)(\?|$)/i.test(x) || /image|url/i.test(k))) { url.push(x); return; }
+            if (/^(b64_?json|base64|image_?base64|b64)$/i.test(k) && x.length > 200) hasil.push({ mime: 'image/png', data: Buffer.from(x, 'base64') });
+            return;
+        }
+        if (Array.isArray(x)) { x.forEach((y) => jalan(y, k, d + 1)); return; }
+        if (typeof x === 'object') for (const [kk, v] of Object.entries(x)) jalan(v, kk, d + 1);
+    };
+    jalan(o, '', 0);
+    for (const u of [...new Set(url)].slice(0, 4)) {
+        try { const r = await fetch(u, { signal: AbortSignal.timeout(60_000) }); if (r.ok && /image/.test(r.headers.get('content-type') || 'image')) hasil.push({ mime: r.headers.get('content-type') || 'image/png', data: Buffer.from(await r.arrayBuffer()) }); } catch { /* lewati */ }
+    }
+    return hasil.filter((g) => g.data.length > 500);
+}
+
 /* ── Pembantu membaca jawaban yang bentuknya berbeda-beda antar penyedia ── */
 export function cariAngka(o: any, kunci: RegExp, depth = 0): number | null {
     if (!o || typeof o !== 'object' || depth > 5) return null;

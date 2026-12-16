@@ -25,7 +25,8 @@ import { Kalender } from './kantor/kalender';
 import { Percakapan, Anggota, KuotaBerat, hermesSekali, jalankan as jalankanHermes } from './kantor/percakapan';
 import { Pustaka } from './kantor/pustaka';
 import { ProfilAi } from './kantor/profilAi';
-import { Panggil } from './kantor/panggil';
+import { Panggil, gambarPanggil } from './kantor/panggil';
+import { GambarAi } from './kantor/gambarAi';
 import { RadarX } from './kantor/radarX';
 import { Investigasi } from './kantor/investigasi';
 import { Screener, ambilCandle } from './kantor/screener';
@@ -1386,6 +1387,8 @@ const kabariTelegram = kabarDari(); // nama lama dipertahankan: sekarang masuk c
 
 // ── Panggil (panggil.net) + Radar X & Copywriting ──
 const panggil = new Panggil(config.dataDir);
+GambarAi.panggilAda = () => panggil.ada();
+GambarAi.panggilGambar = (o) => gambarPanggil(panggil, o);
 const aiAdaId = (id: string) => roster().some((a) => a.id === id);
 const radarX = new RadarX(config.dataDir, {
     panggil, owner: config.ownerName,

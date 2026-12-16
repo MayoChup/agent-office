@@ -14,6 +14,10 @@ const wib = () => new Date(Date.now() + 7 * 3600_000).toISOString();
 
 export class GambarAi {
     private file: string; private c: Catatan;
+    /** Pembuat gambar lewat Panggil (dipasang index.ts; dipakai hanya kalau kunci Panggil ada). */
+    static panggilGambar?: (o: { prompt: string; n: number; rasio?: string; acuan?: Array<{ mime: string; data: Buffer }>; untuk: string }) => Promise<Array<{ data: Buffer; mime: string }>>;
+    static panggilAda?: () => boolean;
+    private get panggil() { return GambarAi.panggilAda?.() ? GambarAi.panggilGambar : undefined; }
     constructor(dataDir: string, private kunci: () => string, private env: Record<string, string | undefined> = process.env) {
         this.file = path.join(dataDir, 'gambar-ai.json');
         try { this.c = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { this.c = { hari: '', usdHari: 0, bulan: '', usdBulan: 0, n: 0, riwayat: [] }; }
@@ -33,7 +37,7 @@ export class GambarAi {
     models() { return [this.env.KANTOR_GAMBAR_MODEL || 'openai/gpt-image-2', this.env.KANTOR_GAMBAR_CADANGAN || 'google/gemini-3.1-flash-image']; }
     status() {
         this.gulir();
-        return { ada: !!this.kunci(), batasHari: this.batasHari(), terpakaiHari: +this.c.usdHari.toFixed(4), terpakaiBulan: +this.c.usdBulan.toFixed(4), jumlah: this.c.n, batasOtomatis: this.batasOtomatis(), terpakaiOtomatis: +(this.c.usdOtoHari || 0).toFixed(4), model: this.models()[0],
+        return { ada: !!this.kunci() || !!GambarAi.panggilAda?.(), panggil: !!GambarAi.panggilAda?.(), batasHari: this.batasHari(), terpakaiHari: +this.c.usdHari.toFixed(4), terpakaiBulan: +this.c.usdBulan.toFixed(4), jumlah: this.c.n, batasOtomatis: this.batasOtomatis(), terpakaiOtomatis: +(this.c.usdOtoHari || 0).toFixed(4), model: this.models()[0],
             perkiraan: { standar: 0.013, tinggi: 0.21 } };
     }
     /** Perkiraan biaya untuk n gambar (dipakai untuk cek batas sebelum memanggil). */
@@ -44,9 +48,18 @@ export class GambarAi {
      * Mengembalikan buffer gambar + biaya asli.
      */
     async buat(o: { prompt: string; n: number; rasio?: string; acuan?: Array<{ mime: string; data: Buffer }>; tinggi?: boolean; latarTransparan?: boolean; untuk: string; otomatis?: boolean }): Promise<{ gambar: Array<{ data: Buffer; mime: string }>; usd: number; model: string }> {
-        const kunci = this.kunci(); if (!kunci) throw new Error('Kunci OpenRouter belum ada di VPS (OPENROUTER_API_KEY).');
         this.gulir();
         const n = Math.max(1, Math.min(4, Math.round(o.n || 2)));
+        const galatPanggil: string[] = [];
+        // Utama bila tersambung: Nano Banana 2.1 lewat Panggil (saldo Rupiah, batasnya diatur di Konten → X & Copywriting → Panggil).
+        if (this.panggil && !o.latarTransparan) {
+            try {
+                const gambar = await this.panggil({ prompt: o.prompt, n, rasio: o.rasio, acuan: o.acuan, untuk: o.untuk });
+                this.c.n += gambar.length; this.c.riwayat = [...this.c.riwayat, { at: Date.now(), model: 'panggil/nano-banana-2.1', n: gambar.length, usd: 0, untuk: o.untuk.slice(0, 80) }].slice(-60); this.simpan();
+                return { gambar, usd: 0, model: 'Nano Banana 2.1 (Panggil)' };
+            } catch (e: any) { galatPanggil.push(`Panggil: ${String(e?.message || e).slice(0, 160)}`); }
+        }
+        const kunci = this.kunci(); if (!kunci) throw new Error(galatPanggil.length ? `Gambar AI gagal. ${galatPanggil.join(' · ')}` : 'Belum ada pembuat gambar: isi kunci Panggil (Konten → X & Copywriting → Panggil) atau OPENROUTER_API_KEY di VPS.');
         const batas = this.batasHari();
         if (o.otomatis) { if ((this.c.usdOtoHari || 0) + this.perkiraan(n, false) > this.batasOtomatis() + 1e-9) throw new Error('Batas elemen otomatis hari ini tercapai.'); }
         else if (this.c.usdHari + this.perkiraan(n, !!o.tinggi) > batas + 1e-9) throw new Error(`Batas biaya gambar AI hari ini ($${batas.toFixed(2)}) tercapai — terpakai $${this.c.usdHari.toFixed(3)}. Ubah batas di Konten → Gudang aset, atau coba besok.`);
@@ -78,6 +91,6 @@ export class GambarAi {
                 return { gambar, usd, model };
             } catch (e: any) { galat.push(`${model}: ${String(e?.message || e).slice(0, 120)}`); }
         }
-        throw new Error(`Gambar AI gagal dibuat. ${galat.join(' · ')}`);
+        throw new Error(`Gambar AI gagal dibuat. ${[...galatPanggil, ...galat].join(' · ')}`);
     }
 }

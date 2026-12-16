@@ -11,7 +11,7 @@ import { konfirmasi } from '../../components/Konfirmasi';
  */
 export interface ItemGudang { id: string; jenis: string; nama: string; ket: string; sumber: 'unggah' | 'ai' | 'kantor'; at: number; label: 'menunggu' | 'ok' | 'gagal'; calon?: string; galat?: string; path: string }
 export interface SaranAset { id: string; jenis: string; nama: string; prompt: string; alasan: string; pengganti?: string; acuan?: string[]; status: 'saran' | 'dibuat' | 'pakai' | 'lewati'; hasil?: string }
-interface Brand { warna: string[]; fontJudul: string; fontIsi: string; gayaDesain: string; aksenMerek: boolean; logoId?: string; at: number; sementara?: boolean; palet?: number }
+interface Brand { warna: string[]; fontJudul: string; fontIsi: string; gayaDesain: string; aksenMerek: boolean; logoId?: string; at: number; paletBA?: { bg?: string; teks?: string; aksen?: string; pita?: string }; sementara?: boolean; palet?: number }
 interface Usulan { at: number; warna: string[]; fontJudul: string; fontIsi: string; gayaDesain: string; alasan: string; logo: unknown[]; highlight: string[]; palet?: Array<{ nama: string }> }
 interface Kerja { id: string; jenis: string; judul: string; status: 'jalan' | 'selesai' | 'gagal'; galat?: string; at: number; usd?: number; batch?: string; konten?: string }
 interface GayaD { id: string; nama: string; nuansa: string; cocok: string; gelap: boolean; judul: string; isi: string; warna: string[] }
@@ -272,6 +272,7 @@ function BrandKit({ akun, g, aksi, kabar, muat }: { akun: string; g: DataGudang;
                 <button className="btn" disabled={!b} onClick={() => aksi(post(akun, '/api/kantor/sosmed/brand/kit', { jenis: 'profil' }), '✓ Foto profil dibuat dari logo utama — ada di Gudang aset.')}><Ikon e="👤" /> Buat foto profil</button>
                 <button className="btn" disabled={!b} onClick={() => aksi(post(akun, '/api/kantor/sosmed/brand/kit', { jenis: 'highlight' }), '✓ Cover highlight dibuat — ada di Gudang aset.')}><Ikon e="⭕" /> Buat cover highlight</button></div>
         </section>
+        {b?.gayaDesain?.startsWith('big-alpha') && <PaletBigAlpha akun={akun} b={b} aksi={aksi} />}
         <GaleriGaya akun={akun} g={g} pilih={(id) => aksi(post(akun, '/api/kantor/sosmed/brand', { gayaDesain: id }), '✓ Gaya desain diganti — berlaku untuk desain berikutnya.')} kabar={kabar} muat={muat} />
     </>);
 }
@@ -397,4 +398,22 @@ function CaraBikin({ k, adaDesain }: { k: KontenStudio; adaDesain: boolean }) {
         return ['Salin prompt video ke alat video AI pilihan Bapak (lampirkan gambar acuan gaya bila ada).', 'Salin prompt suara ke ElevenLabs, unduh MP3-nya.', 'Kirim ke Claude: gabungkan klip + suara + subtitle + logo/maskot dari paket aset.', 'Unggah video final di "Taruh hasil", lalu Setujui.'];
     }, [k.format, k.promptEdit, k.rekam, adaDesain]);
     return <details className="sm-blok sk-cara"><summary><Ikon e="🧭" /> Cara bikin konten ini</summary><ol>{langkah.map((l) => <li key={l}>{l}</li>)}</ol></details>;
+}
+
+/** Palet khusus gaya Big Alpha: latar, teks, aksen (kata yang ditekankan), pita bawah. Kosong = warna bawaan mode gelap/terang. */
+function PaletBigAlpha({ akun, b, aksi }: { akun: string; b: Brand; aksi: (p: Promise<any>, ok?: string) => void }) {
+    const gelap = b.gayaDesain === 'big-alpha';
+    const awal = { bg: gelap ? '#05070c' : '#f5f6f9', teks: gelap ? '#ffffff' : '#0b0d12', aksen: gelap ? '#2f7bff' : '#1f63e6', pita: '#0d3ea8' };
+    const [p, setP] = useState<Record<string, string>>({ ...awal, ...(b.paletBA || {}) });
+    const LABEL: Array<[string, string]> = [['bg', 'Latar'], ['teks', 'Teks'], ['aksen', 'Aksen (kata penting)'], ['pita', 'Pita bawah']];
+    return (
+        <section className="sb-card bk" aria-label="Palet Big Alpha">
+            <div className="sd-h"><h3><Ikon e="🎨" /> Palet Big Alpha <small>{gelap ? 'mode gelap' : 'mode terang'} · ganti mode lewat galeri gaya di bawah</small></h3></div>
+            <div className="bk-warna">{LABEL.map(([k, l]) => <label key={k} className="bk-w"><input type="color" value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value })} aria-label={l} /><small>{l}</small></label>)}</div>
+            <div className="sm-aksi">
+                <button className="btn" onClick={() => { setP(awal); aksi(post(akun, '/api/kantor/sosmed/brand', { paletBA: {} }), '✓ Palet Big Alpha kembali ke bawaan.'); }}>Kembali ke bawaan</button>
+                <button className="btn primary" onClick={() => aksi(post(akun, '/api/kantor/sosmed/brand', { paletBA: p }), '✓ Palet Big Alpha disimpan — berlaku untuk desain berikutnya.')}>Simpan palet</button>
+            </div>
+        </section>
+    );
 }
