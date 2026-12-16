@@ -25,6 +25,8 @@ import { Kalender } from './kantor/kalender';
 import { Percakapan, Anggota, KuotaBerat, hermesSekali, jalankan as jalankanHermes } from './kantor/percakapan';
 import { Pustaka } from './kantor/pustaka';
 import { ProfilAi } from './kantor/profilAi';
+import { Panggil } from './kantor/panggil';
+import { RadarX } from './kantor/radarX';
 import { Investigasi } from './kantor/investigasi';
 import { Screener, ambilCandle } from './kantor/screener';
 import { WatchFolder } from './kantor/watchfolder';
@@ -1381,6 +1383,57 @@ app.get('/api/kantor/papan', requireToken, async (req, res) => {
 const hr = new Hr(config.dataDir);
 if (!hr.st.reviewAt) { hr.st.reviewAt = Date.now() - (hr.hariReview - 7) * 86400_000; hr.simpan(); } // review pertama ±seminggu setelah dipasang (butuh data dulu)
 const kabariTelegram = kabarDari(); // nama lama dipertahankan: sekarang masuk chat aplikasi (lihat Pusat kabar)
+
+// ── Panggil (panggil.net) + Radar X & Copywriting ──
+const panggil = new Panggil(config.dataDir);
+const aiAdaId = (id: string) => roster().some((a) => a.id === id);
+const radarX = new RadarX(config.dataDir, {
+    panggil, owner: config.ownerName,
+    ai: (peran, judul, prompt) => { const id = peran === 'riset' ? (aiAdaId('sosmed-riset') ? 'sosmed-riset' : 'default') : (aiAdaId('sosmed-penulis') ? 'sosmed-penulis' : 'default'); return percakapan.tugas(id, judul, prompt, 'Konten → X & Copywriting'); },
+    kabari: (t) => { void kabariTelegram(t).catch(() => undefined); },
+    konteksIde: () => {
+        const out: string[] = [];
+        for (const p of ['us', 'idx'] as const) {
+            const b = kronosNew.terakhir(p);
+            if (b?.lolos?.length) out.push(`Sinyal Kronos New ${p === 'idx' ? 'IDX' : 'AS'} (${b.tgl}, prediksi statistik bukan saran): ${b.lolos.slice(0, 6).map((x) => `${x.s} ${x.gaya} masuk ${x.harga} target ${x.target.harga} (${x.target.pct}%) stop ${x.stop.harga}, peluang naik ${Math.round(x.kronos.pNaik)}%, verdict ${x.verdict.skor}/100`).join('; ')}`);
+        }
+        for (const [nama, sc] of [['AS', screener], ['IDX', screenerIdx]] as const) {
+            try {
+                const d: any = sc.data(20, '');
+                const kuat = (d.baris || []).filter((b: any) => (b.skor?.semua?.asli || b.skor?.semua?.label) === 'Beli kuat').slice(0, 6).map((b: any) => `${b.s} (${b.nama || ''}, ${b.chg1d != null ? `${b.chg1d > 0 ? '+' : ''}${Number(b.chg1d).toFixed(1)}% hari ini` : ''})`);
+                if (kuat.length) out.push(`Saham ${nama} berlabel "Beli kuat" di screener kantor: ${kuat.join(', ')}`);
+                const tape = (d.pasar?.tape || d.tape || []).slice(0, 6).map((t: any) => `${t.nama || t.s} ${t.chg != null ? `${t.chg > 0 ? '+' : ''}${Number(t.chg).toFixed(2)}%` : ''}`).filter(Boolean);
+                if (tape.length) out.push(`Indeks ${nama}: ${tape.join(', ')}`);
+            } catch { /* data belum ada */ }
+        }
+        return out.join('\n') || '(Belum ada data pasar terbaru dari kantor.)';
+    }
+});
+setInterval(() => { void radarX.detak(); }, 10 * 60_000).unref();
+const rX = (fn: (req: any) => any) => async (req: any, res: any) => { try { res.json({ ok: true, ...(await fn(req)) }); } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); } };
+app.get('/api/kantor/x', requireToken, rX(() => ({ ...radarX.data(), panggil: panggil.status() })));
+app.get('/api/kantor/x/saldo', requireToken, rX(async () => ({ saldo: (await panggil.saldo()).idr })));
+app.get('/api/kantor/x/diagnosa', requireToken, rX(async () => ({ mentah: panggil.mentah(), alat: await panggil.daftarAlat().then((t: any[]) => t.map((x) => ({ name: x.name, description: String(x.description || '').slice(0, 300), input: x.inputSchema }))).catch((e) => String(e?.message || e)) })));
+app.post('/api/kantor/x/kunci', requireToken, rX((req) => { panggil.setKunci(String(req.body?.kunci || '')); papan.catat({ ai: 'default', nama: '', judul: 'Kunci Panggil (panggil.net) dipasang', sumber: 'sistem', status: 'selesai' } as any); return {}; }));
+app.post('/api/kantor/x/kunci/hapus', requireToken, rX(() => { panggil.hapusKunci(); return {}; }));
+app.post('/api/kantor/x/batas', requireToken, rX((req) => { panggil.aturBatas({ batasHari: req.body?.batasHari != null ? Number(req.body.batasHari) : undefined, maksPanggil: req.body?.maksPanggil != null ? Number(req.body.maksPanggil) : undefined }); return { panggil: panggil.status() }; }));
+const jalankanX = (judul: string, fn: () => Promise<any>, ok: (r: any) => string) => papan.jalankan({ ai: aiAdaId('sosmed-riset') ? 'sosmed-riset' : 'default', judul, sumber: 'tugas' } as any, fn, ok);
+app.post('/api/kantor/x/pindai', requireToken, rX(() => { if (radarX.jalan) throw new Error('Radar X sedang berjalan.'); if (!panggil.ada()) throw new Error('Isi kunci Panggil dulu.'); void jalankanX('Radar X: memindai post viral', () => radarX.pindaiSemua('manual'), () => 'Selesai.').catch(() => undefined); return {}; }));
+app.post('/api/kantor/x/follower', requireToken, rX(() => { if (!panggil.ada()) throw new Error('Isi kunci Panggil dulu.'); void jalankanX('Radar X: mencatat follower akun', () => radarX.catatFollower(), (n: number) => `${n} akun dicatat.`).catch(() => undefined); return {}; }));
+app.post('/api/kantor/x/niche', requireToken, rX((req) => { radarX.aturNiche(Array.isArray(req.body?.niche) ? req.body.niche : []); return {}; }));
+app.post('/api/kantor/x/akun', requireToken, rX((req) => ({ user: radarX.tambahAkun(String(req.body?.user || ''), String(req.body?.niche || '')) })));
+app.post('/api/kantor/x/akun/:u/hapus', requireToken, rX((req) => { radarX.hapusAkun(String(req.params.u)); return {}; }));
+app.post('/api/kantor/x/gaya/pelajari', requireToken, rX(async (req) => ({ gaya: await radarX.pelajariGaya(String(req.body?.user || '').replace(/^@/, ''), req.body?.niche ? String(req.body.niche) : undefined) })));
+app.post('/api/kantor/x/gaya/:id/hapus', requireToken, rX((req) => { radarX.hapusGaya(String(req.params.id)); return {}; }));
+app.post('/api/kantor/x/ide', requireToken, rX(async (req) => ({ ide: await radarX.ide(String(req.body?.fokus || '').slice(0, 200)) })));
+app.post('/api/kantor/x/tulis', requireToken, rX(async (req) => {
+    const jenis = ['post', 'thread', 'artikel', 'quote', 'challenge'].includes(req.body?.jenis) ? req.body.jenis : 'post';
+    const topik = String(req.body?.topik || '').trim(); if (!topik && jenis !== 'challenge') throw new Error('Isi topiknya dulu.');
+    return { draf: await radarX.tulis({ jenis, topik: topik || 'Update challenge', gaya: req.body?.gaya ? String(req.body.gaya) : undefined, quoteUrl: req.body?.quoteUrl ? String(req.body.quoteUrl) : undefined, catatan: req.body?.catatan ? String(req.body.catatan).slice(0, 1000) : undefined }) };
+}));
+app.post('/api/kantor/x/draf/:id', requireToken, rX((req) => ({ draf: radarX.ubahDraf(String(req.params.id), String(req.body?.isi || '')) })));
+app.post('/api/kantor/x/draf/:id/hapus', requireToken, rX((req) => { radarX.hapusDraf(String(req.params.id)); return {}; }));
+app.post('/api/kantor/x/challenge', requireToken, rX((req) => ({ challenge: radarX.aturChallenge(req.body || {}) })));
 // Pesan dari proses lain (pembaca WhatsApp, perintah CLI) & hasil pekerjaan terjadwal Hermes → chat aplikasi.
 setInterval(() => { for (const x of ambilAntre(config.dataDir)) void kabarDari(x.ai || undefined)(x.teks).catch(() => undefined); }, 5_000).unref();
 pengamatCron({ hermesHome: config.hermesHome, dataDir: config.dataDir, kirim: (aiId, judul, isi) => { void kabarDari(roster().some((a) => a.id === aiId) ? aiId : 'default')(`⏰ ${judul}\n\n${isi}`); } });

@@ -10,6 +10,7 @@ import { GaleriPilih, PratinjauGaya } from './sosmed/Pratinjau';
 import { Starter, type JawabanStarter } from './sosmed/Starter';
 import { TabAset, StudioKonten, PilihPalet, type SaranAset } from './sosmed/Studio';
 import { StudioVideo } from './sosmed/StudioVideo';
+import { TabXCopy } from './sosmed/XCopy';
 import { TabProyek } from './sosmed/Proyek';
 import { TabBankPola, useRiset } from './sosmed/BankPola';
 
@@ -119,7 +120,8 @@ export function SosmedPage() {
     if (x) { PLAT = x.platform; PLAT_NAMA = x.platformInfo[x.platform]?.nama || x.platform; PLAT_LABEL = x.platformInfo[x.platform]?.label || {}; FORMAT_URUT = (x.platformInfo[x.platform]?.format || FORMAT_URUT) as Format[]; }
     const nAntre = x?.semua.filter((k) => k.tgl >= x.hari && ['prompt', 'aset', 'gagal'].includes(k.status)).length || 0;
     const nKom = x?.komentar.filter((c) => c.status === 'draf' || c.status === 'baru').length || 0;
-    const TAB = useMemo(() => beranda ? [{ k: 'ringkasan', ico: '📊', label: 'Ringkasan performa' }, { k: 'kalender', ico: '🗓️', label: 'Kalender master' }] : [
+    const TAB = useMemo(() => beranda ? [{ k: 'ringkasan', ico: '📊', label: 'Ringkasan performa' }, { k: 'kalender', ico: '🗓️', label: 'Kalender master' }, { k: 'xcopy', ico: '✍️', label: 'X & Copywriting' }] : [
+        { k: 'xcopy', ico: '✍️', label: 'X & Copywriting' },
         { k: 'hari', ico: '🎬', label: 'Hari ini' }, { k: 'antre', ico: '📤', label: 'Antrean unggah', badge: nAntre || undefined }, { k: 'kalender', ico: '🗓️', label: 'Kalender' }, { k: 'proyek', ico: '📁', label: 'Planner' }, { k: 'pola', ico: '🧬', label: 'Bank pola & ide' }, { k: 'aset', ico: '🧰', label: 'Gudang aset' }, { k: 'kinerja', ico: '📈', label: 'Hasil posting' }, { k: 'komentar', ico: '💬', label: 'Komentar & DM', badge: nKom || undefined }, { k: 'analisa', ico: '🔎', label: 'Analisa niche' }, { k: 'strategi', ico: '🧭', label: 'Strategi' },
         { k: 'gaya', ico: '🎨', label: 'Gaya & efek' }, { k: 'profil', ico: '🪪', label: 'Profil & bio' }, { k: 'akun', ico: '⚙️', label: 'Akun & tim' }
     ], [nKom, nAntre, beranda]);
@@ -149,7 +151,7 @@ export function SosmedPage() {
     if (!d.data) return <div className="pg sm">{kepala}<section className="sb-card">{d.error ? <div className="error">{d.error}</div> : <div className="pg-skel" style={{ height: 200 }} />}</section></div>;
     if (!beranda && !daftar.some((a) => a.id === akunId)) { setTimeout(() => pilihAkun('beranda'), 0); return null; }
     // Tab utama (dipakai tiap hari) di depan; sisanya di "Lainnya" supaya tidak 10 tab sejajar.
-    const UTAMA = ['hari', 'proyek', 'pola', 'antre', 'kalender', 'aset', 'kinerja', 'komentar'];
+    const UTAMA = ['xcopy', 'hari', 'proyek', 'pola', 'antre', 'kalender', 'aset', 'kinerja', 'komentar'];
     const tombolTab = (t: (typeof TAB)[number]) => <button key={t.k} role="tab" aria-selected={tab === t.k} className={tab === t.k ? 'on' : ''} onClick={() => { setTab(t.k); if (UTAMA.includes(t.k)) setLain(false); }}><Ikon e={t.ico} /> {t.label}{(t as any).badge ? <em>{(t as any).badge}</em> : null}</button>;
     const tabLain = beranda ? [] : TAB.filter((t) => !UTAMA.includes(t.k));
     const bukaLain = lain || tabLain.some((t) => t.k === tab);
@@ -158,6 +160,7 @@ export function SosmedPage() {
             <button type="button" className={`sm-tab-lain ${bukaLain ? 'on' : ''}`} aria-expanded={bukaLain} onClick={() => setLain(!bukaLain)}><Ikon e="⋯" /> Lainnya</button></div>
         {bukaLain && <div className="sm-tabs sm-tabs-2" role="tablist" aria-label="Tab lainnya">{tabLain.map(tombolTab)}</div>}
     </>);
+    if (beranda && tab === 'xcopy') return <div className="pg sm">{kepala}{tabs}{msg && <div className="fin-alert">{msg}</div>}<TabXCopy kabar={kabar} /></div>;
     if (beranda) return <div className="pg sm">{kepala}{tabs}{msg && <div className="fin-alert">{msg}</div>}<Beranda tab={tab} akun={daftar} platform={d.data.platformInfo} pilihAkun={pilihAkun} kabar={kabar} /></div>;
     if (!x) return <div className="pg sm">{kepala}<section className="sb-card"><div className="pg-skel" style={{ height: 200 }} /></section></div>;
     const kartu = (k: Konten) => <KartuKonten key={k.id} k={k} x={x} buka={buka === k.id} onBuka={() => setBuka(buka === k.id ? null : k.id)} aksi={aksi} kabar={kabar} gambarGaya={gambarGaya} />;
@@ -185,6 +188,7 @@ export function SosmedPage() {
             {x.siap && <Hidup key={`${akunId}-analisa`} aktif={tab === 'analisa'}><TabAnalisa {...p} /></Hidup>}
             {x.siap && <Hidup key={`${akunId}-strategi`} aktif={tab === 'strategi'}><TabStrategi {...p} /><KartuTumbuh {...p} /></Hidup>}
             <Hidup key={`${akunId}-gaya`} aktif={tab === 'gaya'}><TabGaya {...p} /></Hidup>
+            <Hidup key="xcopy" aktif={tab === 'xcopy'}><TabXCopy kabar={kabar} /></Hidup>
             {x.siap && <Hidup key={`${akunId}-profil`} aktif={tab === 'profil'}><TabProfil {...p} /></Hidup>}
             {x.siap && <Hidup key={`${akunId}-kinerja`} aktif={tab === 'kinerja'}><TabKinerja {...p} /><KartuLaporan {...p} /></Hidup>}
             {x.siap && <Hidup key={`${akunId}-komentar`} aktif={tab === 'komentar'}><TabKomentar {...p} /></Hidup>}
