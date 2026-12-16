@@ -32,7 +32,7 @@ import { DailyRecap } from './trading/DailyRecap';
 import { WatchlistView } from './trading/WatchlistView';
 import { usePasar } from './trading/pasar';
 import { KronosNewView } from './trading/KronosNew';
-import { PitaIdx, DataIdxView } from './trading/DataIdx';
+import { PitaIdx, DataIdxView, TombolAmbilIdx } from './trading/DataIdx';
 import { FaktorKey, ScreenerData } from './trading/types';
 
 import { Ikon } from '../components/Ikon';
@@ -235,7 +235,7 @@ export function TradingPage() {
                     </>) : (<>
                         <b>Data pasar belum ada</b>
                         <p>{pasar === 'idx' ? 'Saham IDX80 dihitung begitu laptop dengan Agen Studio mengirim data harga. Tekan ↻ kalau data laptop sudah masuk.' : 'Ambil harga ±500 saham S&P 500 + watchlist (5–10 menit). Setelah itu otomatis diperbarui tiap bursa AS tutup.'}</p>
-                        <button className="btn primary" onClick={() => { perbarui(); reload(); }}><Ikon e="↻" /> Ambil data sekarang</button>
+                        {pasar === 'idx' ? <TombolAmbilIdx onSelesai={() => reload()} /> : <button className="btn primary" onClick={() => { perbarui(); reload(); }}><Ikon e="↻" /> Ambil data sekarang</button>}
                     </>)}
                     {scData.galat && !scData.sibuk && <div className="error"><Ikon e="⚠" /> {scData.galat}</div>}
                 </div>

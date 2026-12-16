@@ -1,3 +1,4 @@
+import { apiPost } from '../../kantor/connection';
 import { PerangkatRender } from '../sosmed/StudioVideo';
 import React, { useState } from 'react';
 import { Ikon } from '../../components/Ikon';
@@ -64,11 +65,29 @@ function LaptopIdx({ st }: { st: StatusIdx }) {
                 <tr><td>Laptop Agen Studio</td><td>{agen.length ? agen.map((w) => <span key={w.nama} style={{ marginRight: 12 }}><span className={`sv-dot ${w.online ? 'on' : ''}`} aria-hidden /> {w.nama}{w.versi ? ` · ${w.versi}` : ''}</span>) : '—'}</td><td>{status}</td></tr>
                 {t && <tr><td>Tugas IDX terakhir</td><td className="mono">{t.status}</td><td>{t.galat || (t.selesai ? new Date(t.selesai).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) : '')}</td></tr>}
             </tbody></table>
+            <TombolAmbilIdx />
             {!siap && !lama && <>
                 <button className="btn small" onClick={() => setPasang(!pasang)}>{pasang ? 'Tutup' : agen.length ? 'Pasang ulang / tambah laptop' : 'Pasang Agen Studio di laptop ini'}</button>
                 {pasang && <PerangkatRender pekerja={[]} kabar={setPesan} muat={() => undefined} />}
                 {pesan && <small className="sb-note">{pesan}</small>}
             </>}
+        </div>
+    );
+}
+
+/** Kirim tugas pengumpulan IDX ke laptop sekarang + tampilkan jawabannya (berhasil atau alasan gagal). */
+export function TombolAmbilIdx({ onSelesai }: { onSelesai?: () => void }) {
+    const [jalan, setJalan] = useState(false); const [hasil, setHasil] = useState<{ ok: boolean; pesan: string } | null>(null);
+    const klik = async () => {
+        setJalan(true); setHasil(null);
+        try { setHasil(await apiPost<{ ok: boolean; pesan: string }>('/api/kantor/idx/kumpul', {})); onSelesai?.(); }
+        catch (e: any) { setHasil({ ok: false, pesan: String(e?.message || e) }); }
+        setJalan(false);
+    };
+    return (
+        <div className="idx-ambil">
+            <button className="btn primary" disabled={jalan} onClick={() => void klik()}><Ikon e="↻" /> {jalan ? 'Menghubungi laptop…' : 'Ambil data IDX sekarang'}</button>
+            {hasil && <div className={hasil.ok ? 'hz-bukti' : 'hz-bukti warn'} style={{ marginTop: 10 }}><span>{hasil.pesan}</span></div>}
         </div>
     );
 }

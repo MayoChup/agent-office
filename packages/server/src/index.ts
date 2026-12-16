@@ -1530,6 +1530,7 @@ const sosmedTim = pasangSosmed({
     berkas, kabari: kabarDari('sosmed'), idJoni: ID_JONI, namaJoni, aturSosmed: ATUR_SOSMED, jalankanBerkas, router: () => percakapan.router, claude: claudeLangganan, portLokal: config.port
 });
 // Pengumpul data IDX: kalau ada laptop Agen Studio yang menyala dan data IDX belum lengkap → beri tugas 'idx-kumpul'.
+let mintaIdxSekarang: () => { ok: boolean; pesan: string } = () => ({ ok: false, pesan: 'Belum siap.' });
 {
     const studioIdx: any = (sosmedTim as any).studioVideo;
     const cekIdx = () => {
@@ -1551,7 +1552,25 @@ const sosmedTim = pasangSosmed({
     });
     setInterval(cekIdx, 5 * 60_000).unref();
     setTimeout(cekIdx, 60_000).unref();
+    /** Tombol "Ambil data IDX sekarang": kirim tugas langsung (tanpa menunggu jadwal 5 menit) dan jelaskan kenapa kalau tidak bisa. */
+    mintaIdxSekarang = () => {
+        const butuh = dataIdx.butuh(semuaPantau());
+        if (!butuh) return { ok: true, pesan: 'Data IDX sudah lengkap untuk hari bursa terakhir.' };
+        const pcs = studioIdx.pekerjaPc() as any[], baru = studioIdx.versiAgen?.() || '1.3.0';
+        const ada = (studioIdx.st.tugas || []).find((t: any) => t.jenis === 'idx-kumpul' && ['antre', 'jalan'].includes(t.status));
+        if (ada) return { ok: true, pesan: `Laptop sedang mengumpulkan data IDX (${ada.status === 'antre' ? 'menunggu laptop mengambil tugas' : 'berjalan'}). Pengambilan pertama ±15–30 menit.` };
+        const pc = pcs.find((w) => w.online && w.versi && w.versi >= '1.3.0');
+        if (!pc) {
+            const lama = pcs.find((w) => w.online);
+            if (lama) return { ok: false, pesan: `${lama.nama} menyala, tapi Agen Studio-nya versi ${lama.versi || 'lama'}. Agen Studio sedang memperbarui diri ke ${baru} — coba tekan lagi ±3–5 menit lagi. Kalau tetap begini, tutup lalu buka lagi Agen Studio (atau pasang ulang dari tab Data IDX).` };
+            if (pcs.length) return { ok: false, pesan: `Agen Studio di ${pcs.map((w) => w.nama).join(', ')} tidak sedang berjalan. Nyalakan laptop; kalau sudah menyala, pasang ulang Agen Studio dari tab Data IDX.` };
+            return { ok: false, pesan: 'Belum ada laptop dengan Agen Studio yang tersambung ke kantor. Pasang dulu dari tab Data IDX (tombol "Pasang Agen Studio di laptop ini").' };
+        }
+        studioIdx.antreTugas('idx-kumpul', pc.id, 'idx', butuh);
+        return { ok: true, pesan: `Tugas dikirim ke ${pc.nama}. Pengambilan pertama ±15–30 menit; halaman terisi sendiri sesudahnya.` };
+    };
 }
+app.post('/api/kantor/idx/kumpul', requireToken, (_req, res) => { try { res.json(mintaIdxSekarang()); } catch (e: any) { res.status(500).json({ ok: false, pesan: String(e?.message || e) }); } });
 
 
 // ── Kotak "Perlu keputusan Bapak" (ATM Munder Difflin: satu antrean persetujuan, tiap item bertiket) ──
