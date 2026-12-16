@@ -4895,3 +4895,11 @@ body.no-office #phaser-container { visibility: hidden; }
 .bi-klik-tombol { display: flex; flex-wrap: wrap; gap: 8px; }
 .bi-klik-tombol .btn { font-size: 13px; padding: 8px 14px; }
 .bi-klik-tombol .btn:disabled { opacity: 0.45; cursor: default; }
+
+/* ── Pilihan bursa AS / IDX ── */
+.tr-pasar { align-self: center; display: inline-flex; margin-right: 8px; }
+.tr-pasar button { padding: 4px 12px; line-height: 1.2; font-size: 13px; }
+.sb-tabel { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 13px; }
+.sb-tabel th, .sb-tabel td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.sb-tabel th { color: var(--muted); font-weight: 500; font-size: 12px; }
+.sb-tabel td:first-child { color: var(--muted); white-space: nowrap; }

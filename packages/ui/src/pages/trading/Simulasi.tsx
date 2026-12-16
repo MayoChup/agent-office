@@ -9,6 +9,7 @@ import { Ikon } from '../../components/Ikon';
 interface Prof { nama: string; masuk: number; target: number; stop: number; ket: string; pMasuk: number; pTarget: number; pStop: number; pTidak: number; rr: number; harapan: number; hariTarget: number | null }
 interface Sim { simulasi: number; langkah: number; satuan: 'hari' | 'batang'; harga: number; profil: Prof[]; contoh: Array<{ c: number[]; akhir: 'target' | 'stop' | 'tidak' }>; sumber: string; menitPerBatang?: number; horizon: number; mode: string;
     mesin?: 'kronos' | 'acak'; model?: string; pita?: Array<{ p10: number; p50: number; p90: number }>; riwayat?: Array<{ t: string; c: number }>; pNaik?: number; medianAkhir?: number; medianPct?: number; detik?: number;
+    gabung?: { profil: Prof[]; pNaik: number; medianPct: number; skor: number; labelSkor: string; ditahan: boolean; k: number; teruji: boolean; kalibrasi?: { n: number; minimal: number; ketepatan?: { kronos: number; skor: number; gabungan: number } } } | null;
     kronos?: { terpasang: boolean; memasang: boolean; catatan: string }; tersimpan?: { at: number; baru?: boolean } }
 interface StatusK { terpasang: boolean; memasang: boolean; log: string[]; error: string; model: string }
 
@@ -86,6 +87,7 @@ export function Simulasi({ simbol, q, onTutup }: { simbol: string; q: string; on
                             <div><small>Rentang 80% jalur</small><b className="mono">{usd(d.pita[d.pita.length - 1].p10)} – {usd(d.pita[d.pita.length - 1].p90)}</b></div>
                         </div>
                     )}
+                    {K && d.gabung && <GabungSkor d={d} pil={pil} />}
                     <div className="sb-seg sim-prof">{d.profil.map((x, i) => <button key={x.nama} className={pil === i ? 'on' : ''} onClick={() => setPil(i)}>{x.nama}</button>)}</div>
                     <div className="sim-chart">
                         <svg viewBox={`0 0 ${W} ${Hh}`} preserveAspectRatio="none">
@@ -140,5 +142,27 @@ export function Simulasi({ simbol, q, onTutup }: { simbol: string; q: string; on
                 </>
             )}
         </section>
+    );
+}
+
+/** Kronos murni vs Kronos + skor kantor (jalur diberi bobot sesuai skor gabungan teknikal/fundamental/berita/whales). */
+function GabungSkor({ d, pil }: { d: Sim; pil: number }) {
+    const g = d.gabung!; const a = d.profil[pil], b = g.profil?.[pil];
+    const kal = g.kalibrasi;
+    return (
+        <div className="sb-card" style={{ margin: '0 0 12px', padding: 12 }}>
+            <div className="sd-h"><h3><Ikon e="🧩" /> Kronos + skor kantor</h3><span className={`sim-pill ${g.teruji ? 'blue' : ''}`}>{g.teruji ? `teruji · ${kal?.n ?? 0} sampel` : `belum teruji · ${kal?.n ?? 0}/${kal?.minimal ?? 30} sampel`}</span></div>
+            <table className="sb-tabel">
+                <thead><tr><th /><th>Kronos murni</th><th>+ skor kantor</th></tr></thead>
+                <tbody>
+                    <tr><td>Peluang naik di akhir</td><td className="mono">{d.pNaik}%</td><td className={`mono ${g.pNaik >= 50 ? 'up' : 'down'}`}>{g.pNaik}%</td></tr>
+                    <tr><td>Perkiraan tengah</td><td className="mono">{(d.medianPct ?? 0) >= 0 ? '+' : ''}{d.medianPct}%</td><td className="mono">{g.medianPct >= 0 ? '+' : ''}{g.medianPct}%</td></tr>
+                    {a && b && <tr><td>Kena target dulu ({a.nama})</td><td className="mono">{a.pTarget}%</td><td className="mono">{b.pTarget}%</td></tr>}
+                    {a && b && <tr><td>Kena stop dulu ({a.nama})</td><td className="mono">{a.pStop}%</td><td className="mono">{b.pStop}%</td></tr>}
+                </tbody>
+            </table>
+            <p className="sb-note">Skor kantor saat ini: <b>{g.labelSkor}</b> ({g.skor >= 0 ? '+' : ''}{g.skor.toFixed(2)}){g.ditahan ? ' — sinyal sedang ditahan karena data belum lengkap, tapi skor aslinya tetap dipakai di sini' : ''}. Kronos hanya membaca grafik, jadi skor teknikal, fundamental, berita & whales dimasukkan dengan memberi bobot lebih pada jalur yang searah dengan skor (kekuatan k = {g.k}).
+                {g.teruji && kal?.ketepatan ? <> Dari {kal.n} prediksi lampau, arah naik/turun tepat: Kronos saja {kal.ketepatan.kronos}%, skor saja {kal.ketepatan.skor}%, gabungan {kal.ketepatan.gabungan}%.</> : <> Kekuatan k masih nilai aman sementara; kantor sedang mengumpulkan prediksi lampau untuk mengujinya (otomatis saat Kronos menganggur).</>} Prediksi statistik, bukan saran beli/jual.</p>
+        </div>
     );
 }

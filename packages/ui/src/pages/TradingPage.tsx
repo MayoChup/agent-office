@@ -30,6 +30,8 @@ import { Portofolio } from './trading/Portofolio';
 import { PetaPanas } from './trading/PetaPanas';
 import { DailyRecap } from './trading/DailyRecap';
 import { WatchlistView } from './trading/WatchlistView';
+import { usePasar } from './trading/pasar';
+import { PitaIdx, DataIdxView } from './trading/DataIdx';
 import { FaktorKey, ScreenerData } from './trading/types';
 
 import { Ikon } from '../components/Ikon';
@@ -60,8 +62,9 @@ export function TradingPage() {
     const agents = useKantor((s) => s.agents);
     const team = agents.filter((a) => a.id === 'trading' || a.id.startsWith('trading-'));
     const [lap, setLap] = useState(0);
-    type Tab = 'beranda' | 'pasar' | 'pilihan' | 'diskon' | 'panas' | 'berita' | 'rekap' | 'watchlist' | 'penyaring' | 'investigasi' | 'posisi' | 'uji' | 'history' | 'status';
-    const TABS: Array<{ k: Tab; label: string }> = [{ k: 'beranda', label: 'Home' }, { k: 'pasar', label: 'Pasar' }, { k: 'pilihan', label: 'Trend Signal' }, { k: 'diskon', label: 'Reversal Signal' }, { k: 'panas', label: 'Peta panas' }, { k: 'berita', label: 'Berita' }, { k: 'rekap', label: 'Daily Recap' }, { k: 'watchlist', label: 'Watchlist' }, { k: 'penyaring', label: 'Penyaring' }, { k: 'investigasi', label: 'Investigasi' }, { k: 'posisi', label: 'Portofolio' }, { k: 'history', label: 'History' }, { k: 'uji', label: 'Uji & bukti' }, { k: 'status', label: 'Status data' }];
+    type Tab = 'beranda' | 'pasar' | 'pilihan' | 'diskon' | 'panas' | 'berita' | 'rekap' | 'watchlist' | 'penyaring' | 'investigasi' | 'posisi' | 'uji' | 'history' | 'status' | 'dataidx';
+    const [pasar, setPasar] = usePasar();
+    const TABS: Array<{ k: Tab; label: string }> = [{ k: 'beranda', label: 'Home' }, { k: 'pasar', label: 'Pasar' }, { k: 'pilihan', label: 'Trend Signal' }, { k: 'diskon', label: 'Reversal Signal' }, { k: 'panas', label: 'Peta panas' }, { k: 'berita', label: 'Berita' }, { k: 'rekap', label: 'Daily Recap' }, { k: 'watchlist', label: 'Watchlist' }, { k: 'penyaring', label: 'Penyaring' }, { k: 'investigasi', label: 'Investigasi' }, { k: 'posisi', label: 'Portofolio' }, { k: 'history', label: 'History' }, { k: 'uji', label: 'Uji & bukti' }, { k: 'status', label: 'Status data' }, { k: 'dataidx', label: 'Data IDX' }];
     const [tab, setTabState] = useState<Tab>(() => { try { const v = localStorage.getItem(LS_TAB) as Tab; return TABS.some((t) => t.k === v) ? v : 'beranda'; } catch { return 'beranda'; } });
     // Tab yang pernah dibuka tetap hidup (disembunyikan, bukan dibongkar): pindah tab tidak memuat ulang & filter tidak hilang.
     const [pernah, setPernah] = useState<Set<Tab>>(() => new Set([tab]));
@@ -85,7 +88,7 @@ export function TradingPage() {
     // Saat halaman saham dibuka, daftar 500 saham tidak perlu dihitung ulang tiap ganti preset/horison (data lama tetap dipakai).
     const [qDaftar, setQDaftar] = useState(qApi);
     useEffect(() => { if (!saham) setQDaftar(qApi); }, [qApi, saham]);
-    const sc = useApi<ScreenerData>(`/api/kantor/screener?${qDaftar}`, 600_000);
+    const sc = useApi<ScreenerData>(`/api/kantor/screener?${qDaftar}${pasar === 'idx' ? '&pasar=idx' : ''}`, 600_000);
     const sj = useSisiJual();
     React.useEffect(() => { const f = () => sc.reload(); window.addEventListener('kantor:screener-segarkan', f); return () => window.removeEventListener('kantor:screener-segarkan', f); }, []); // eslint-disable-line react-hooks/exhaustive-deps
     // Data rusak/kosong (mis. jawaban terpotong yang sempat tersimpan) dianggap belum ada, bukan bikin halaman error.
@@ -148,7 +151,7 @@ export function TradingPage() {
         requestAnimationFrame(() => requestAnimationFrame(() => gulirKe(y)));
     };
     // Menu bawah HP: yang paling sering dipakai di depan, sisanya masuk "Lainnya".
-    const IKON: Record<Tab, string> = { beranda: '🏠', pilihan: '🎯', diskon: '🔄', watchlist: '⭐', panas: '🟩', berita: '🪐', rekap: '📰', pasar: '🌐', penyaring: '🔍', investigasi: '🕵️', posisi: '💼', history: '📜', uji: '🧪', status: '🩺' };
+    const IKON: Record<Tab, string> = { dataidx: '🇮🇩', beranda: '🏠', pilihan: '🎯', diskon: '🔄', watchlist: '⭐', panas: '🟩', berita: '🪐', rekap: '📰', pasar: '🌐', penyaring: '🔍', investigasi: '🕵️', posisi: '💼', history: '📜', uji: '🧪', status: '🩺' };
     const PENDEK: Partial<Record<Tab, string>> = { pilihan: 'Sinyal', panas: 'Heatmap', berita: 'Berita', posisi: 'Portofolio' };
     // 10 tab dikelompokkan jadi 4 supaya tidak membingungkan; isi tiap tab tetap sama.
     const GRUP: Array<{ g: string; label: string; ico: string; tabs: Tab[] }> = [
@@ -160,18 +163,26 @@ export function TradingPage() {
         { g: 'porto', label: 'Portofolio', ico: '💼', tabs: ['posisi', 'history'] },
         { g: 'riset', label: 'Riset', ico: '🧪', tabs: ['investigasi', 'uji', 'status'] }
     ];
-    const grupDari = (t: Tab) => GRUP.find((x) => x.tabs.includes(t))!;
+    // Bursa Indonesia: hanya bagian yang datanya ada untuk IDX (sinyal, pasar, penyaring, status data).
+    const GRUP_IDX: typeof GRUP = [
+        { g: 'sinyal', label: 'Sinyal', ico: '🎯', tabs: ['pilihan', 'diskon', 'watchlist'] },
+        { g: 'pasar', label: 'Pasar', ico: '🌐', tabs: ['pasar', 'panas', 'penyaring'] },
+        { g: 'riset', label: 'Data IDX', ico: '🇮🇩', tabs: ['dataidx'] }
+    ];
+    const GRUP_AKTIF = pasar === 'idx' ? GRUP_IDX : GRUP;
+    useEffect(() => { if (!GRUP_AKTIF.some((g) => g.tabs.includes(tab))) setTab(pasar === 'idx' ? 'pilihan' : 'beranda'); }, [pasar]); // eslint-disable-line react-hooks/exhaustive-deps
+    const grupDari = (t: Tab) => GRUP_AKTIF.find((x) => x.tabs.includes(t)) || GRUP_AKTIF[0];
     const grupAktif = grupDari(tab);
     const terakhirDi = (g: (typeof GRUP)[number]) => { try { const v = localStorage.getItem(`kantor:trading-grup-${g.g}`) as Tab; return g.tabs.includes(v) ? v : g.tabs[0]; } catch { return g.tabs[0]; } };
     useEffect(() => { try { localStorage.setItem(`kantor:trading-grup-${grupAktif.g}`, tab); } catch { /* */ } }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
-    useSubNav(GRUP.map((g) => ({ k: g.g, ico: g.ico, label: g.label })), grupAktif.g, (k) => { const g = GRUP.find((x) => x.g === k)!; setTab(g.g === grupAktif.g ? tab : terakhirDi(g)); });
+    useSubNav(GRUP_AKTIF.map((g) => ({ k: g.g, ico: g.ico, label: g.label })), grupAktif.g, (k) => { const g = GRUP_AKTIF.find((x) => x.g === k)!; setTab(g.g === grupAktif.g ? tab : terakhirDi(g)); });
     void IKON; void PENDEK;
     // Buka detail saham: posisi gulir daftar diingat dan dikembalikan saat kembali (tombol Back atau ‹).
     const gulirDaftar = useRef(0);
     const pgEl = () => { const pg = pgRef.current; if (pg && pg.scrollHeight > pg.clientHeight + 4) return pg; return (pg?.closest('.page') as HTMLElement | null) || pg; };
     const buka = (s: string) => { if (!saham) gulirDaftar.current = pgEl()?.scrollTop || 0; setSaham(s); pgEl()?.scrollTo({ top: 0 }); };
     useEffect(() => { if (!saham && gulirDaftar.current) { const y = gulirDaftar.current; requestAnimationFrame(() => pgEl()?.scrollTo({ top: y })); } }, [saham]); // eslint-disable-line react-hooks/exhaustive-deps
-    const perbarui = async () => { try { await apiPost('/api/kantor/screener/perbarui', { jenis: 'teknikal' }); setTimeout(() => sc.reload(), 1500); setTimeout(() => sc.reload(), 6000); } catch (e: any) { alert(`Gagal memulai: ${e?.message || e}`); } };
+    const perbarui = async () => { try { await apiPost('/api/kantor/screener/perbarui', { jenis: 'teknikal', ...(pasar === 'idx' ? { pasar: 'idx' } : {}) }); setTimeout(() => sc.reload(), 1500); setTimeout(() => sc.reload(), 6000); } catch (e: any) { alert(`Gagal memulai: ${e?.message || e}`); } };
 
     return (
         <div className={`pg pg-trading ${tampilSegar ? 'pg-segar' : ''}`} ref={pgRef}>
@@ -192,9 +203,13 @@ export function TradingPage() {
                 );
             })()}
             <nav className="sb-nav tr-grup">
-                {GRUP.map((g) => <button key={g.g} className={grupAktif.g === g.g && !saham ? 'on' : ''} onClick={() => setTab(g.g === grupAktif.g ? tab : terakhirDi(g))}>{g.label}</button>)}
+                {GRUP_AKTIF.map((g) => <button key={g.g} className={grupAktif.g === g.g && !saham ? 'on' : ''} onClick={() => setTab(g.g === grupAktif.g ? tab : terakhirDi(g))}>{g.label}</button>)}
                 <span className="sb-nav-judul">{grupAktif.label}</span>
                 <span className="sb-nav-sp" />
+                <div className="sb-seg tr-pasar" role="group" aria-label="Bursa">
+                    <button className={pasar === 'us' ? 'on' : ''} onClick={() => { setSaham(null); setPasar('us'); }}>AS</button>
+                    <button className={pasar === 'idx' ? 'on' : ''} onClick={() => { setSaham(null); setPasar('idx'); }}>IDX</button>
+                </div>
                 {scData?.sibuk ? <span className="sb-busy"><Ikon e="⏳" /> {scData.progres}</span> : <button className="sb-refresh" onClick={() => { perbarui(); reload(); }} title="Ambil data terbaru"><Ikon e="↻" /></button>}
             </nav>
             {!saham && grupAktif.tabs.length > 1 && (
@@ -202,6 +217,7 @@ export function TradingPage() {
                     {grupAktif.tabs.map((k) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{TABS.find((t) => t.k === k)!.label}</button>)}
                 </div>
             )}
+            {!saham && pasar === 'idx' && <PitaIdx st={(sc.data as any)?.idx} />}
             {saham && <><button className="back" onClick={() => setSaham(null)}>‹ Kembali</button><HorisonBar h={horison} setH={setHorison} bobot={infoDetail?.bobot} bukti={infoDetail?.bukti ?? (scData as any)?.teknikalBukti} /><SahamDetail key={saham} tanpaKembali onInfo={setInfoDetail} onMemuat={setDetailMemuat} simbol={saham} H={H} q={qApi} preset={preset} setPreset={setPreset} mode={modeAktif} pd={pd.data} onBack={() => setSaham(null)} /></>}
             {!saham && ['pasar', 'pilihan', 'diskon', 'panas', 'watchlist'].includes(tab) && !scData && <div className="fin-empty">{sc.error ? `Gagal memuat: ${sc.error}` : 'Memuat data pasar…'}</div>}
             {!saham && ['pasar', 'pilihan', 'diskon', 'panas'].includes(tab) && scData && scData.baris.length === 0 && (
@@ -212,7 +228,7 @@ export function TradingPage() {
                         <div className="sb-prog"><i style={{ width: `${(() => { const m = /(\d+)\/(\d+)/.exec(scData.progres || ''); return m ? Math.round((+m[1] / +m[2]) * 100) : 5; })()}%` }} /></div>
                     </>) : (<>
                         <b>Data pasar belum ada</b>
-                        <p>Ambil harga ±500 saham S&P 500 + watchlist (5–10 menit). Setelah itu otomatis diperbarui tiap bursa AS tutup.</p>
+                        <p>{pasar === 'idx' ? 'Saham IDX80 dihitung begitu laptop dengan Agen Studio mengirim data harga. Tekan ↻ kalau data laptop sudah masuk.' : 'Ambil harga ±500 saham S&P 500 + watchlist (5–10 menit). Setelah itu otomatis diperbarui tiap bursa AS tutup.'}</p>
                         <button className="btn primary" onClick={() => { perbarui(); reload(); }}><Ikon e="↻" /> Ambil data sekarang</button>
                     </>)}
                     {scData.galat && !scData.sibuk && <div className="error"><Ikon e="⚠" /> {scData.galat}</div>}
@@ -236,6 +252,7 @@ export function TradingPage() {
             {simpanHidup('watchlist', scSemua ? <WatchlistView data={scSemua} faktor={faktor} onOpen={buka} /> : null)}
             {simpanHidup('investigasi', <InvestigasiView />)}
             {simpanHidup('status', <StatusData />)}
+            {simpanHidup('dataidx', <DataIdxView st={(sc.data as any)?.idx} />)}
             {simpanHidup('beranda', <BerandaTrading sc={scData} data={data || null} ke={(t) => setTab(t)} onOpen={buka} />)}
             {simpanHidup('uji', <UjiMundur sisipan={<>
                 <SaranUji mode={modeAktif} presetAktif={preset.t} pakaiPreset={(t) => setPreset({ ...preset, t })} />

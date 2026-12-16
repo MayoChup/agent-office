@@ -41,9 +41,11 @@ export const FAKTOR: Array<{ k: FaktorKey; label: string; ico: string; info: str
     { k: 'whales', label: 'Whales', ico: '🐋', info: 'Aliran dana besar (CMF, OBV, volume), pembelian orang dalam (Form 4), laporan Smart Money Sari.' }
 ];
 export const kelas = (l?: Label | string | null) => (l ? `lb-${_asliL(l).toLowerCase().replace(' ', '-')}` : 'lb-none');
-export const usd = (n: number | null | undefined, d = 2) => (n == null ? '–' : `$${n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })}`);
+import { pasarAktif } from './pasar';
+/** Harga saham: $ untuk saham AS, Rp (tanpa desimal) saat melihat IDX. */
+export const usd = (n: number | null | undefined, d = 2) => (n == null ? '–' : pasarAktif() === 'idx' ? `Rp${Math.round(n).toLocaleString('id-ID')}` : `$${n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })}`);
 export const persen = (n: number | null | undefined, d = 2) => (n == null ? '–' : `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(d)}%`);
-export const kap = (jt: number | null | undefined) => (jt == null ? '–' : jt >= 1e6 ? `$${(jt / 1e6).toFixed(2)} T` : jt >= 1e3 ? `$${(jt / 1e3).toFixed(1)} M` : `$${jt} jt`);
+export const kap = (jt: number | null | undefined) => (jt == null ? '–' : pasarAktif() === 'idx' ? (jt >= 1e6 ? `Rp${(jt / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 })} T` : `Rp${(jt / 1e3).toLocaleString('id-ID', { maximumFractionDigits: 0 })} M`) : jt >= 1e6 ? `$${(jt / 1e6).toFixed(2)} T` : jt >= 1e3 ? `$${(jt / 1e3).toFixed(1)} M` : `$${jt} jt`);
 export const vol = (v?: number) => (v == null ? '–' : v >= 1e9 ? `${(v / 1e9).toFixed(1)} M` : v >= 1e6 ? `${(v / 1e6).toFixed(1)} jt` : v >= 1e3 ? `${(v / 1e3).toFixed(0)} rb` : String(v));
 export const skorBar = (s: number) => Math.round((s + 1) * 50); // −1..1 → 0..100
 

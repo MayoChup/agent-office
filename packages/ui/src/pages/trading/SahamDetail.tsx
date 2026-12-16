@@ -1,3 +1,5 @@
+import { AturanIdx } from './AturanIdx';
+import { adalahIdx, tampilKode } from './pasar';
 import React, { useEffect, useState } from 'react';
 import { Bandingkan } from './Bandingkan';
 import { Lipat } from '../../components/Lipat';
@@ -89,9 +91,9 @@ export function SahamDetail({ tanpaKembali, simbol, onBack, H = 20, q = 'h=20', 
             {!tanpaKembali && <button className="back" onClick={onBack}>‹ Kembali</button>}
             <section className="sb-card sd-hero">
                 <div className="sd-id">
-                    <div className="sd-kick">{b.sektor || 'Saham AS'}</div>
+                    <div className="sd-kick">{b.sektor || (adalahIdx(b.s) ? 'Saham IDX' : 'Saham AS')}</div>
                     <div className="sd-tick-row">
-                        <div className="hs-nama"><h2>{prof?.nama || b.nama}</h2><span className="mono">{b.s}</span></div>
+                        <div className="hs-nama"><h2>{prof?.nama || b.nama}</h2><span className="mono">{tampilKode(b.s)}</span></div>
                         <Bintang s={b.s} besar />
                         <TombolFolder s={b.s} />
                         <TombolAlert s={b.s} harga={b.harga} />
@@ -99,10 +101,10 @@ export function SahamDetail({ tanpaKembali, simbol, onBack, H = 20, q = 'h=20', 
                         <button className="al-tombol" onClick={() => setBanding(true)} title="Bandingkan dengan 1–2 saham lain">⇆ <span>Bandingkan</span></button>
                         <TombolKartuSinyal isi={{ b, namaPanjang: prof?.nama || b.nama, industri: prof?.industri || b.industri, horizon: (d as any).horizon || pr?.horizon || 20, skor: d.skor as any, berita: d.berita, orang: d.orang, pantul: (d as any).diskon || b.diskon || null, ek: ek.data || null }} />
                     </div>
-                    <div className="hs-harga mono">${Math.floor(b.harga).toLocaleString('en-US')}<sup>.{b.harga.toFixed(2).split('.')[1]}</sup></div>
+                    {adalahIdx(b.s) ? <div className="hs-harga mono">Rp{Math.round(b.harga).toLocaleString('id-ID')}</div> : <div className="hs-harga mono">${Math.floor(b.harga).toLocaleString('en-US')}<sup>.{b.harga.toFixed(2).split('.')[1]}</sup></div>}
                     <div className="hs-ubah">
                         {ext && <div className={ext.chg >= 0 ? 'up' : 'down'}>{ext.chg >= 0 ? '↗' : '↘'} ${Math.abs(ext.chg).toFixed(2)} ({Math.abs(ext.pct).toFixed(2)}%) <span>· {ext.sesi === 'pre' ? 'Pre-market' : 'After-hours'}</span></div>}
-                        {(() => { const c = b.harga - b.harga / (1 + b.chg1d / 100); return <div className={b.chg1d >= 0 ? 'up' : 'down'}>{b.chg1d >= 0 ? '↗' : '↘'} ${Math.abs(c).toFixed(2)} ({Math.abs(b.chg1d).toFixed(2)}%) <span>· At close</span></div>; })()}
+                        {(() => { const c = b.harga - b.harga / (1 + b.chg1d / 100); return <div className={b.chg1d >= 0 ? 'up' : 'down'}>{b.chg1d >= 0 ? '↗' : '↘'} {adalahIdx(b.s) ? `Rp${Math.round(Math.abs(c)).toLocaleString('id-ID')}` : `$${Math.abs(c).toFixed(2)}`} ({Math.abs(b.chg1d).toFixed(2)}%) <span>· {adalahIdx(b.s) ? 'Penutupan' : 'At close'}</span></div>; })()}
                     </div>
                     <div className="sd-pegang">
                         {dipegang
@@ -120,6 +122,7 @@ export function SahamDetail({ tanpaKembali, simbol, onBack, H = 20, q = 'h=20', 
             {pegang && <PegangPosisi simbol={b.s} harga={b.harga} proyeksi={pr as any} kas={null}
                 ai={{ label: all?.label, skor: all?.skor, mode, H, pt: preset?.t || '', pf: preset?.f || '' }}
                 onTutup={() => setPegang(false)} onSelesai={(m) => { setPegang(false); setMsg(m); td.reload(); }} />}
+            {adalahIdx(b.s) && <AturanIdx harga={b.harga} target={(pr as any)?.target?.find((t: any) => t.nama === 'Moderat')?.harga ?? null} stop={(pr as any)?.stop?.harga ?? null} />}
             {pr && <SemuaTarget pr={pr} />}
             {all && (
                 <div className="sd-fk-row" role="list" aria-label="Skor per faktor">

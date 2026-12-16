@@ -215,17 +215,18 @@ export function GrafikSaham({ simbol }: { simbol: string }) {
     const chip = (k: Ind) => {
         if (!hitung) return '';
         const v = k === 'macd' ? hitung.macd.line[i] : k === 'rsi' ? hitung.rsi[i] : k === 'bb' ? null : (hitung as any)[k][i];
-        return v == null ? '' : k === 'rsi' ? fmt(v, 1) : k === 'macd' ? fmt(v, 2) : `$${fmt(v)}`;
+        return v == null ? '' : k === 'rsi' ? fmt(v, 1) : k === 'macd' ? fmt(v, 2) : `${uangS}${fmt(v)}`;
     };
     const aktif = IND.filter((m) => indT[m.k]);
+    const uangS = /\.JK$/i.test(simbol) ? 'Rp' : '$';
     return (
         <div className="gs" ref={akar}>
             <div className="gs-top">
                 <div className="gs-hover">
                     {tampil ? <>
                         <span>{waktu(tampil.t, !!data?.harian)}{tampil.sesi === 'pre' ? ' · Pre-market' : tampil.sesi === 'post' ? ' · After-hours' : ''}</span>
-                        {tipe === 'candle' || hover ? <span className="mono">O {fmt(tampil.o)} · H {fmt(tampil.h)} · L {fmt(tampil.l)} · C <b>{fmt(tampil.c)}</b></span> : <span className="mono"><b>${fmt(tampil.c)}</b></span>}
-                        {chg != null && <span className={`mono ${chg >= 0 ? 'up' : 'down'}`}>{chg >= 0 ? '↗' : '↘'} {chg >= 0 ? '+' : '−'}${fmt(Math.abs(chg))} ({fmt(Math.abs(chg / awal!) * 100)}%) · {rentang}</span>}
+                        {tipe === 'candle' || hover ? <span className="mono">O {fmt(tampil.o)} · H {fmt(tampil.h)} · L {fmt(tampil.l)} · C <b>{fmt(tampil.c)}</b></span> : <span className="mono"><b>{uangS}{fmt(tampil.c)}</b></span>}
+                        {chg != null && <span className={`mono ${chg >= 0 ? 'up' : 'down'}`}>{chg >= 0 ? '↗' : '↘'} {chg >= 0 ? '+' : '−'}{uangS}{fmt(Math.abs(chg))} ({fmt(Math.abs(chg / awal!) * 100)}%) · {rentang}</span>}
                     </> : <span>{loading ? 'Loading…' : ''}</span>}
                 </div>
                 {aktif.length > 0 && <div className="gs-chips">{aktif.map((m) => <span key={m.k} style={{ ['--c' as any]: m.warna }}>{m.chip}{chip(m.k) && <b className="mono"> {chip(m.k)}</b>}</span>)}</div>}

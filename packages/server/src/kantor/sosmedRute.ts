@@ -752,5 +752,5 @@ export function pasangSosmed(d: DepsSosmed) {
         if (autoDari(c.a.id).aktif) setTimeout(() => void putaranAutopilot().catch(() => undefined), 2000);
         return { autopilot: autoDari(c.a.id) };
     }));
-    return { akun: () => akun, semua, setIdeBerita, autopilot: (id: string) => autoDari(id) };
+    return { akun: () => akun, semua, setIdeBerita, autopilot: (id: string) => autoDari(id), studioVideo };
 }

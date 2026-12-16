@@ -45,6 +45,7 @@ import { PERAN_AI } from './kantor/papan';
 import { Papan, Kerja, bulanWib } from './kantor/papan';
 import { Kronos, BarK, hariBursaBerikut } from './kantor/kronos';
 import { KronosAntre, gayaDari, profilTerbaik } from './kantor/kronosAntre';
+import { KalibrasiKronos, bobotJalur, pNaikBobot, sampelUlang } from './kantor/kronosGabung';
 import { PantauWatch } from './kantor/pantauWatch';
 import { LaporanPagi } from './kantor/laporanPagi';
 import { makroMendatang, hariLagi, semuaMakro, waktuMakro } from './kantor/acara';
@@ -66,7 +67,9 @@ import { execFile as jalankanBerkas } from 'child_process';
 import { Hr, statistik, kunciMinggu, ambilUsulanJson, ID_HR, ID_JONI, StatAi } from './kantor/hr';
 import { ujiMundur, rekomendasiUji, fileUji, statusPreset, StatusUji, saranDariUji, fileSaran, namaH, ambangDariUji } from './kantor/ujimundur';
 import { setAmbangBeliKuat } from './kantor/skor';
-import { cnbcChart, hargaHarian, yahooChart } from './kantor/harga';
+import { cnbcChart, hargaHarian, yahooChart, pasangSumberIdx } from './kantor/harga';
+import { DataIdx } from './kantor/idxData';
+import { muatAturanIdx, batasAR, fraksi, LOT, periodeDaftarIdx } from './kantor/idx';
 import { AlertStore } from './kantor/alert';
 import { hitungRisk } from './kantor/riskXray';
 import { ambilEarningsPulse } from './kantor/earningsPulse';
@@ -805,7 +808,16 @@ app.post('/api/kantor/push/uji', requireToken, (_req, res) => { notif?.uji().cat
 // ── Penyaring saham (fundamental SEC + teknikal) ─────────────────────
 // Semesta tambahan penyaring: posisi, Watchlist Utama, DAN semua folder watchlist (supaya saham di luar S&P 500 di folder mana pun ikut dianalisis).
 mulaiStatusSumber(config.dataDir);
-const screener = new Screener(config.dataDir, () => { const st = tradingDesk.load(); let fol: string[] = []; try { fol = watchFolder.list().flatMap((f) => f.simbol); } catch { /* belum siap */ } return Array.from(new Set([...st.positions.map((p) => p.symbol), ...st.watchlist, ...fol])); }, tradingDeskDir);
+const semuaPantau = () => { const st = tradingDesk.load(); let fol: string[] = []; try { fol = watchFolder.list().flatMap((f) => f.simbol); } catch { /* belum siap */ } return Array.from(new Set([...st.positions.map((p) => p.symbol), ...st.watchlist, ...fol])); };
+const screener = new Screener(config.dataDir, () => semuaPantau().filter((s) => !/\.JK$/i.test(s)), tradingDeskDir);
+// ── Saham IDX: data dikumpulkan Agen Studio di laptop (server diblokir Yahoo & situs IDX), dihitung dengan mesin skor yang sama ──
+muatAturanIdx(config.dataDir);
+const dataIdx = new DataIdx(config.dataDir);
+pasangSumberIdx((s) => ({ rows: dataIdx.harga(s), nama: dataIdx.nama(s) }));
+const screenerIdx = new Screener(config.dataDir, () => semuaPantau().filter((s) => /\.JK$/i.test(s)), tradingDeskDir, { pasar: 'idx', dataIdx });
+dataIdx.onBaru = () => { screenerIdx.perbaruiTeknikal(true).catch((e) => console.warn('[Screener IDX]', e?.message || e)); };
+/** Penyaring yang memegang simbol ini (BBCA.JK → IDX, lainnya → AS). */
+const pilihScreener = (s: string) => (/\.JK$/i.test(String(s || '')) ? screenerIdx : screener);
 // Alert per saham (harga tembus, gerak tajam, sinyal berubah, berita penting) → kabar dari AI tim Trading (chat + push).
 const alertSaham = new AlertStore(config.dataDir, {
     harga: async (sym) => {
@@ -830,12 +842,20 @@ const qH = (req: express.Request) => [Math.max(1, Math.min(120, Number(req.query
 app.post('/api/kantor/screener/tambah', requireToken, async (req, res) => {
     try {
         const s = String(req.body?.simbol || '').toUpperCase().trim();
-        const b = await screener.tambahSatu(s);
+        const b = await pilihScreener(s).tambahSatu(s);
         if (req.body?.watchlist !== false && !tradingDesk.load().watchlist.includes(b.s)) tradingDesk.watchlist('tambah', [b.s]);
         res.json({ ok: true, simbol: b.s, nama: b.nama });
     } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
 });
-app.get('/api/kantor/screener', requireToken, (req, res) => { res.json({ ok: true, ...screener.data(...qH(req)), diskonUji: diskonUji() }); });
+app.get('/api/kantor/screener', requireToken, (req, res) => {
+    if (req.query.pasar === 'idx') { res.json({ ok: true, ...screenerIdx.data(...qH(req)), pasarKode: 'idx', idx: { ...dataIdx.status(semuaPantau()), periode: periodeDaftarIdx() } }); return; }
+    res.json({ ok: true, ...screener.data(...qH(req)), diskonUji: diskonUji() });
+});
+/** Aturan bursa IDX untuk satu harga acuan: lot, fraksi, ARA/ARB hari ini. */
+app.get('/api/kantor/idx/aturan', requireToken, (req, res) => {
+    const h = Number(req.query.harga) || 0;
+    res.json({ ok: true, lot: LOT, fraksi: h ? fraksi(h) : null, ...(h ? batasAR(h) : {}), status: dataIdx.status(semuaPantau()), periode: periodeDaftarIdx() });
+});
 /** Hasil uji mundur "Peluang pantul" (per jenis & tahap) + uji tanding 4 kuadran. */
 function diskonUji() { try { const h = JSON.parse(fs.readFileSync(fileUji(config.dataDir), 'utf8')); return h.diskon ? { at: h.at, H: h.diskon, tanding: h.tanding || null, fundInfo: h.fundInfo || null } : null; } catch { return null; } }
 /**
@@ -867,7 +887,7 @@ app.get('/api/kantor/candle/:s', requireToken, async (req, res) => {
     catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
 });
 app.get('/api/kantor/saham/:s', requireToken, async (req, res) => {
-    try { const b = await screener.satu(String(req.params.s)); res.json({ ok: true, baris: b, skor: screener.skor(b) }); }
+    try { const sc = pilihScreener(String(req.params.s)); const b = await sc.satu(String(req.params.s)); res.json({ ok: true, baris: b, skor: sc.skor(b) }); }
     catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
 });
 const watchFolder = new WatchFolder(config.dataDir);
@@ -890,7 +910,7 @@ app.get('/api/kantor/peta-berita', requireToken, (req, res) => {
     res.json({ ok: true, ...screener.petaBerita(hari), related: beritaTerkait.atur.aktif ? screener.petaRelated(pantau, hari === 3 || hari === 0 ? 0 : hari) : null, pantau });
 });
 app.get('/api/kantor/saham-detail/:s', requireToken, (req, res) => {
-    const d = screener.detail(String(req.params.s).toUpperCase(), ...qH(req));
+    const d = pilihScreener(String(req.params.s)).detail(String(req.params.s).toUpperCase(), ...qH(req));
     if (!d) { res.status(404).json({ ok: false, error: 'Belum ada di data penyaring' }); return; }
     res.json({ ok: true, ...d });
 });
@@ -1497,6 +1517,30 @@ const sosmedTim = pasangSosmed({
     roster, resetRoster: () => { rosterCache.at = 0; }, papan, percakapan, llm: () => OfficeRoom.sharedLlm() as any,
     berkas, kabari: kabarDari('sosmed'), idJoni: ID_JONI, namaJoni, aturSosmed: ATUR_SOSMED, jalankanBerkas, router: () => percakapan.router, claude: claudeLangganan, portLokal: config.port
 });
+// Pengumpul data IDX: kalau ada laptop Agen Studio yang menyala dan data IDX belum lengkap → beri tugas 'idx-kumpul'.
+{
+    const studioIdx: any = (sosmedTim as any).studioVideo;
+    const cekIdx = () => {
+        try {
+            const butuh = dataIdx.butuh(semuaPantau()); if (!butuh) return;
+            const pc = (studioIdx.pekerjaPc() as any[]).find((w) => w.online && w.versi && w.versi >= '1.3.0');
+            if (!pc) return;
+            const ada = (studioIdx.st.tugas || []).find((t: any) => t.jenis === 'idx-kumpul' && ['antre', 'jalan'].includes(t.status));
+            if (ada) return;
+            const terakhir = (studioIdx.st.tugas || []).filter((t: any) => t.jenis === 'idx-kumpul').at(-1);
+            if (terakhir && Date.now() - (terakhir.selesai || terakhir.dibuat) < (terakhir.status === 'gagal' ? 30 : 10) * 60_000) return;
+            studioIdx.antreTugas('idx-kumpul', pc.id, 'idx', butuh);
+        } catch (e: any) { console.warn('[Data IDX]', e?.message || e); }
+    };
+    studioIdx.daftarPenangan('idx-kumpul', async (t: any) => {
+        const f = path.join(studioIdx.dirTugas(t.id), 'idx.json');
+        try { const ringkas = dataIdx.terima(JSON.parse(fs.readFileSync(f, 'utf8'))); console.log('[Data IDX] diterima:', ringkas); }
+        finally { try { fs.rmSync(studioIdx.dirTugas(t.id), { recursive: true, force: true }); } catch { /* */ } }
+    });
+    setInterval(cekIdx, 5 * 60_000).unref();
+    setTimeout(cekIdx, 60_000).unref();
+}
+
 
 // ── Kotak "Perlu keputusan Bapak" (ATM Munder Difflin: satu antrean persetujuan, tiap item bertiket) ──
 const fileKode = path.join(config.dataDir, 'keputusan-kode.json');
@@ -1620,7 +1664,12 @@ app.post('/api/kantor/kronos/pasang', requireToken, (_req, res) => {
     res.json({ ok: true, ...kronos.status() });
 });
 /** Jalur prediksi Kronos → ringkasan profil target/stop + pita sebaran untuk grafik. */
-async function prediksiKronos(s: string, H: number, harga: number, batang: BarK[], yT: string[], satuan: 'hari' | 'batang') {
+const kalKronos = new KalibrasiKronos(config.dataDir);
+/** Skor gabungan kantor (−1…1) untuk saham pada horison H — memakai skor asli bila sinyal ditahan karena data belum lengkap. */
+function skorKantor(s: string, H: number, mode: string): { skor: number; label: string; ditahan: boolean } | null {
+    try { const g: any = pilihScreener(s).detail(s.toUpperCase(), H, mode)?.skor?.semua; if (!g) return null; return { skor: Number(g.skorAsli ?? g.skor) || 0, label: String(g.asli || g.label), ditahan: !!g.asli }; } catch { return null; }
+}
+async function prediksiKronos(s: string, H: number, harga: number, batang: BarK[], yT: string[], satuan: 'hari' | 'batang', sk: ReturnType<typeof skorKantor> = null) {
     const P = yT.length;
     const n = Math.max(8, Math.min(JALUR_KRONOS, Math.round((JALUR_KRONOS * 40) / Math.max(40, P)))); // horison panjang → jalur lebih sedikit supaya CPU VPS kuat
     const r = await papan.jalankanLama({ ai: 'trading', judul: `Prediksi Kronos ${s} (${P} ${satuan === 'hari' ? 'hari bursa' : 'batang'} ke depan)`, sumber: 'trading' }, () => kronos.prediksi(batang.slice(-Math.min(kronos.maksKonteks - P, P <= 20 ? 400 : 256)), yT, n)); // horison panjang → konteks lebih pendek supaya CPU kuat
@@ -1637,7 +1686,21 @@ async function prediksiKronos(s: string, H: number, harga: number, batang: BarK[
     const kuantil = (a: number[], q: number) => { const x = [...a].sort((u, v) => u - v); return x[Math.min(x.length - 1, Math.max(0, Math.round(q * (x.length - 1))))]; };
     const pita = Array.from({ length: P }, (_, t) => { const a = tutup.map((c) => c[t]); return { p10: +kuantil(a, 0.1).toFixed(2), p50: +kuantil(a, 0.5).toFixed(2), p90: +kuantil(a, 0.9).toFixed(2) }; });
     const akhir = tutup.map((c) => c[P - 1]);
+    // Kronos + skor kantor: jalur diberi bobot sesuai skor gabungan, lalu peluang dihitung ulang (lihat kronosGabung.ts).
+    let gabung: any = null;
+    if (sk) {
+        const ret = akhir.map((c) => Math.log(c / harga)), k = kalKronos.k(), w = bobotJalur(ret, sk.skor, k);
+        const jalur2 = sampelUlang(jalur, n, P, w, 96);
+        const urut = akhir.map((c, i) => ({ c, w: w[i] })).sort((a, b) => a.c - b.c);
+        let acc = 0, med = urut[urut.length - 1]?.c ?? harga; for (const x of urut) { acc += x.w; if (acc >= 0.5) { med = x.c; break; } }
+        gabung = {
+            ...ringkasJalur(harga, jalur2, 96, P, { profil: ['konservatif', 'moderat', 'agresif'], jalur: n, satuan }),
+            pNaik: Math.round(pNaikBobot(ret, w) * 100), medianPct: +((med / harga - 1) * 100).toFixed(2),
+            skor: sk.skor, labelSkor: sk.label, ditahan: sk.ditahan, k, teruji: kalKronos.teruji(), kalibrasi: kalKronos.status()
+        };
+    }
     return {
+        gabung,
         ...ringkasJalur(harga, jalur, n, P, { profil: ['konservatif', 'moderat', 'agresif'], jalur: n, satuan }),
         mesin: 'kronos', model: kronos.status().model, simulasi: n, pita, waktu: yT,
         riwayat: batang.slice(-90).map((b) => ({ t: b.t, c: b.c })),
@@ -1656,8 +1719,10 @@ function hitungSim(s: string, H: number, mode: string): Promise<any> {
 async function hitungSimInti(s: string, H: number, mode: string, kunci: string): Promise<any> {
     const c = simCache.get(kunci);
     if (c && Date.now() - c.at < (c.v.mesin === 'kronos' && H > 1 ? 6 * 3600_000 : 20 * 60_000)) return c.v;
-    const b = screener.hargaTerakhir(s);
+    const sc = pilihScreener(s), b = sc.hargaTerakhir(s), idxS = /\.JK$/i.test(s);
+    const sk = skorKantor(s, H, mode);
     let out: any, catatan = '';
+    if (H === 1 && idxS) throw new Error('Prediksi day trading saham IDX belum tersedia (data per menit IDX tidak bisa diambil). Pilih gaya Swing pendek atau lebih panjang.');
     if (H === 1) {
         // Scalping / day trading: batang menit (CNBC 5 hari).
         const r = await cnbcChart(s, '5D');
@@ -1672,7 +1737,7 @@ async function hitungSimInti(s: string, H: number, mode: string, kunci: string):
                 const batang: BarK[] = ts.map((t, i) => ({ t: new Date(t * 1000).toISOString(), o: +q0.open[i], h: +q0.high[i], l: +q0.low[i], c: +q0.close[i], v: +(q0.volume?.[i] || 0) })).filter((x) => x.c > 0 && x.h >= x.l && x.o > 0);
                 const P = Math.min(perSesi, 48);
                 const t0 = ts[ts.length - 1];
-                out = { ...(await prediksiKronos(s, H, harga, batang, Array.from({ length: P }, (_, i) => new Date((t0 + (i + 1) * step * 60) * 1000).toISOString()), 'batang')), menitPerBatang: step, sumber: `CNBC (batang ${step} menit)` };
+                out = { ...(await prediksiKronos(s, H, harga, batang, Array.from({ length: P }, (_, i) => new Date((t0 + (i + 1) * step * 60) * 1000).toISOString()), 'batang', sk)), menitPerBatang: step, sumber: `CNBC (batang ${step} menit)` };
             } catch (e: any) { catatan = String(e?.message || e); }
         }
         if (!out) {
@@ -1680,15 +1745,15 @@ async function hitungSimInti(s: string, H: number, mode: string, kunci: string):
             out = { ...simulasi(harga, langkah, Math.min(perSesi, 400), { profil: ['konservatif', 'moderat', 'agresif'], satuan: 'batang' }), mesin: 'acak', menitPerBatang: step, sumber: 'CNBC (menit)' };
         }
     } else {
-        const seri = screener.seriHarian(s);
+        const seri = sc.seriHarian(s);
         if (!seri || !b) throw new Error('Data harga harian belum ada. Tekan ↻ di Trading dulu.');
         if (kronos.terpasang) {
             try {
-                const rows = await porto.harian(path.join(config.dataDir, 'portofolio-harga'), s);
+                const rows = idxS ? (await hargaHarian(s)).rows : await porto.harian(path.join(config.dataDir, 'portofolio-harga'), s);
                 if (rows.length < 60) throw new Error('Riwayat harga bertanggal kurang dari 60 hari.');
                 const batang: BarK[] = rows.filter((x) => x.c > 0 && x.h >= x.l).map((x) => ({ t: x.t, o: x.o || x.c, h: x.h, l: x.l, c: x.c, v: x.v }));
                 const P = Math.min(H, 120);
-                out = { ...(await prediksiKronos(s, H, batang[batang.length - 1].c, batang, hariBursaBerikut(batang[batang.length - 1].t, P), 'hari')), sumber: `harga harian ${batang.length} hari` };
+                out = { ...(await prediksiKronos(s, H, batang[batang.length - 1].c, batang, hariBursaBerikut(batang[batang.length - 1].t, P), 'hari', sk)), sumber: `harga harian ${batang.length} hari` };
             } catch (e: any) { catatan = String(e?.message || e); }
         }
         if (!out) out = { ...simulasi(b.harga, langkahDari(seri.h, seri.l, seri.c), H, { profil: ['konservatif', 'moderat', 'agresif'], satuan: 'hari' }), mesin: 'acak', sumber: 'harga harian 1 tahun' };
@@ -1712,6 +1777,41 @@ app.get('/api/kantor/simulasi/:s', requireToken, async (req, res) => {
         res.json({ ok: true, ...out, tersimpan: out.mesin === 'kronos' ? { at: Date.now(), baru: true } : undefined });
     } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
 });
+// ── Kalibrasi Kronos + skor kantor: mengumpulkan prediksi untuk tanggal lampau (dari arsip sinyal) saat Kronos menganggur ──
+app.get('/api/kantor/kronos/kalibrasi', requireToken, (_req, res) => { res.json({ ok: true, ...kalKronos.status() }); });
+let kalJalan = false;
+async function kalibrasiSatu() {
+    if (kalJalan || !kronos.terpasang || kalKronos.jumlah() >= 300) return;
+    const st = kronosAntre.status(); if (st.jalan || st.antre.length) return;
+    kalJalan = true;
+    try {
+        const dir = path.join(config.dataDir, 'arsip-sinyal');
+        const hari = fs.readdirSync(dir).filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
+        if (hari.length < 30) return;
+        for (let coba = 0; coba < 6; coba++) {
+            const H = Math.random() < 0.5 ? 5 : 20;
+            const f = hari[Math.floor(Math.random() * Math.max(1, hari.length - Math.ceil(H * 1.5) - 2))];
+            const tgl = f.slice(0, 10), arsip = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+            const kandidat = (arsip.baris || []).filter((x: any) => x?.L?.[H] && Number.isFinite(x.L[H][0]));
+            if (!kandidat.length) continue;
+            const pilih = kandidat[Math.floor(Math.random() * kandidat.length)];
+            if (kalKronos.sudah(pilih.s, tgl, H)) continue;
+            const rows = /\.JK$/i.test(pilih.s) ? (await hargaHarian(pilih.s)).rows : await porto.harian(path.join(config.dataDir, 'portofolio-harga'), pilih.s);
+            const i = rows.findIndex((r: any) => r.t > tgl) - 1;
+            if (i < 120 || i + H >= rows.length) continue;
+            const batang: BarK[] = rows.slice(Math.max(0, i - 399), i + 1).filter((x: any) => x.c > 0 && x.h >= x.l).map((x: any) => ({ t: x.t, o: x.o || x.c, h: x.h, l: x.l, c: x.c, v: x.v }));
+            const c0 = batang[batang.length - 1].c;
+            const r = await kronos.prediksi(batang, hariBursaBerikut(batang[batang.length - 1].t, H), 16);
+            const ret = r.paths.map((p) => Math.log(Math.max(0.0001, p[p.length - 1][3]) / c0));
+            kalKronos.tambah({ s: pilih.s, tgl, H, skor: Number(pilih.L[H][0]), ret, nyata: Math.log(rows[i + H].c / c0) });
+            console.log(`[Kronos kalibrasi] ${pilih.s} ${tgl} H${H} → ${kalKronos.jumlah()} sampel, k=${kalKronos.k()}`);
+            return;
+        }
+    } catch (e: any) { console.warn('[Kronos kalibrasi]', e?.message || e); }
+    finally { kalJalan = false; }
+}
+setInterval(() => { kalibrasiSatu().catch(() => {}); }, 20 * 60_000).unref();
+
 // ── Antrean Kronos (banyak saham di latar belakang) + gaya posisi aktif yang sama di semua perangkat ──
 const kronosAntre = new KronosAntre(config.dataDir, {
     hitung: (s, H, mode) => hitungSim(s, H, mode === 'scalping' ? 'scalping' : ''),
@@ -1944,10 +2044,11 @@ app.post('/api/kantor/kronos/malam', requireToken, (req, res) => {
     try { res.json({ ok: true, malam: kronosAntre.aturMalam(!!req.body?.nyala, req.body?.jadwal), antre: kronosAntre.status() }); }
     catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
 });
-app.get('/api/kantor/screener/:s', requireToken, (req, res) => { res.json({ ok: true, spark: screener.spark(String(req.params.s).toUpperCase()) }); });
+app.get('/api/kantor/screener/:s', requireToken, (req, res) => { res.json({ ok: true, spark: pilihScreener(String(req.params.s)).spark(String(req.params.s).toUpperCase()) }); });
 app.post('/api/kantor/screener/perbarui', requireToken, (req, res) => {
-    if (screener.sibuk) { res.json({ ok: true, sibuk: screener.sibuk }); return; }
-    const p = req.body?.jenis === 'fundamental' ? screener.perbaruiFundamental() : req.body?.jenis === 'berita' ? screener.perbaruiBerita() : screener.perbaruiTeknikal(true);
+    const sc = req.body?.pasar === 'idx' ? screenerIdx : screener;
+    if (sc.sibuk) { res.json({ ok: true, sibuk: sc.sibuk }); return; }
+    const p = req.body?.jenis === 'fundamental' ? sc.perbaruiFundamental() : req.body?.jenis === 'berita' ? sc.perbaruiBerita() : sc.perbaruiTeknikal(true);
     p.catch((e) => console.warn('[Screener]', e?.message || e));
     res.json({ ok: true, mulai: true });
 });
@@ -2246,6 +2347,7 @@ gameServer.listen(config.port, config.host).then(async () => {
     kalender.start();
     investigasi.start(() => !marketOpen());
     screener.start(() => !marketOpen());
+    screenerIdx.start(() => true);
     if (config.whatsapp.enabled) startWaChild();
     console.log(`[Kantor] Buka http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}`);
     if (config.host !== '127.0.0.1' && config.host !== 'localhost') {

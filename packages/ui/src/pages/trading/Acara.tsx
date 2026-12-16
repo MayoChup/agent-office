@@ -1,3 +1,4 @@
+import { pasarAktif } from './pasar';
 import React, { useState } from 'react';
 import { useApi } from '../../kantor/api';
 import { apiPost } from '../../kantor/connection';
@@ -45,7 +46,7 @@ export function PitaAcara() {
     const [aktif, setAktif] = useSembunyiLaba();
     const mk = (a.data?.makro || []).filter((x) => { const n = hariLagi(x.tgl); return n >= 0 && n <= 7; });
     const nLaba = Object.values(a.data?.laba || {}).filter((l) => { const n = hariLagi(l.tgl); return n >= 0 && n <= 5; }).length;
-    if (!a.data) return null;
+    if (!a.data || pasarAktif() === 'idx') return null; // acara (FOMC, CPI, NFP, laporan laba) khusus saham AS
     return (
         <div className="ac-pita">
             <div className="ac-makro">

@@ -181,7 +181,10 @@ export function skorBerita(br: Berita | undefined): Faktor | null {
     return { skor: +sk.toFixed(2), label: label(sk), alasan: [`${br.n} berita 7 hari: ${pos} positif, ${neg} negatif`, ...br.judul.filter((j) => j.s !== 0).slice(0, 3).map((j) => `${j.s > 0 ? '+' : '−'} ${j.t}`)] };
 }
 
-export function skorWhales(b: any, x: Ekstra | undefined, orang: Orang | undefined, sari: number): Faktor | null {
+/** Aliran asing bersih (saham IDX, Rupiah): 5 & 20 hari bursa. */
+export interface Asing { net5: number; net20: number; hari: number; terakhir: string }
+const rupiah = (n: number) => `Rp${(Math.abs(n) / 1e9).toLocaleString('id-ID', { maximumFractionDigits: 1 })} miliar`;
+export function skorWhales(b: any, x: Ekstra | undefined, orang: Orang | undefined, sari: number, asing?: Asing | null): Faktor | null {
     if (!x) return null;
     const a: string[] = []; let s = 0;
     const add = (v: number, why: string) => { s += v; a.push(`${v > 0 ? '+' : '−'} ${why}`); };
@@ -193,6 +196,15 @@ export function skorWhales(b: any, x: Ekstra | undefined, orang: Orang | undefin
     if (orang && orang.n) {
         if (orang.net > 0) add(Math.min(0.4, 0.15 + Math.log10(1 + orang.net / 1e5) * 0.08), `orang dalam membeli bersih $${Math.round(orang.net).toLocaleString('en-US')} (Form 4, 30 hari)`);
         else if (orang.net < -1e6) add(-0.1, `orang dalam menjual bersih $${Math.round(-orang.net).toLocaleString('en-US')} (umumnya rutin)`);
+    }
+    if (asing && asing.hari >= 5) {
+        // Ukuran relatif terhadap nilai transaksi harian rata-rata (harga × volume), supaya adil untuk saham besar & kecil.
+        const nilaiHari = (b.harga || 0) * (b.vol || 0) || 1;
+        const r20 = asing.net20 / (nilaiHari * Math.max(1, asing.hari)), r5 = asing.net5 / (nilaiHari * 5);
+        if (r20 > 0.03) add(Math.min(0.3, 0.1 + r20 * 2), `asing beli bersih ${rupiah(asing.net20)} (${asing.hari} hari bursa)`);
+        else if (r20 < -0.03) add(Math.max(-0.3, -0.1 + r20 * 2), `asing jual bersih ${rupiah(asing.net20)} (${asing.hari} hari bursa)`);
+        if (r5 > 0.05 && r20 <= 0.03) add(0.06, `asing mulai masuk 5 hari terakhir (${rupiah(asing.net5)})`);
+        else if (r5 < -0.05 && r20 >= -0.03) add(-0.06, `asing mulai keluar 5 hari terakhir (${rupiah(asing.net5)})`);
     }
     if (sari > 0) add(0.25, 'masuk daftar DIBELI investor besar/Kongres (laporan Sari)');
     if (sari < 0) add(-0.2, 'masuk daftar DIJUAL investor besar/Kongres (laporan Sari)');
@@ -233,10 +245,13 @@ export function gabung(f: Record<string, Faktor | null>, H = 20, mode = '', tekn
 /* ── Sentimen berita (kamus kata, tanpa AI) ───────────────────── */
 const POS = ['beat', 'beats', 'surge', 'surges', 'soar', 'soars', 'jump', 'jumps', 'rally', 'rallies', 'record', 'upgrade', 'upgrades', 'upgraded', 'raise', 'raises', 'raised', 'boost', 'boosts', 'strong', 'stronger', 'growth', 'wins', 'win', 'approval', 'approved', 'buyback', 'outperform', 'bullish', 'expands', 'expansion', 'partnership', 'tops', 'exceeds', 'gains', 'rebound', 'rebounds', 'profit', 'profitable', 'breakthrough', 'launch', 'launches', 'higher', 'optimistic', 'accelerate', 'accelerates', 'dividend', 'overweight', 'buy'];
 const NEG = ['miss', 'misses', 'plunge', 'plunges', 'fall', 'falls', 'drop', 'drops', 'slump', 'slumps', 'downgrade', 'downgrades', 'downgraded', 'cut', 'cuts', 'lawsuit', 'sued', 'sues', 'probe', 'investigation', 'recall', 'weak', 'weaker', 'loss', 'losses', 'layoff', 'layoffs', 'bearish', 'underperform', 'warning', 'warns', 'delay', 'delays', 'decline', 'declines', 'tumble', 'tumbles', 'sink', 'sinks', 'fraud', 'halt', 'halts', 'ban', 'bans', 'tariff', 'tariffs', 'fined', 'fine', 'resigns', 'bankruptcy', 'lower', 'slashes', 'concern', 'concerns', 'risk', 'selloff', 'sell-off', 'underweight', 'sell', 'curbs', 'crash'];
+/** Kamus berita Indonesia (saham IDX). */
+const POS_ID = ['naik', 'menguat', 'melonjak', 'melesat', 'meroket', 'laba', 'untung', 'tumbuh', 'bertumbuh', 'positif', 'rekor', 'dividen', 'borong', 'akumulasi', 'ekspansi', 'cuan', 'rebound', 'hijau', 'optimistis', 'moncer', 'buyback', 'kinclong', 'terbang', 'diborong', 'menanjak', 'membaik', 'surplus', 'kontrak', 'rekomendasi', 'akuisisi'];
+const NEG_ID = ['turun', 'melemah', 'anjlok', 'merosot', 'rugi', 'ambles', 'amblas', 'negatif', 'koreksi', 'tertekan', 'gagal', 'gugatan', 'digugat', 'suspensi', 'disuspensi', 'pailit', 'merah', 'arb', 'ambruk', 'susut', 'pesimistis', 'longsor', 'terjun', 'tumbang', 'defisit', 'utang', 'penyelidikan', 'diperiksa', 'denda', 'mundur', 'phk', 'dilepas', 'terkoreksi', 'jeblok'];
 export function sentimen(t: string): number {
     const w = t.toLowerCase().replace(/[^a-z\s-]/g, ' ').split(/\s+/);
     let s = 0;
-    for (const x of w) { if (POS.includes(x)) s++; else if (NEG.includes(x)) s--; }
+    for (const x of w) { if (POS.includes(x) || POS_ID.includes(x)) s++; else if (NEG.includes(x) || NEG_ID.includes(x)) s--; }
     return Math.max(-1, Math.min(1, s / 2));
 }
 export const UA_BROWSER = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -269,6 +284,47 @@ export async function ambilBerita(simbol: string): Promise<Berita> {
     let sum = 0, w = 0;
     for (const j of judul) { const bobot = 1 + (j.at - batas) / (7 * 86400_000); sum += j.s * bobot; w += bobot; }
     return { skor: judul.length ? +(sum / w).toFixed(2) : null, n: judul.length, judul: judul.slice(0, 6).map(({ at, ...r }) => r), at: Date.now(), sumber };
+}
+
+/** Berita saham IDX: Google News Indonesia per saham + umpan CNBC Indonesia yang menyebut kode/nama. */
+export async function ambilBeritaIdx(kode: string, alias: string[], umpan: Array<{ t: string; url: string; at: number; d: string }>): Promise<Berita> {
+    const batas = Date.now() - 7 * 86400_000;
+    const tag = (s: string, t: string) => (s.match(new RegExp(`<${t}>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</${t}>`)) || [])[1]?.trim() || '';
+    const un = (s: string) => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"');
+    const semua: Array<{ t: string; url: string; at: number; d: string }> = [];
+    let sumber = 'CNBC Indonesia';
+    try {
+        const q = encodeURIComponent(`saham ${kode} when:7d`);
+        const res = await fetch(`https://news.google.com/rss/search?q=${q}&hl=id&gl=ID&ceid=ID:id`, { headers: { 'User-Agent': UA_BROWSER }, signal: AbortSignal.timeout(15_000) });
+        if (res.ok) {
+            const xml = await res.text();
+            for (const it of xml.match(/<item>[\s\S]*?<\/item>/g) || []) semua.push({ t: un(tag(it, 'title')).replace(/\s+-\s+[^-]{2,60}$/, '').slice(0, 200), url: tag(it, 'link'), at: Date.parse(tag(it, 'pubDate')) || Date.now(), d: '' });
+            sumber = 'Google News + CNBC Indonesia';
+        }
+    } catch { /* umpan CNBC saja */ }
+    const pola = new RegExp(`\\b(${[kode, ...alias].map((a) => a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'i');
+    for (const u of umpan) if (pola.test(u.t) || pola.test(u.d)) semua.push(u);
+    const dilihat = new Set<string>();
+    const judul = semua.filter((j) => j.t && j.at >= batas && !dilihat.has(j.t.toLowerCase()) && dilihat.add(j.t.toLowerCase()))
+        .sort((a, b) => b.at - a.at).slice(0, 12)
+        .map((j) => ({ t: j.t, s: sentimen(`${j.t} ${j.d.slice(0, 200)}`), tgl: new Date(j.at).toISOString().slice(0, 10), url: j.url, at: j.at }));
+    let sum = 0, w = 0;
+    for (const j of judul) { const bobot = 1 + (j.at - batas) / (7 * 86400_000); sum += j.s * bobot; w += bobot; }
+    return { skor: judul.length ? +(sum / w).toFixed(2) : null, n: judul.length, judul: judul.slice(0, 6).map(({ at, ...r }) => r), at: Date.now(), sumber };
+}
+/** Umpan berita pasar CNBC Indonesia (sekali ambil untuk semua saham). */
+export async function umpanCnbcIndonesia(): Promise<Array<{ t: string; url: string; at: number; d: string }>> {
+    const out: Array<{ t: string; url: string; at: number; d: string }> = [];
+    const tag = (s: string, t: string) => (s.match(new RegExp(`<${t}>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</${t}>`)) || [])[1]?.trim() || '';
+    const un = (s: string) => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"');
+    for (const k of ['market', 'research', 'news']) {
+        try {
+            const res = await fetch(`https://www.cnbcindonesia.com/${k}/rss`, { headers: { 'User-Agent': UA_BROWSER }, signal: AbortSignal.timeout(15_000) });
+            if (!res.ok) continue;
+            for (const it of (await res.text()).match(/<item>[\s\S]*?<\/item>/g) || []) out.push({ t: un(tag(it, 'title')).slice(0, 200), url: tag(it, 'link'), at: Date.parse(tag(it, 'pubDate')) || Date.now(), d: un(tag(it, 'description')).slice(0, 300) });
+        } catch { /* lewati */ }
+    }
+    return out;
 }
 
 /* ── Orang dalam (Form 4) ──────────────────────────────────── */

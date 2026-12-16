@@ -170,7 +170,18 @@ const SUMBER: Array<[string, (s: string) => Promise<{ rows: Bar[]; nama: string 
 export const statusHarga = { galat: '', sumber: '' };
 
 /** Harga harian ±1 tahun dari sumber pertama yang berhasil. */
+/* ── Saham IDX: dari data yang dikumpulkan Agen Studio di laptop (lihat idxData.ts) ── */
+let sumberIdx: ((s: string) => { rows: Bar[]; nama: string }) | null = null;
+export function pasangSumberIdx(fn: (s: string) => { rows: Bar[]; nama: string }) { sumberIdx = fn; }
+export const simbolIdxAtauIndeks = (s: string) => /\.JK$/i.test(s) || /^\^JK/i.test(s);
+function hargaIdx(s: string): Harian {
+    const r = sumberIdx ? sumberIdx(s.toUpperCase()) : { rows: [], nama: '' };
+    if (r.rows.length < 60) throw new Error(`Data harga ${s.replace(/\.JK$/i, '')} belum terkumpul. Data IDX diambil Agen Studio di laptop — nyalakan laptop sebentar, nanti terisi otomatis.`);
+    return { ...r, sumber: 'Agen Studio (laptop)' };
+}
+
 export async function hargaHarian(s: string): Promise<Harian> {
+    if (simbolIdxAtauIndeks(s)) return hargaIdx(s);
     const pesan: string[] = [];
     for (const [nama, fn] of SUMBER) {
         if (sedangIstirahat(nama)) { pesan.push(`${nama}: ${galatSumber.get(nama) || 'diistirahatkan'}`); continue; }

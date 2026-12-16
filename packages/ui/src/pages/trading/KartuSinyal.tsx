@@ -33,7 +33,8 @@ const SANS = "'Geist', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI'
 const MONO = "'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace";
 
 const id = (v: number, d = 1) => v.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d });
-const usd = (v: number | null | undefined, d = 2) => (v == null ? '–' : `$${v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })}`);
+import { usd as usdPasar } from './types';
+const usd = (v: number | null | undefined, d = 2) => usdPasar(v, d);
 const pct = (v: number | null | undefined, d = 1, tanda = true) => (v == null || !Number.isFinite(v) ? '–' : `${tanda && v > 0 ? '+' : v < 0 ? '−' : ''}${id(Math.abs(v), d)}%`);
 const kali = (v: number | null | undefined, d = 1) => (v == null || !Number.isFinite(v) ? '–' : `${id(v, d)}×`);
 const kapTeks = (x: number | null | undefined) => { const jt = x != null && x >= 1e9 ? x / 1e6 : x; /* ≥ 1e9 berarti satuan dolar, bukan juta */ return (jt == null ? '–' : jt >= 1e9 ? `$${id(jt / 1e6, 0)} T` : jt >= 1e6 ? `$${id(jt / 1e6, jt >= 1e7 ? 1 : 2)} T` : jt >= 1e3 ? `$${id(jt / 1e3, 1)} M` : `$${id(jt, 0)} jt`); };
