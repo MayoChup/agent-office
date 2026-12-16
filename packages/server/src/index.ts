@@ -23,6 +23,8 @@ import { Pencatat, telegramNotifier, telegramRahasia, ringkasanKeuangan, telegra
 import { TradingDesk, tradingCli, fetchPrice, marketOpen, masaPegang } from './kantor/trading';
 import { Kalender } from './kantor/kalender';
 import { Percakapan, Anggota, KuotaBerat, hermesSekali, jalankan as jalankanHermes } from './kantor/percakapan';
+import { Pustaka } from './kantor/pustaka';
+import { ProfilAi } from './kantor/profilAi';
 import { Investigasi } from './kantor/investigasi';
 import { Screener, ambilCandle } from './kantor/screener';
 import { WatchFolder } from './kantor/watchfolder';
@@ -655,6 +657,45 @@ percakapan.papan = papan;
 app.get('/api/kantor/chat', requireToken, (_req, res) => { res.json({ ok: true, thread: percakapan.daftar() }); });
 app.get('/api/kantor/chat/:id', requireToken, (req, res) => { res.json({ ok: true, ...percakapan.thread(String(req.params.id), Number(req.query.v) || undefined) }); });
 percakapan.berkasRoot = berkas.root;
+// ── Chat ala Hermes: pustaka berkas bersama, profil AI (instruksi, skill, otak), Stop, sesi baru, cari ──
+const pustaka = new Pustaka(config.dataDir, berkas.root);
+const profilAi = new ProfilAi(config.dataDir, config.hermesHome);
+percakapan.pustaka = pustaka; percakapan.profil = profilAi;
+setInterval(() => pustaka.pindai(), 6 * 3600_000).unref();
+const aiAda = (id: string) => roster().some((a) => a.id === id);
+app.post('/api/kantor/chat/:id/stop', requireToken, (req, res) => { res.json({ ok: true, dihentikan: percakapan.hentikan(String(req.params.id)) }); });
+app.post('/api/kantor/chat/:id/sesi-baru', requireToken, (req, res) => { try { percakapan.sesiBaru(String(req.params.id)); res.json({ ok: true }); } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); } });
+app.get('/api/kantor/chat-cari', requireToken, (req, res) => { res.json({ ok: true, hasil: percakapan.cariSemua(String(req.query.q || '').slice(0, 100)) }); });
+app.get('/api/kantor/pustaka', requireToken, (req, res) => {
+    const nama = (id: string) => roster().find((a) => a.id === id)?.nama || id;
+    res.json({ ok: true, total: pustaka.jumlah(), item: pustaka.cari(String(req.query.q || '').slice(0, 100), 80).map((x) => ({ ...x, dariNama: x.dari === 'owner' ? config.ownerName : nama(x.dari) })) });
+});
+app.get('/api/kantor/ai/:id/profil', requireToken, (req, res) => {
+    const id = String(req.params.id); const a = roster().find((x) => x.id === id);
+    if (!a) { res.status(404).json({ ok: false, error: 'AI tidak ditemukan.' }); return; }
+    const kerja = (papan.daftar() as any[]).filter((k) => k.ai === id).sort((x, y) => (y.selesai || y.mulai || y.dibuat) - (x.selesai || x.mulai || x.dibuat)).slice(0, 8).map((k) => ({ judul: k.judul, status: k.status, at: k.selesai || k.mulai || k.dibuat }));
+    const r = percakapan.router;
+    res.json({
+        ok: true, id, nama: a.nama, peran: a.peran, deskripsi: a.deskripsi, ...profilAi.info(id), atur: profilAi.atur(id), skill: profilAi.skill(id),
+        claudeAda: !!claudeLangganan.boleh(), modelTeks: r?.opsiAi(id) || null,
+        opsiTeks: (r?.opsi() || []).map((o) => ({ id: o.id, label: o.label, biaya: o.biaya, ada: o.ada, ket: o.ket })),
+        rem: rem.ringkas(id), kerja
+    });
+});
+app.post('/api/kantor/ai/:id/atur', requireToken, (req, res) => {
+    const id = String(req.params.id); if (!aiAda(id)) { res.status(404).json({ ok: false, error: 'AI tidak ditemukan.' }); return; }
+    const x: any = {}; if (typeof req.body?.instruksi === 'string') x.instruksi = req.body.instruksi; if (req.body?.otak === 'claude' || req.body?.otak === 'hermes') x.otak = req.body.otak;
+    res.json({ ok: true, atur: profilAi.simpan(id, x) });
+});
+app.post('/api/kantor/ai/:id/skill', requireToken, (req, res) => {
+    const id = String(req.params.id); if (!aiAda(id)) { res.status(404).json({ ok: false, error: 'AI tidak ditemukan.' }); return; }
+    try { res.json({ ok: true, skill: profilAi.simpanSkill(id, { slug: req.body?.slug ? String(req.body.slug) : undefined, nama: String(req.body?.nama || ''), deskripsi: String(req.body?.deskripsi || ''), isi: String(req.body?.isi || '') }) }); }
+    catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
+});
+app.post('/api/kantor/ai/:id/skill/:slug/hapus', requireToken, (req, res) => {
+    const id = String(req.params.id); if (!aiAda(id)) { res.status(404).json({ ok: false, error: 'AI tidak ditemukan.' }); return; }
+    try { profilAi.hapusSkill(id, String(req.params.slug)); res.json({ ok: true }); } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
+});
 // ── Rem otonomi per AI (pemutus sirkuit + anggaran token) ──
 const rem = new Rem(config.dataDir, { jam5: Number(process.env.KANTOR_REM_5JAM) || 200_000, hari: Number(process.env.KANTOR_REM_HARI) || 600_000, minggu: Number(process.env.KANTOR_REM_MINGGU) || 3_000_000 });
 percakapan.rem = rem;
