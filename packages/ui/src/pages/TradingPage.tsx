@@ -93,7 +93,9 @@ export function TradingPage() {
     const sj = useSisiJual();
     React.useEffect(() => { const f = () => sc.reload(); window.addEventListener('kantor:screener-segarkan', f); return () => window.removeEventListener('kantor:screener-segarkan', f); }, []); // eslint-disable-line react-hooks/exhaustive-deps
     // Data rusak/kosong (mis. jawaban terpotong yang sempat tersimpan) dianggap belum ada, bukan bikin halaman error.
-    const scSemua = sc.data && Array.isArray((sc.data as any).baris) && (sc.data as any).pasar ? sc.data : null;
+    // Jawaban harus dari bursa yang sedang dipilih: saat pindah AS ⇄ IDX, data bursa lama jangan ditampilkan selagi data baru dimuat/gagal.
+    const bursaCocok = !!sc.data && (((sc.data as any).pasarKode === 'idx') === (pasar === 'idx'));
+    const scSemua = bursaCocok && Array.isArray((sc.data as any).baris) && (sc.data as any).pasar ? sc.data : null;
     // Semesta yang dipilih (S&P 500 / semua AS ≥ $2 miliar) berlaku untuk daftar sinyal, pasar, peta panas & penyaring. Watchlist selalu lengkap.
     const [semesta, setSemesta] = useSemesta();
     const scData = React.useMemo(() => saringSemesta(scSemua, semesta), [scSemua, semesta]);
@@ -218,7 +220,10 @@ export function TradingPage() {
                     {grupAktif.tabs.map((k) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{TABS.find((t) => t.k === k)!.label}</button>)}
                 </div>
             )}
-            {!saham && pasar === 'idx' && <PitaIdx st={(sc.data as any)?.idx} />}
+            {!saham && pasar === 'idx' && (bursaCocok ? <PitaIdx st={(sc.data as any)?.idx} />
+                : <div className="hz-bukti warn" style={{ margin: '0 0 12px' }}><span>{sc.error ? <>Data IDX gagal dimuat: {sc.error}. <button className="kn-link" onClick={() => sc.reload()}>Coba lagi</button></>
+                    : sc.data && !sc.loading ? 'Server kantor menjawab dengan data saham AS, bukan IDX — server kemungkinan masih memakai versi lama. Muat ulang halaman; kalau tetap begini, update kantor belum terpasang.'
+                        : 'Memuat data saham IDX…'}</span></div>)}
             {saham && <><button className="back" onClick={() => setSaham(null)}>‹ Kembali</button><HorisonBar h={horison} setH={setHorison} bobot={infoDetail?.bobot} bukti={infoDetail?.bukti ?? (scData as any)?.teknikalBukti} /><SahamDetail key={saham} tanpaKembali onInfo={setInfoDetail} onMemuat={setDetailMemuat} simbol={saham} H={H} q={qApi} preset={preset} setPreset={setPreset} mode={modeAktif} pd={pd.data} onBack={() => setSaham(null)} /></>}
             {!saham && ['pasar', 'pilihan', 'diskon', 'panas', 'watchlist'].includes(tab) && !scData && <div className="fin-empty">{sc.error ? `Gagal memuat: ${sc.error}` : 'Memuat data pasar…'}</div>}
             {!saham && ['pasar', 'pilihan', 'diskon', 'panas'].includes(tab) && scData && scData.baris.length === 0 && (
