@@ -46,6 +46,10 @@ import { Papan, Kerja, bulanWib } from './kantor/papan';
 import { Kronos, BarK, hariBursaBerikut } from './kantor/kronos';
 import { KronosAntre, gayaDari, profilTerbaik } from './kantor/kronosAntre';
 import { KalibrasiKronos, bobotJalur, pNaikBobot, sampelUlang } from './kantor/kronosGabung';
+import { SimpananVerdict, jalankanKalibrasi } from './kantor/verdictJalan';
+import { nilaiVerdict, type BahanVerdict } from './kantor/verdictLive';
+import { gayaDariH, type Pasar as PasarV, type BarV } from './kantor/verdict';
+import { KronosNew } from './kantor/kronosNew';
 import { PantauWatch } from './kantor/pantauWatch';
 import { LaporanPagi } from './kantor/laporanPagi';
 import { makroMendatang, hariLagi, semuaMakro, waktuMakro } from './kantor/acara';
@@ -1811,6 +1815,149 @@ async function kalibrasiSatu() {
     finally { kalJalan = false; }
 }
 setInterval(() => { kalibrasiSatu().catch(() => {}); }, 20 * 60_000).unref();
+
+// ── Verdict per industri: kalibrasi mingguan (thread uji) + penilaian langsung per saham ──
+const simpVerdict = new SimpananVerdict(config.dataDir);
+const statusVerdict: Record<PasarV, { jalan: boolean; progres: string; mulai: number; selesai: number; galat: string; hasil?: string }> = {
+    us: { jalan: false, progres: '', mulai: 0, selesai: 0, galat: '' }, idx: { jalan: false, progres: '', mulai: 0, selesai: 0, galat: '' }
+};
+const pasarDari = (s: string): PasarV => (/\.JK$/i.test(s) ? 'idx' : 'us');
+async function barisHarian(s: string): Promise<BarV[]> {
+    const idxS = /\.JK$/i.test(s) || /^\^JK/i.test(s);
+    const rows: any[] = idxS ? (await hargaHarian(s)).rows : await porto.harian(path.join(config.dataDir, 'portofolio-harga'), s);
+    const peta = new Map<string, BarV>();
+    // Saham AS: riwayat panjang dari cache kalibrasi verdict (6,5 tahun) + data harian terbaru.
+    if (!idxS) { try { for (const x of JSON.parse(fs.readFileSync(path.join(config.dataDir, 'verdict', 'harga-us', `${s.replace(/[^A-Z0-9^.-]/gi, '_')}.json`), 'utf8')).rows || []) peta.set(x.t, x); } catch { /* belum ada */ } }
+    for (const x of rows) peta.set(x.t, x);
+    return [...peta.values()].filter((x: any) => x.c > 0 && x.h >= x.l).sort((a, b) => (a.t < b.t ? -1 : 1)).map((x: any) => ({ t: x.t, o: x.o || x.c, h: x.h, l: x.l, c: x.c, v: x.v || 0 }));
+}
+function simbolVerdictAs() { const k = screener.kelompokSaham(); return screener.simbolUji().map((s) => ({ s, grup: k[s]?.s || 'Lainnya' })); }
+function kalibrasiVerdictThread(pasar: PasarV): Promise<any> {
+    const st = statusVerdict[pasar];
+    if (st.jalan) return Promise.reject(new Error('Kalibrasi verdict sedang berjalan.'));
+    Object.assign(st, { jalan: true, progres: 'memulai…', mulai: Date.now(), galat: '' });
+    const simbol = pasar === 'us' ? simbolVerdictAs() : [];
+    const berkas = path.join(__dirname, 'kantor-uji-worker.js');
+    const selesai = (info: any) => { Object.assign(st, { jalan: false, selesai: Date.now(), hasil: info?.alasan || '' }); console.log(`[Verdict ${pasar}]`, info?.alasan || 'selesai'); return info; };
+    const gagal = (e: any) => { Object.assign(st, { jalan: false, selesai: Date.now(), galat: String(e?.message || e) }); console.warn(`[Verdict ${pasar}]`, st.galat); throw e; };
+    if (!fs.existsSync(berkas)) return jalankanKalibrasi(config.dataDir, pasar, simbol, (p) => { st.progres = p; }).then((h) => selesai({ alasan: h.alasan, diterima: h.diterima })).catch(gagal);
+    return new Promise((ok, tolak) => {
+        let beres = false;
+        const w = new Worker(berkas, { workerData: { jenis: 'verdict', pasar, dataDir: config.dataDir, simbol }, resourceLimits: { maxOldGenerationSizeMb: 1536 } });
+        w.on('message', (m: any) => { if (m?.st?.progres) st.progres = m.st.progres; if (m?.akhir) { beres = true; if (m.akhir.ok) ok(selesai(m.akhir.info)); else { try { gagal(new Error(m.akhir.galat || 'gagal')); } catch (e) { tolak(e); } } } });
+        w.on('error', (e: any) => { if (beres) return; beres = true; try { gagal(e); } catch (x) { tolak(x); } });
+        w.on('exit', (kode) => { if (beres) return; beres = true; try { gagal(new Error(`thread verdict berhenti (kode ${kode})`)); } catch (x) { tolak(x); } });
+    });
+}
+function jalankanVerdict(pasar: PasarV, sebab: string) {
+    return papan.jalankan({ ai: 'trading', judul: `Kalibrasi verdict ${pasar === 'idx' ? 'IDX' : 'AS'} (${sebab})`, detail: 'Menguji tiap indikator per sektor & gaya posisi di data lampau, memilih indikator teratas, lalu membandingkan dengan versi aktif di data uji.', sumber: 'trading' },
+        () => kalibrasiVerdictThread(pasar), (r: any) => r?.alasan || 'Selesai.');
+}
+const umurVerdict = (p: PasarV) => { const v = simpVerdict.aktif(p); const r = simpVerdict.riwayat(p).daftar[0]; return Math.max(v?.at || 0, r?.at || 0); };
+const dataIdxCukup = () => { try { return dataIdx.status([]).adaHarga >= 40; } catch { return false; } };
+setInterval(() => {
+    try {
+        if (statusUji.jalan || statusVerdict.us.jalan || statusVerdict.idx.jalan) return;
+        const hari = new Date(Date.now() + 7 * 3600_000).getUTCDay(), akhirPekan = hari === 6 || hari === 0;
+        for (const p of ['us', 'idx'] as PasarV[]) {
+            const siap = p === 'us' ? screener.daftarSimbol().length > 50 : dataIdxCukup();
+            if (!siap) continue;
+            const umur = umurVerdict(p), gagalBaru = statusVerdict[p].galat && Date.now() - statusVerdict[p].selesai < 12 * 3600_000;
+            if (gagalBaru) continue;
+            if (!simpVerdict.aktif(p) || (akhirPekan && Date.now() - umur > 6 * 86400_000)) { void jalankanVerdict(p, simpVerdict.aktif(p) ? 'otomatis mingguan' : 'pertama').catch(() => undefined); return; }
+        }
+    } catch { /* coba lagi */ }
+}, 20 * 60_000).unref();
+async function verdictUntuk(s: string, gaya: ReturnType<typeof gayaDariH>) {
+    const p = pasarDari(s), v = simpVerdict.aktif(p);
+    if (!v) throw new Error(statusVerdict[p].jalan ? `Verdict ${p === 'idx' ? 'IDX' : 'AS'} sedang dikalibrasi pertama kali (${statusVerdict[p].progres}). Coba lagi nanti.` : `Verdict ${p === 'idx' ? 'IDX' : 'AS'} belum dikalibrasi.`);
+    const sc = pilihScreener(s), b = sc.bahanVerdict(s);
+    if (!b) throw new Error('Saham belum ada di daftar screener.');
+    const [rows, acuan] = await Promise.all([barisHarian(s), barisHarian(p === 'idx' ? '^JKSE' : 'SPY')]);
+    if (rows.length < 210) throw new Error('Riwayat harga kurang dari 210 hari.');
+    let analis: BahanVerdict['analis'] = null;
+    if (p === 'us') { try { const a = await Promise.race([ambilAnalis(s, b.nama), new Promise<null>((ok) => setTimeout(() => ok(null), 8000))]); if (a) analis = { buy: a.buy, hold: a.hold, sell: a.sell, n: a.n, target: a.target }; } catch { /* tanpa analis */ } }
+    const bahan: BahanVerdict = { pasar: p, s, nama: b.nama, grup: b.grup, rows, acuan, f: b.f, med: b.med, insider: b.insider, berita: b.berita, asing: b.asing, analis };
+    const rw = simpVerdict.riwayat(p);
+    return nilaiVerdict(bahan, { ...v, ujiTotal: Math.max(v.ujiTotal, rw.ujiTotal) }, gaya, { daftar: rw.daftar, ambil: (n) => simpVerdict.versi(p, n) });
+}
+app.get('/api/kantor/verdict/:s', requireToken, async (req, res) => {
+    const s = String(req.params.s).toUpperCase().slice(0, 14);
+    const g = String(req.query.gaya || '');
+    const gaya = (['scalping', 'pendek', 'swing', 'posisi', 'investasi'].includes(g) ? g : gayaDariH(Number(req.query.H) || 20)) as ReturnType<typeof gayaDariH>;
+    try { res.json(await verdictUntuk(s, gaya)); } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e), status: statusVerdict[pasarDari(s)] }); }
+});
+app.get('/api/kantor/verdict-status', requireToken, (req, res) => {
+    const p: PasarV = req.query.pasar === 'idx' ? 'idx' : 'us'; const v = simpVerdict.aktif(p);
+    res.json({ ok: true, pasar: p, status: statusVerdict[p], aktif: v ? { v: v.v, at: v.at, dari: v.dari, sampai: v.sampai, nSaham: v.nSaham, nSampel: v.nSampel, ringkas: v.ringkas, ujiTotal: v.ujiTotal, batasT: v.batasT } : null, riwayat: simpVerdict.riwayat(p) });
+});
+app.post('/api/kantor/verdict/kalibrasi', requireToken, (req, res) => {
+    const p: PasarV = req.body?.pasar === 'idx' ? 'idx' : 'us';
+    if (statusVerdict[p].jalan || statusUji.jalan) { res.status(409).json({ ok: false, error: 'Masih ada uji yang berjalan.' }); return; }
+    void jalankanVerdict(p, 'manual').catch(() => undefined); res.json({ ok: true });
+});
+
+// ── Kronos New: sinyal tiap 3 hari dari Trend + Reversal, disaring Kronos yang dibobot verdict ──
+async function kronosVerdict(s: string, H: number, skor01: number) {
+    const rows = await barisHarian(s);
+    if (rows.length < 120) throw new Error('Riwayat harga kurang dari 120 hari.');
+    const batang: BarK[] = rows.slice(-400).map((x) => ({ t: x.t, o: x.o, h: x.h, l: x.l, c: x.c, v: x.v }));
+    const harga = batang[batang.length - 1].c, yT = hariBursaBerikut(batang[batang.length - 1].t, H), P = yT.length, n = JALUR_KRONOS;
+    const r = await kronos.prediksi(batang, yT, n);
+    const jalur = new Float64Array(r.paths.length * P * 3); const ret: number[] = [];
+    r.paths.forEach((p, i) => { p.forEach(([o, h, l, c], t) => { const k = (i * P + t) * 3; jalur[k] = Math.max(o, h, l, c); jalur[k + 1] = Math.max(0.0001, Math.min(o, h, l, c)); jalur[k + 2] = Math.max(0.0001, c); }); ret.push(Math.log(Math.max(0.0001, p[p.length - 1][3]) / harga)); });
+    const k = kalKronos.k(), w = bobotJalur(ret, skor01, k);
+    const jalur2 = sampelUlang(jalur, r.paths.length, P, w, 96);
+    const profil = ringkasJalur(harga, jalur2, 96, P, { profil: ['moderat'], jalur: r.paths.length, satuan: 'hari' });
+    return { harga, tgl: batang[batang.length - 1].t, tutup: yT[P - 1], ret, w, profil, jalur: r.paths.length, k, teruji: kalKronos.teruji() };
+}
+const kronosNew = new KronosNew(config.dataDir, {
+    kandidat: (p) => {
+        const sc = p === 'idx' ? screenerIdx : screener; const out = new Map<string, string[]>();
+        const tambah = (s: string, a: string) => { const x = out.get(s) || []; if (!x.includes(a)) x.push(a); out.set(s, x); };
+        try {
+            const d: any = sc.data(20, '');
+            for (const b of d.baris || []) {
+                const g = b.skor?.semua; const lab = g?.asli || g?.label;
+                if (lab === 'Beli' || lab === 'Beli kuat') tambah(b.s, 'Trend Signal');
+                if (b.diskon && (b.diskon.tahap === 'zona' || b.diskon.tahap === 'balik')) tambah(b.s, 'Reversal Signal');
+            }
+        } catch { /* data belum ada */ }
+        return Array.from(out.entries()).map(([s, asal]) => ({ s, asal })).slice(0, 80);
+    },
+    verdict: async (s) => { const v: any = await verdictUntuk(s, 'swing'); return { nama: v.nama, sektor: v.standar.sektor, v: v.versi.v, gaya: v.gaya }; },
+    kronos: kronosVerdict,
+    harga: (s) => barisHarian(s),
+    acuan: (p) => barisHarian(p === 'idx' ? '^JKSE' : 'SPY'),
+    fraksi: (h, p) => (p === 'idx' ? fraksi(h) : 0.01),
+    siap: () => kronos.terpasang,
+    papan: (judul, fn) => papan.jalankan({ ai: 'trading', judul, sumber: 'trading' }, fn)
+});
+function jalankanKronosNew(p: PasarV, sebab: string) {
+    return papan.jalankan({ ai: 'trading', judul: `Kronos New ${p === 'idx' ? 'IDX' : 'AS'} (${sebab})`, detail: 'Kandidat Trend + Reversal → verdict per industri → Kronos dibobot verdict → edge setelah biaya → 10 teratas.', sumber: 'trading' },
+        () => kronosNew.jalankan(p, sebab), (b: any) => (b?.galat ? `Gagal: ${b.galat}` : `${b?.lolos?.length || 0} sinyal lolos dari ${b?.kandidat || 0} kandidat.`));
+}
+setInterval(() => {
+    try {
+        const jam = new Date(Date.now() + 7 * 3600_000).getUTCHours();
+        for (const p of ['us', 'idx'] as PasarV[]) {
+            const jendela = p === 'us' ? jam >= 5 && jam < 11 : jam >= 17 && jam < 23; // sesudah bursa tutup (WIB)
+            if (!jendela || kronosNew.jalan[p] || !kronosNew.perluJalan(p) || !simpVerdict.aktif(p) || !kronos.terpasang) continue;
+            void jalankanKronosNew(p, 'otomatis 3 hari').catch(() => undefined); return;
+        }
+        for (const p of ['us', 'idx'] as PasarV[]) void kronosNew.nilaiRekor(p).catch(() => undefined);
+    } catch { /* */ }
+}, 30 * 60_000).unref();
+app.get('/api/kantor/kronos-new', requireToken, (req, res) => {
+    const p: PasarV = req.query.pasar === 'idx' ? 'idx' : 'us';
+    res.json({ ok: true, pasar: p, ...kronosNew.status(p), verdict: simpVerdict.aktif(p) ? { v: simpVerdict.aktif(p)!.v } : null, verdictStatus: statusVerdict[p], kronosTerpasang: kronos.terpasang });
+});
+app.post('/api/kantor/kronos-new/jalankan', requireToken, (req, res) => {
+    const p: PasarV = req.body?.pasar === 'idx' ? 'idx' : 'us';
+    if (kronosNew.jalan[p]) { res.status(409).json({ ok: false, error: 'Sedang berjalan.' }); return; }
+    if (!simpVerdict.aktif(p)) { res.status(400).json({ ok: false, error: 'Verdict belum dikalibrasi untuk bursa ini.' }); return; }
+    void jalankanKronosNew(p, 'manual').catch(() => undefined); res.json({ ok: true });
+});
 
 // ── Antrean Kronos (banyak saham di latar belakang) + gaya posisi aktif yang sama di semua perangkat ──
 const kronosAntre = new KronosAntre(config.dataDir, {

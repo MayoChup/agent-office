@@ -370,6 +370,23 @@ export class Screener {
         return { semua: this.gerbang(b, gabung(f, H, mode, this.teknikalTerbukti(H, mode).terbukti)), ...f };
     }
 
+    /** Bahan verdict per industri: fundamental + median sektor (hari ini), orang dalam, berita, aliran asing. */
+    bahanVerdict(s: string) {
+        const b = this.st.baris.find((x) => x.s === s); if (!b) return null;
+        const sek = b.sektor || 'Lainnya';
+        const sama = this.st.baris.filter((x) => (x.sektor || 'Lainnya') === sek && x.f);
+        const kelompok = sama.length >= 5 ? sama : this.st.baris.filter((x) => x.f);
+        const med = (k: string, ok: (v: number) => boolean = () => true) => { const a = kelompok.map((x: any) => x.f?.[k]).filter((v: any) => typeof v === 'number' && Number.isFinite(v) && ok(v)).sort((p: number, q: number) => p - q); if (a.length < 3) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
+        const f: any = b.f || null; const br = this.st.berita?.[s];
+        return {
+            nama: b.nama || s, grup: sek, harga: b.harga,
+            f: f ? { per: f.per ?? null, pbv: f.pbv ?? null, roe: f.roe ?? null, der: f.der ?? null, npm: f.npm ?? null, revGrowth: f.revGrowth ?? null } : null,
+            med: { per: med('per', (v) => v > 0), pbv: med('pbv', (v) => v > 0), roe: med('roe'), der: med('der', (v) => v >= 0), npm: med('npm'), revGrowth: med('revGrowth'), n: kelompok.length },
+            insider: this.idx ? null : (this.st.orang?.[s] || null),
+            berita: br ? { skor: br.skor, n: br.n } : null,
+            asing: this.idx && this.dataIdx ? this.dataIdx.asingSeri(kodeIdx(s)) : null
+        };
+    }
     /** Aliran asing bersih (saham IDX). */
     asingDari(s: string): Asing | null {
         if (!this.dataIdx) return null;
