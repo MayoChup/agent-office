@@ -852,9 +852,17 @@ app.post('/api/kantor/screener/tambah', requireToken, async (req, res) => {
     } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
 });
 app.get('/api/kantor/screener', requireToken, (req, res) => {
-    if (req.query.pasar === 'idx') { res.json({ ok: true, ...screenerIdx.data(...qH(req)), pasarKode: 'idx', idx: { ...dataIdx.status(semuaPantau()), periode: periodeDaftarIdx() } }); return; }
+    if (req.query.pasar === 'idx') { res.json({ ok: true, ...screenerIdx.data(...qH(req)), pasarKode: 'idx', idx: { ...dataIdx.status(semuaPantau()), periode: periodeDaftarIdx(), ...agenIdx() } }); return; }
     res.json({ ok: true, ...screener.data(...qH(req)), diskonUji: diskonUji() });
 });
+/** Laptop Agen Studio yang tersambung + tugas pengumpulan IDX terakhir (untuk tab Data IDX). */
+function agenIdx() {
+    try {
+        const sv: any = (sosmedTim as any).studioVideo;
+        const t = (sv.st.tugas || []).filter((x: any) => x.jenis === 'idx-kumpul').at(-1);
+        return { agen: (sv.pekerjaPc() as any[]).map((w) => ({ nama: w.nama, online: w.online, versi: w.versi, sibuk: w.sibuk })), versiAgen: sv.versiAgen?.() || '', tugasIdx: t ? { status: t.status, galat: t.galat || '', dibuat: t.dibuat, selesai: t.selesai || 0, langkah: t.langkah || '' } : null };
+    } catch { return {}; }
+}
 /** Aturan bursa IDX untuk satu harga acuan: lot, fraksi, ARA/ARB hari ini. */
 app.get('/api/kantor/idx/aturan', requireToken, (req, res) => {
     const h = Number(req.query.harga) || 0;

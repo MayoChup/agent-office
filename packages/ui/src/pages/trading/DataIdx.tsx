@@ -1,4 +1,5 @@
-import React from 'react';
+import { PerangkatRender } from '../sosmed/StudioVideo';
+import React, { useState } from 'react';
 import { Ikon } from '../../components/Ikon';
 
 export interface StatusIdx {
@@ -42,7 +43,32 @@ export function DataIdxView({ st }: { st?: StatusIdx | null }) {
                 <tbody>{baris.map(([a, b, c]) => <tr key={a}><td>{a}</td><td className="mono">{b}</td><td>{c}</td></tr>)}</tbody>
             </table>
             {st.galat && <div className="error" style={{ marginTop: 10 }}><Ikon e="⚠" /> {st.galat}</div>}
+            <LaptopIdx st={st} />
             <p className="sb-note">Aturan bursa yang dipakai: 1 lot = 100 lembar, fraksi harga Rp1/2/5/10/25 sesuai rentang harga, batas ARA/ARB per tanggal (ARB 7% sampai 31 Des 2026, simetris dengan ARA mulai 1 Jan 2027). Prediksi statistik, bukan saran beli/jual.</p>
         </section>
+    );
+}
+
+/** Status laptop Agen Studio untuk pengumpulan IDX + cara memasangnya bila belum ada. */
+function LaptopIdx({ st }: { st: StatusIdx }) {
+    const x = st as any; const agen: Array<{ nama: string; online: boolean; versi: string; sibuk: boolean }> = x.agen || [];
+    const [pasang, setPasang] = useState(false); const [pesan, setPesan] = useState('');
+    const siap = agen.find((w) => w.online && w.versi >= '1.3.0'), lama = agen.find((w) => w.online && !(w.versi >= '1.3.0'));
+    const t = x.tugasIdx as { status: string; galat: string; dibuat: number; selesai: number; langkah: string } | null;
+    const status = siap ? (t && ['antre', 'jalan'].includes(t.status) ? `Sedang mengumpulkan data${t.langkah ? ` — ${t.langkah}` : ''}` : `Menyala (versi ${siap.versi}) — tugas dikirim paling lambat 5 menit`)
+        : lama ? `Menyala tapi versi ${lama.versi || 'lama'} — sedang memperbarui diri ke ${x.versiAgen || '1.3.0'}, tunggu ±3 menit`
+            : agen.length ? 'Tidak menyala — buka laptop dan pastikan Agen Studio berjalan' : 'Belum ada laptop yang tersambung';
+    return (
+        <div className="kn-laptop">
+            <table className="sb-tabel"><tbody>
+                <tr><td>Laptop Agen Studio</td><td>{agen.length ? agen.map((w) => <span key={w.nama} style={{ marginRight: 12 }}><span className={`sv-dot ${w.online ? 'on' : ''}`} aria-hidden /> {w.nama}{w.versi ? ` · ${w.versi}` : ''}</span>) : '—'}</td><td>{status}</td></tr>
+                {t && <tr><td>Tugas IDX terakhir</td><td className="mono">{t.status}</td><td>{t.galat || (t.selesai ? new Date(t.selesai).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) : '')}</td></tr>}
+            </tbody></table>
+            {!siap && !lama && <>
+                <button className="btn small" onClick={() => setPasang(!pasang)}>{pasang ? 'Tutup' : agen.length ? 'Pasang ulang / tambah laptop' : 'Pasang Agen Studio di laptop ini'}</button>
+                {pasang && <PerangkatRender pekerja={[]} kabar={setPesan} muat={() => undefined} />}
+                {pesan && <small className="sb-note">{pesan}</small>}
+            </>}
+        </div>
     );
 }
