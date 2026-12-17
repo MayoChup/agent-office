@@ -21,6 +21,7 @@ import type { ProfilAi } from './profilAi';
 import type { ModelRouter } from './model';
 import { extractJson } from './freeLlm';
 import { hariDari, jamDari, ringkasHari } from './perintahJadwal';
+import { poppler } from './pdfBaca';
 
 interface Anggota { id: string; nama: string; peran: string }
 export interface DepsPlus {
@@ -525,6 +526,7 @@ export function pasangHermesPlus(d: DepsPlus) {
     }, 30_000).unref();
     setInterval(() => { void sesi.detak(); }, 20 * 60_000).unref();
     setTimeout(() => { void sesi.detak(); }, 90_000).unref();
+    setTimeout(() => { void poppler(); }, 30_000).unref(); // pasang pembaca PDF sekali bila belum ada
     setInterval(() => { void cadangan.bersihkan().catch(() => undefined); }, 7 * HARI_MS).unref();
 
     /* ── Kait ke percakapan ── */

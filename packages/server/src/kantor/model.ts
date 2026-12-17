@@ -170,7 +170,7 @@ export class ModelRouter {
      * Baca gambar dengan model visi atas nama satu AI (gotong royong: dicatat ke AI itu).
      * Gambar dikirim sebagai data URL; kantor tidak menyimpannya di penyedia.
      */
-    async lihat(aiId: string, nama: string, prompt: string, gambar: Array<{ mime: string; data: Buffer }>, maks = 1500): Promise<{ teks: string; model: string }> {
+    async lihat(aiId: string, nama: string, prompt: string, gambar: Array<{ mime: string; data: Buffer }>, maks = 1500, ocr = false): Promise<{ teks: string; model: string }> {
         if (!gambar.length) throw new Error('Tidak ada gambar.');
         const sistem = `Kamu ${nama}, anggota tim AI di Kantor Virtual milik Pak Rico. Kamu sedang melihat gambar. Jawab dalam Bahasa Indonesia; kalau diminta JSON, keluarkan JSON saja. Jangan mengarang isi yang tidak terlihat.`;
         const isi: any[] = [{ type: 'text', text: prompt }, ...gambar.slice(0, 4).map((g) => ({ type: 'image_url', image_url: { url: `data:${g.mime};base64,${g.data.toString('base64')}` } }))];
@@ -199,6 +199,8 @@ export class ModelRouter {
         langsung('openrouter', 'https://openrouter.ai/api/v1', this.env.OPENROUTER_API_KEY, () => this.modelVisiOpenRouter());
         langsung('nvidia', 'https://integrate.api.nvidia.com/v1', this.env.NVIDIA_API_KEY, () => [this.env.NVIDIA_VISION_MODEL || 'meta/llama-3.2-90b-vision-instruct', 'meta/llama-3.2-11b-vision-instruct']);
         langsung('xai', BASE.xai, this.env.XAI_API_KEY, () => [this.env.XAI_VISION_MODEL || 'grok-2-vision-1212']);
+        // Membaca teks (OCR): model yang paling teliti membaca huruf didahulukan.
+        if (ocr) { const urut = ['gemini', 'openrouter', 'freellm', 'groq', 'nvidia', 'xai']; jalur.sort((a, b) => urut.indexOf(a.id) - urut.indexOf(b.id)); }
         for (const j of jalur) {
             const kd = `visi-${j.id}`;
             if ((this.dingin.get(kd) || 0) > Date.now()) { galat.push(`${j.id}: istirahat sebentar (kena limit)`); continue; }

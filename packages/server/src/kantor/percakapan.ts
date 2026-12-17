@@ -7,6 +7,7 @@ import type { ProfilAi } from './profilAi';
 import { extractJson } from './freeLlm';
 import type { ModelRouter } from './model';
 import type { Rem } from './rem';
+import { bacaPdf, namaMutasi } from './pdfBaca';
 
 /**
  * Chat ala WhatsApp dengan AI Hermes yang ASLI (pakai SOUL, ingatan, dan skill masing-masing).
@@ -102,6 +103,7 @@ export class Percakapan {
     claude?: { boleh(): boolean; jalankan(aiId: string, prompt: string): Promise<{ teks: string; usd: number }> };
     /** R5 · potongan ingatan rekan setim yang relevan dengan pesan terakhir (diisi index.ts). */
     ingatanRekan?: (aiId: string, teks: string) => string;
+    private dataDir: string;
     constructor(
         dataDir: string,
         private hermesBin: string,
@@ -111,6 +113,7 @@ export class Percakapan {
         private kuota: KuotaBerat | null = null,
         private run: (bin: string, args: string[]) => Promise<string> = jalankan
     ) {
+        this.dataDir = dataDir;
         this.dir = path.join(dataDir, 'percakapan');
         fs.mkdirSync(this.dir, { recursive: true });
     }
@@ -188,8 +191,10 @@ export class Percakapan {
     /* ── Lampiran ── */
     /** Folder Berkas tempat AI menaruh file untuk Pak Rico (diisi index.ts). */
     berkasRoot?: string;
-    private teksLampiran(l?: Lampiran[]) {
-        if (!l?.length || !this.berkasRoot) return '';
+    private teksLampiran(l0?: Lampiran[]) {
+        // Mutasi / rekening koran bank tidak diberikan ke AI (aturan privasi) — lokasinya pun tidak disebut.
+        const l = (l0 || []).filter((x) => !(/\.pdf$/i.test(x.nama) && (namaMutasi(x.nama) || this.pustaka?.rahasia(x.rel))));
+        if (!l.length || !this.berkasRoot) return '';
         return `\nLampiran dari ${this.ownerName} (bisa kamu buka/baca di komputer ini${l.some((x) => x.jenis === 'gambar') ? '; gambar bisa kamu lihat dengan alat visi bila ada' : ''}):\n${l.map((x) => `- ${path.join(this.berkasRoot!, x.rel)} (${x.nama})`).join('\n')}`;
     }
     /** Hasil baca gambar per berkas (supaya gambar yang sama tidak dibaca ulang tiap balasan). */
@@ -214,7 +219,7 @@ export class Percakapan {
                     const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : ext === '.gif' ? 'image/gif' : 'image/jpeg';
                     return { mime, data: fs.readFileSync(abs) };
                 });
-                const r = await router.lihat(aiId, nama, `Jelaskan isi ${belum.length > 1 ? 'tiap gambar (beri nomor sesuai urutan)' : 'gambar ini'} selengkap mungkin untuk rekan kerja yang tidak bisa melihatnya: teks yang terbaca (salin persis angka, nama, tanggal), objek, grafik (judul, sumbu, tren, nilai penting), tabel. Jangan menebak hal yang tidak terlihat.`, data);
+                const r = await router.lihat(aiId, nama, `Salin dulu SEMUA teks yang terlihat persis apa adanya (huruf hias, miring, kecil, tulisan di gambar/logo/grafik juga; tulis [tidak terbaca] bila ragu, jangan menebak). Lalu jelaskan isi ${belum.length > 1 ? 'tiap gambar (beri nomor sesuai urutan)' : 'gambar ini'} selengkap mungkin untuk rekan kerja yang tidak bisa melihatnya: teks yang terbaca (salin persis angka, nama, tanggal), objek, grafik (judul, sumbu, tren, nilai penting), tabel. Jangan menebak hal yang tidak terlihat.`, data, 4000, true);
                 const bagian = r.teks;
                 for (const x of belum) { this.cacheGambar.set(x.rel, belum.length > 1 ? `(gabungan ${belum.map((y) => y.nama).join(', ')}) ${bagian}` : bagian); this.pustaka?.isiGambar(x.rel, bagian); }
                 if (this.cacheGambar.size > 200) this.cacheGambar.delete(this.cacheGambar.keys().next().value as string);
@@ -227,6 +232,38 @@ export class Percakapan {
         const sudah = new Set<string>();
         for (const x of gb) { const t = this.cacheGambar.get(x.rel); if (t && !sudah.has(t)) { sudah.add(t); hasil.push(`- ${x.nama}: ${t.slice(0, 3000)}`); } }
         return hasil.length ? `\nISI GAMBAR yang dikirim ${this.ownerName} (sudah kamu lihat dengan model visi):\n${hasil.join('\n')}` : '';
+    }
+    /**
+     * PDF dari Pak Rico dibaca kantor dulu (teks + OCR halaman scan) lalu isinya masuk prompt — AI tidak perlu membuka sendiri.
+     * PDF yang dikirim lebih awal di sesi ini ikut diingatkan secara ringkas (isi lengkap ada di berkas teks).
+     */
+    private async bacaPdfLampiran(thread: string, aiId: string, nama: string): Promise<string> {
+        const root = this.berkasRoot; if (!root) return '';
+        const semua = this.baca(thread); const iSesi = semua.map((p) => !!p.sesi).lastIndexOf(true);
+        const owner = semua.slice(iSesi + 1).filter((m) => m.dari === 'owner').slice(-10);
+        const akhir = owner[owner.length - 1];
+        const baru = (akhir?.lampiran || []).filter((x) => /\.pdf$/i.test(x.nama)).slice(0, 3);
+        const lama = owner.slice(0, -1).flatMap((m) => m.lampiran || []).filter((x) => /\.pdf$/i.test(x.nama) && !baru.some((y) => y.rel === x.rel)).slice(-2);
+        if (!baru.length && !lama.length) return '';
+        const router = this.router;
+        const lihat = router?.visiAda() ? (p: string, g: Array<{ mime: string; data: Buffer }>) => router.lihat(aiId, nama, p, g, 4000, true) : null;
+        const kerja = baru.length ? this.papan?.catat({ ai: aiId, nama, judul: `Membaca ${baru.length} PDF dari ${this.ownerName}`, detail: baru.map((x) => x.nama).join(', '), sumber: 'chat', status: 'proses' }) : undefined;
+        const out: string[] = []; const jatah = Math.floor(60_000 / Math.max(1, baru.length));
+        for (const [i, x] of [...baru, ...lama].entries()) {
+            const abs = path.resolve(root, x.rel); if (!abs.startsWith(path.resolve(root) + path.sep)) continue;
+            const ringkas = i >= baru.length;
+            try {
+                const r = await bacaPdf(abs, this.dataDir, lihat);
+                if (r.status === 'mutasi') this.pustaka?.tandaiRahasia(x.rel);
+                if (r.status !== 'ok') { out.push(`(PDF "${x.nama}": ${r.catatan})`); continue; }
+                if (!ringkas) this.pustaka?.isiGambar(x.rel, r.teks.replace(/--- Halaman \d+ ---|\[OCR[^\]]*\]/g, ' '));
+                const maks = ringkas ? 5000 : jatah;
+                const isi = r.teks.length > maks ? `${r.teks.slice(0, maks)}\n… (terpotong — teks lengkap ada di ${r.fileTeks}, buka dengan alatmu bila perlu)` : r.teks;
+                out.push(`=== ${ringkas ? 'PDF yang dikirim sebelumnya' : 'ISI PDF'} "${x.nama}" (${r.dibaca} dari ${r.halaman} halaman${r.scan ? `, ${r.scan} halaman scan dibaca dengan OCR` : ''}) ===\n${isi}\n=== AKHIR PDF ===${r.catatan ? `\n(Catatan: ${r.catatan})` : ''}`);
+            } catch (e: any) { out.push(`(PDF "${x.nama}" gagal dibaca: ${String(e?.message || e).slice(0, 160)})`); }
+        }
+        this.papan?.ubah(kerja, 'selesai', out.join('\n').slice(0, 300));
+        return out.length ? `\nPDF dari ${this.ownerName} SUDAH DIBACA kantor untukmu (jangan bilang tidak bisa membuka file; kutip angka persis dari sini):\n${out.join('\n\n')}` : '';
     }
     private blokPustaka(thread: string) {
         try { return this.pustaka?.untukPrompt(this.terakhirDari(thread), this.ownerName, (id) => this.roster().find((a) => a.id === id)?.nama || id) || ''; } catch { return ''; }
@@ -715,6 +752,7 @@ export class Percakapan {
         const info = this.infoThread(thread);
         const lampOwner = [...this.baca(thread)].reverse().find((m) => m.dari === 'owner')?.lampiran;
         const isiGambar = await this.bacaGambar(aiId, ai.nama, lampOwner);
+        const isiPdf = await this.bacaPdfLampiran(thread, aiId, ai.nama).catch(() => '');
         if (!opts.data) { const ds = this.dataSaham?.(aiId, this.terakhirDari(thread)); if (ds) opts = { ...opts, data: ds.data, aturan: ds.aturan, bebas: true }; }
         const disela = this.dialihkan.delete(thread)
             ? `(${this.ownerName} baru saja MENYELA jawabanmu yang belum selesai dengan pesan terbaru. Utamakan arahan terbaru; kalau permintaan sebelumnya masih relevan, gabungkan.)` : '';
@@ -727,7 +765,7 @@ export class Percakapan {
             opts.instruksi ? `Instruksi dari ${this.roster().find((a) => a.id === 'default')?.nama || 'kepala kantor'} untukmu: ${opts.instruksi}` : '',
             opts.bebas ? `${grup ? `[Ini grup chat "${info.nama}".] ` : ''}Kalau ${this.ownerName} memintamu MENGERJAKAN sesuatu (bukan bertanya soal saham), kerjakan dengan alat/skill-mu seperti biasa lalu laporkan; data di atas tetap acuan fakta saham.` : '',
             this.fokus(thread), '',
-            this.blokPustaka(thread), tambahan,
+            this.blokPustaka(thread), tambahan, isiGambar, isiPdf,
             `Balas pesan terakhir ${this.ownerName} sebagai ${ai.nama} (${ai.peran}) dalam Bahasa Indonesia, singkat & jelas.`, GAYA_MANUSIA, PAGAR_SISTEM
         ].join('\n') : [
             grup
@@ -745,6 +783,7 @@ export class Percakapan {
             'Kalau diminta mengerjakan sesuatu, kerjakan dengan alat/skill-mu seperti biasa, lalu laporkan hasilnya di sini.',
             this.teksLampiran(lampOwner),
             isiGambar,
+            isiPdf,
             this.rekanUntuk(aiId, thread),
             this.blokPustaka(thread),
             this.petunjukKirimFile(ai.nama),
