@@ -12,6 +12,13 @@ import path from 'path';
 import crypto from 'crypto';
 import { spawn, spawnSync, type ChildProcess } from 'child_process';
 
+/** Prioritas model (diatur Pak Rico di Tugas → Model AI). */
+export type ModePrioritas = 'pintar' | 'seimbang' | 'cepat' | 'stabil' | 'urutan';
+export interface Prioritas { mode: ModePrioritas; urutan: string[]; tanpaLatih: boolean; ubah: number }
+const STRATEGI: Record<ModePrioritas, string> = { pintar: 'smartest', seimbang: 'balanced', cepat: 'fastest', stabil: 'reliable', urutan: 'smartest' };
+/** Penyedia yang menurut katalog FreeLLM bisa memakai prompt untuk melatih model. */
+const BISA_MELATIH = new Set(['kilo']);
+
 export class FreeLlmApi {
     private proc: ChildProcess | null = null;
     private dir: string; private data: string;
@@ -40,8 +47,46 @@ export class FreeLlmApi {
         tambah('cerebras', 'CEREBRAS_API_KEY'); tambah('mistral', 'MISTRAL_API_KEY'); tambah('nvidia', 'NVIDIA_API_KEY');
         tambah('cohere', 'COHERE_API_KEY'); tambah('huggingface', 'HF_TOKEN'); tambah('zhipu', 'ZHIPU_API_KEY');
         // Penyedia TANPA kunci (gratis, anonim): beban tidak lagi menumpuk di kunci Bapak. Matikan dengan KANTOR_FREELLM_ANONIM=0.
-        const anonim = this.env.KANTOR_FREELLM_ANONIM !== '0' ? ['kilo', 'ovh'].map((platform) => ({ platform, label: 'tanpa kunci (gratis)' })) : [];
-        return JSON.stringify({ keys: [...keys, ...anonim], routing: { strategy: 'balanced' } });
+        const p = this.prioritas();
+        const anonim = this.env.KANTOR_FREELLM_ANONIM !== '0' ? ['kilo', 'ovh'].filter((x) => !(p.tanpaLatih && BISA_MELATIH.has(x))).map((platform) => ({ platform, label: 'tanpa kunci (gratis)' })) : [];
+        // "Pintar dulu" = strategi smartest: model terpintar yang sehat & di bawah limit dipakai duluan, lalu turun otomatis.
+        return JSON.stringify({ keys: [...keys, ...anonim], routing: { strategy: STRATEGI[p.mode] || 'smartest' } });
+    }
+    private fPrioritas() { return path.join(this.data, 'prioritas.json'); }
+    prioritas(): Prioritas {
+        try { const x = JSON.parse(fs.readFileSync(this.fPrioritas(), 'utf8')); return { mode: STRATEGI[x.mode as ModePrioritas] ? x.mode : 'pintar', urutan: Array.isArray(x.urutan) ? x.urutan.map(String).slice(0, 20) : [], tanpaLatih: x.tanpaLatih !== false, ubah: Number(x.ubah) || 0 }; }
+        catch { return { mode: 'pintar', urutan: [], tanpaLatih: true, ubah: 0 }; }
+    }
+    /** Simpan prioritas lalu muat ulang FreeLLM (±10 detik) supaya strategi baru dipakai. */
+    aturPrioritas(x: Partial<Prioritas>): Prioritas {
+        const lama = this.prioritas();
+        const baru: Prioritas = { mode: x.mode && STRATEGI[x.mode] ? x.mode : lama.mode, urutan: Array.isArray(x.urutan) ? [...new Set(x.urutan.map(String).filter((m) => /^[\w./:@+-]{1,120}$/.test(m)))].slice(0, 20) : lama.urutan, tanpaLatih: typeof x.tanpaLatih === 'boolean' ? x.tanpaLatih : lama.tanpaLatih, ubah: Date.now() };
+        if (baru.mode === 'urutan' && !baru.urutan.length) throw new Error('Pilih minimal satu model untuk "Urutan saya".');
+        fs.mkdirSync(this.data, { recursive: true }); fs.writeFileSync(this.fPrioritas(), JSON.stringify(baru));
+        if (STRATEGI[lama.mode] !== STRATEGI[baru.mode] || lama.tanpaLatih !== baru.tanpaLatih) this.muatUlang(this.env);
+        return baru;
+    }
+    /** Model yang dicoba berurutan untuk tugas teks: urutan Bapak (yang tidak sedang istirahat), lalu "auto" sebagai jaring terakhir. */
+    private dingin = new Map<string, number>();
+    private calon(): string[] {
+        const p = this.prioritas();
+        if (p.mode !== 'urutan') return [this.env.FREELLM_MODEL || 'auto'];
+        return [...p.urutan.filter((m) => (this.dingin.get(m) || 0) < Date.now()).slice(0, 4), 'auto'];
+    }
+    /** Daftar model FreeLLM (id, nama, penyedia, status siap/perlu kunci/limit). */
+    async daftarModel(): Promise<Array<{ id: string; nama: string; penyedia: string; status: string; konteks: number | null }>> {
+        if (!this.siap()) return [];
+        const r = await fetch(`http://127.0.0.1:${this.port}/v1/models?execution_status=all`, { headers: { Authorization: `Bearer ${this.kunciApi}` }, signal: AbortSignal.timeout(10_000) });
+        const j: any = await r.json().catch(() => ({}));
+        return (Array.isArray(j?.data) ? j.data : []).filter((m: any) => m?.id && !/^(auto|fusion)(:|$)|^claude-/i.test(String(m.id)))
+            .map((m: any) => ({ id: String(m.id), nama: String(m.name || m.id), penyedia: m.owned_by === 'freellmapi' ? 'beberapa penyedia' : String(m.owned_by || ''), status: String(m.execution_status || (m.available ? 'ready' : 'needsKey')), konteks: Number(m.context_window) || null }));
+    }
+    /** Pemakaian 24 jam terakhir per model (dari catatan FreeLLM sendiri). */
+    pemakaian(): Array<{ penyedia: string; model: string; ok: number; gagal: number }> {
+        try {
+            const r = spawnSync(process.execPath, ['-e', "const D=require('better-sqlite3');const db=new D(process.argv[1],{readonly:true,fileMustExist:true});const x=db.prepare(\"SELECT platform p, model_id m, SUM(CASE WHEN status='success' THEN 1 ELSE 0 END) ok, SUM(CASE WHEN status='success' THEN 0 ELSE 1 END) gagal FROM requests WHERE created_at >= datetime('now','-1 day') GROUP BY platform, model_id ORDER BY ok DESC LIMIT 25\").all();process.stdout.write(JSON.stringify(x))", path.join(this.data, 'freeapi.db')], { cwd: this.dir, encoding: 'utf8', timeout: 10_000 });
+            return (JSON.parse(r.stdout || '[]') as any[]).map((x) => ({ penyedia: String(x.p), model: String(x.m), ok: Number(x.ok) || 0, gagal: Number(x.gagal) || 0 }));
+        } catch { return []; }
     }
 
     start() {
@@ -116,8 +161,21 @@ export class FreeLlmApi {
         return { teks, model: String(j?.model || 'auto') };
     }
     /** Panggilan teks (OpenAI-compatible). model "auto" = router memilih model gratis terbaik yang tersedia. */
-    async chat(sistem: string, prompt: string, maks = 4000, model = this.env.FREELLM_MODEL || 'auto', json = false): Promise<{ teks: string; model: string }> {
+    async chat(sistem: string, prompt: string, maks = 4000, model?: string, json = false): Promise<{ teks: string; model: string }> {
         if (!this.siap()) throw new Error(`FreeLLM belum siap (${this.status.pesan}).`);
+        const daftar = model ? [model] : this.calon();
+        let galat: any = null;
+        for (const m of daftar) {
+            try { return await this.chatSatu(sistem, prompt, maks, m, json); }
+            catch (e: any) {
+                galat = e; if (m === 'auto' || daftar.length === 1) break;
+                // Model pilihan kena limit/error → istirahatkan sebentar, lanjut ke berikutnya.
+                this.dingin.set(m, Date.now() + (/429|limit|quota|exhaust/i.test(String(e?.message)) ? 10 * 60_000 : 2 * 60_000));
+            }
+        }
+        throw galat || new Error('FreeLLM: tidak ada model.');
+    }
+    private async chatSatu(sistem: string, prompt: string, maks: number, model: string, json: boolean): Promise<{ teks: string; model: string }> {
         const kirim = (pakaiJson: boolean) => fetch(`http://127.0.0.1:${this.port}/v1/chat/completions`, {
             method: 'POST', signal: AbortSignal.timeout(120_000), headers: { Authorization: `Bearer ${this.kunciApi}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({ model, messages: [{ role: 'system', content: sistem }, { role: 'user', content: prompt }], temperature: 0.7, max_tokens: maks, ...(pakaiJson ? { response_format: { type: 'json_object' } } : {}) })

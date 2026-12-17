@@ -16,10 +16,14 @@ PY="$(head -1 "$HERMES_BIN" | sed 's/^#!//' | awk '{print $1}')"
 "$PY" -c 'import yaml' 2>/dev/null || { echo "Modul yaml tidak ada di Python Hermes."; exit 1; }
 [ "$MODE" = "mati" ] || [ -s "$KUNCI_FILE" ] || { echo "FreeLLM belum siap (kunci belum ada). Tunggu FreeLLM berjalan lalu coba lagi."; exit 1; }
 
-MODE="$MODE" HERMES_HOME="$HERMES_HOME" KUNCI_FILE="$KUNCI_FILE" PORT="$PORT" "$PY" - <<'PYEOF'
+MODE="$MODE" HERMES_HOME="$HERMES_HOME" KUNCI_FILE="$KUNCI_FILE" PORT="$PORT" URUTAN="${FREELLM_URUTAN:-}" "$PY" - <<'PYEOF'
 import os, glob, shutil, yaml, shlex
 mode = os.environ['MODE']; home = os.environ['HERMES_HOME']
 kunci = os.environ['KUNCI_FILE']; port = os.environ['PORT']
+# "Urutan saya" dari Pak Rico: model pertama jadi utama, sisanya cadangan berurutan, lalu "auto" (pintar dulu) sebagai jaring terakhir.
+urutan = [m for m in os.environ.get('URUTAN', '').split(',') if m.strip()][:6]
+utama = urutan[0] if urutan else 'auto'
+cadangan_free = [{'provider': 'freellm', 'model': m} for m in urutan[1:]] + ([{'provider': 'freellm', 'model': 'auto'}] if urutan else [])
 homes = [home] + sorted(p for p in glob.glob(os.path.join(home, 'profiles', '*')) if os.path.isdir(p))
 n = 0
 for h in homes:
@@ -43,7 +47,7 @@ for h in homes:
     prov['freellm'] = {
         'name': 'FreeLLM (router gratis kantor)', 'api': f'http://127.0.0.1:{port}/v1',
         'key_cmd': f'cat {shlex.quote(kunci)}', 'transport': 'chat_completions',
-        'default_model': 'auto', 'models': ['auto'], 'context_length': 131072, 'discover_models': False,
+        'default_model': utama, 'models': list(dict.fromkeys(urutan + ['auto'])), 'context_length': 131072, 'discover_models': False,
     }
     cfg['providers'] = prov
     if lama_p != 'freellm':
@@ -53,7 +57,10 @@ for h in homes:
                 cadangan.append(x)
         cfg['fallback_providers'] = cadangan
         cfg.pop('fallback_model', None)
-    cfg['model'] = {**{k: v for k, v in model.items() if k not in ('base_url', 'api_key', 'key_env', 'model')}, 'provider': 'freellm', 'default': 'auto'}
+    # Cadangan FreeLLM lama dibuang, diganti urutan terbaru (cadangan non-FreeLLM tetap di belakang).
+    lain = [x for x in (cfg.get('fallback_providers') or []) if isinstance(x, dict) and x.get('provider') != 'freellm']
+    cfg['fallback_providers'] = cadangan_free + lain
+    cfg['model'] = {**{k: v for k, v in model.items() if k not in ('base_url', 'api_key', 'key_env', 'model')}, 'provider': 'freellm', 'default': utama}
     aux = cfg.get('auxiliary') if isinstance(cfg.get('auxiliary'), dict) else {}
     vis = aux.get('vision') if isinstance(aux.get('vision'), dict) else {}
     vis.update({'provider': 'main'}); vis.pop('model', None)  # gambar ikut lewat FreeLLM (memilih model visi sendiri)

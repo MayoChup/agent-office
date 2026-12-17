@@ -218,6 +218,7 @@ function ModelAi() {
         <div className="md-wrap">
             {pesan && <div className="fin-alert">{pesan}</div>}
             <OtakFreellm />
+            <PrioritasModel />
             <OtakClaude />
             <KunciGratis />
             <section className="pk-kotak">
@@ -339,6 +340,71 @@ function OtakFreellm() {
                 <small>{f.data ? (f.data.jalan ? `FreeLLM jalan · ${f.data.model ?? '?'} model tersedia` : `FreeLLM: ${f.data.pesan}`) : 'Memeriksa FreeLLM…'}{nyala && o.data?.at ? ` · aktif sejak ${new Date(o.data.at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}` : ''}</small>
             </div>
             {pesan && <small className="of-pesan">{pesan}</small>}
+        </section>
+    );
+}
+
+/** Prioritas model FreeLLM: AI terpintar dulu (bawaan), lalu turun otomatis kalau kena limit; atau urutan pilihan Bapak. */
+type ModeP = 'pintar' | 'seimbang' | 'cepat' | 'stabil' | 'urutan';
+interface ModelF { id: string; nama: string; penyedia: string; status: string; konteks: number | null }
+const MODE_P: Array<[ModeP, string, string]> = [
+    ['pintar', 'Pintar dulu', 'Model terpintar yang sedang sehat dipakai duluan; kena limit → turun ke yang berikutnya.'],
+    ['seimbang', 'Seimbang', 'Campuran paling jarang gagal, kecepatan, dan kepintaran.'],
+    ['cepat', 'Cepat dulu', 'Model tercepat didahulukan — cocok kalau balasan terasa lambat.'],
+    ['stabil', 'Paling stabil', 'Model yang paling jarang gagal didahulukan.'],
+    ['urutan', 'Urutan saya', 'Bapak menyusun sendiri; sesudah urutan habis tetap jatuh ke "Pintar dulu".']
+];
+function PrioritasModel() {
+    const d = useApi<{ prioritas: { mode: ModeP; urutan: string[]; tanpaLatih: boolean }; siap: boolean; otak: boolean; model: ModelF[]; pakai: Array<{ penyedia: string; model: string; ok: number; gagal: number }> }>('/api/kantor/freellm/prioritas', 60_000);
+    const [draf, setDraf] = useState<{ mode: ModeP; urutan: string[]; tanpaLatih: boolean } | null>(null);
+    const [tambah, setTambah] = useState('');
+    const [proses, setProses] = useState(false);
+    const [pesan, setPesan] = useState<{ ok: boolean; t: string } | null>(null);
+    if (!d.data) return null;
+    const p = draf || d.data.prioritas;
+    const ubah = (x: Partial<typeof p>) => setDraf({ ...p, ...x });
+    const berubah = !!draf && JSON.stringify(draf) !== JSON.stringify(d.data.prioritas);
+    const info = (id: string) => d.data!.model.find((m) => m.id === id);
+    const label = (st?: string) => (st === 'ready' ? 'siap' : st === 'exhausted' ? 'sedang limit' : st === 'needsKey' ? 'perlu kunci' : '?');
+    const geser = (i: number, k: number) => { const u = [...p.urutan]; const j = i + k; if (j < 0 || j >= u.length) return; [u[i], u[j]] = [u[j], u[i]]; ubah({ urutan: u }); };
+    const simpan = async () => {
+        setProses(true); setPesan(null);
+        try { await apiPost('/api/kantor/freellm/prioritas', p); setDraf(null); setPesan({ ok: true, t: 'Tersimpan. FreeLLM memuat ulang ±10 detik.' }); d.reload(); }
+        catch (e: any) { setPesan({ ok: false, t: String(e.message || e) }); } finally { setProses(false); }
+    };
+    const siap = d.data.model.filter((m) => m.status !== 'needsKey' && !p.urutan.includes(m.id));
+    const total = d.data.pakai.reduce((a, b) => a + b.ok + b.gagal, 0);
+    return (
+        <section className="pk-kotak pm">
+            <div className="pk-kh2"><b>Prioritas model AI</b><small>Berlaku untuk semua AI yang lewat FreeLLM: otak chat Hermes, tugas teks, dan pembaca gambar. Selalu otomatis pindah kalau satu model kena limit.</small></div>
+            <div className="pm-mode" role="radiogroup" aria-label="Mode prioritas">
+                {MODE_P.map(([k, l, ket]) => (
+                    <button key={k} type="button" role="radio" aria-checked={p.mode === k} className={p.mode === k ? 'on' : ''} onClick={() => ubah({ mode: k })}>
+                        <b>{l}{k === 'pintar' ? ' · disarankan' : ''}</b><small>{ket}</small>
+                    </button>
+                ))}
+            </div>
+            {p.mode === 'urutan' && (
+                <div className="pm-urutan">
+                    <ol>{p.urutan.map((id, i) => { const m = info(id); return (
+                        <li key={id}><span className="pm-no">{i + 1}</span><div><b>{m?.nama || id}</b><small>{m?.penyedia || '—'} · <span className={`pm-st ${m?.status || ''}`}>{label(m?.status)}</span></small></div>
+                            <button className="btn small" onClick={() => geser(i, -1)} disabled={!i} aria-label="Naikkan">↑</button><button className="btn small" onClick={() => geser(i, 1)} disabled={i === p.urutan.length - 1} aria-label="Turunkan">↓</button><button className="btn small" onClick={() => ubah({ urutan: p.urutan.filter((x) => x !== id) })} aria-label="Hapus">×</button></li>); })}
+                        <li className="pm-akhir"><span className="pm-no">∞</span><div><b>Pintar dulu (otomatis)</b><small>jaring terakhir kalau semua di atas limit</small></div></li>
+                    </ol>
+                    <div className="pm-tambah">
+                        <select className="input" value={tambah} onChange={(e) => setTambah(e.target.value)} aria-label="Pilih model">
+                            <option value="">Tambah model…</option>
+                            {siap.map((m) => <option key={m.id} value={m.id}>{m.nama} — {m.penyedia}{m.status === 'exhausted' ? ' (sedang limit)' : ''}</option>)}
+                        </select>
+                        <button className="btn small" disabled={!tambah || p.urutan.length >= 20} onClick={() => { ubah({ urutan: [...p.urutan, tambah] }); setTambah(''); }}>Tambah</button>
+                    </div>
+                    <small className="pm-cat">Daftar diurutkan FreeLLM dari yang terpintar. Model "perlu kunci" tidak ditampilkan — tambahkan kuncinya dulu di "Kunci gratis tambahan".{d.data.otak ? '' : ' Otak chat belum lewat FreeLLM, jadi urutan ini baru dipakai tugas teks.'}</small>
+                </div>
+            )}
+            <label className="pm-latih"><input type="checkbox" checked={p.tanpaLatih} onChange={(e) => ubah({ tanpaLatih: e.target.checked })} /> <span>Jangan pakai penyedia yang bisa melatih AI-nya dari prompt kita <small>(mis. Kilo Gateway)</small></span></label>
+            <div className="hc-aksi">{pesan && <small className={pesan.ok ? 'pm-ok' : 'pm-gagal'}>{pesan.t}</small>}{berubah && <button className="btn" onClick={() => setDraf(null)}>Batal</button>}<button className="btn primary" disabled={!berubah || proses} onClick={() => void simpan()}>{proses ? 'Menyimpan…' : 'Simpan'}</button></div>
+            {total > 0 && <details className="hc-det"><summary>Model yang benar-benar menjawab (24 jam) <small>{total.toLocaleString('id-ID')} permintaan</small></summary>
+                <ul className="pm-pakai">{d.data.pakai.slice(0, 12).map((x) => <li key={`${x.penyedia}/${x.model}`}><span>{x.model}</span><small>{x.penyedia}</small><i style={{ width: `${Math.max(3, ((x.ok + x.gagal) / total) * 100)}%` }} /><b>{x.ok}{x.gagal ? <em> · {x.gagal} gagal</em> : null}</b></li>)}</ul></details>}
         </section>
     );
 }

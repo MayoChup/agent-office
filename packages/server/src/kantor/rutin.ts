@@ -143,6 +143,7 @@ export function pasangRutin(d: DepsRutin) {
     const otakFile = path.join(d.dataDir, 'otak-freellm.json');
     const otak = (): { nyala: boolean; at: number; hasil: string } => { try { return JSON.parse(fs.readFileSync(otakFile, 'utf8')); } catch { return { nyala: false, at: 0, hasil: '' }; } };
     let otakSibuk = false;
+    const urutanHermes = () => { const p = freellm.prioritas(); return p.mode === 'urutan' ? p.urutan.join(',') : ''; };
     app.get('/api/kantor/freellm/otak', requireToken, async (_req, res) => { if (!freellm.siap()) await freellm.cek().catch(() => undefined); res.json({ ok: true, ...otak(), sibuk: otakSibuk, siap: freellm.siap() }); });
     app.post('/api/kantor/freellm/otak', requireToken, (req, res) => {
         const nyala = !!req.body?.nyala;
@@ -151,7 +152,7 @@ export function pasangRutin(d: DepsRutin) {
         const f = path.join(d.dataDir, 'atur-otak-freellm.sh');
         try { fs.writeFileSync(f, ATUR_OTAK_FREELLM); } catch (e: any) { res.status(500).json({ ok: false, error: String(e?.message || e) }); return; }
         otakSibuk = true;
-        execFile('bash', [f, nyala ? 'nyala' : 'mati'], { timeout: 120_000, env: { ...process.env, HERMES_HOME: d.hermesHome, FREELLM_KUNCI_FILE: freellm.fileKunci(), FREELLM_PORT: String(freellm.port) } }, (err, stdout, stderr) => {
+        execFile('bash', [f, nyala ? 'nyala' : 'mati'], { timeout: 120_000, env: { ...process.env, HERMES_HOME: d.hermesHome, FREELLM_KUNCI_FILE: freellm.fileKunci(), FREELLM_PORT: String(freellm.port), FREELLM_URUTAN: urutanHermes() } }, (err, stdout, stderr) => {
             otakSibuk = false;
             const hasil = String(stdout || '').trim();
             if (err) { res.status(400).json({ ok: false, error: String(stdout || stderr || err.message).trim().split('\n').slice(-2).join(' ').slice(0, 300) }); return; }
@@ -184,7 +185,7 @@ export function pasangRutin(d: DepsRutin) {
         clearInterval(otomatis); otakSibuk = true;
         const f = path.join(d.dataDir, 'atur-otak-freellm.sh');
         try { fs.writeFileSync(f, ATUR_OTAK_FREELLM); } catch { otakSibuk = false; return; }
-        execFile('bash', [f, 'nyala'], { timeout: 120_000, env: { ...process.env, HERMES_HOME: d.hermesHome, FREELLM_KUNCI_FILE: freellm.fileKunci(), FREELLM_PORT: String(freellm.port) } }, (err, stdout) => {
+        execFile('bash', [f, 'nyala'], { timeout: 120_000, env: { ...process.env, HERMES_HOME: d.hermesHome, FREELLM_KUNCI_FILE: freellm.fileKunci(), FREELLM_PORT: String(freellm.port), FREELLM_URUTAN: urutanHermes() } }, (err, stdout) => {
             otakSibuk = false;
             if (err) { console.warn('[FreeLLM] otak otomatis gagal:', String(stdout || err.message).slice(-200)); return; }
             const hasil = String(stdout || '').trim();
@@ -194,6 +195,23 @@ export function pasangRutin(d: DepsRutin) {
             void d.kabari(`🧠 Hana: otak chat ${n} AI sekarang lewat FreeLLM supaya kunci API Bapak tidak terkuras. Model lama tetap jadi cadangan. Bisa dikembalikan di Tugas → Model AI.`).catch(() => undefined);
         });
     }, 60_000);
+    // Prioritas model FreeLLM: Pintar dulu (bawaan) / Seimbang / Cepat / Stabil / Urutan saya.
+    app.get('/api/kantor/freellm/prioritas', requireToken, async (_req, res) => {
+        res.json({ ok: true, prioritas: freellm.prioritas(), siap: freellm.siap(), otak: otak().nyala, model: await freellm.daftarModel().catch(() => []), pakai: freellm.pemakaian() });
+    });
+    app.post('/api/kantor/freellm/prioritas', requireToken, (req, res) => {
+        try {
+            const lama = freellm.prioritas();
+            const p = freellm.aturPrioritas({ mode: req.body?.mode, urutan: req.body?.urutan, tanpaLatih: req.body?.tanpaLatih });
+            const ubahHermes = otak().nyala && (lama.mode === 'urutan' || p.mode === 'urutan') && JSON.stringify(lama.mode === 'urutan' ? lama.urutan : []) !== JSON.stringify(p.mode === 'urutan' ? p.urutan : []);
+            if (ubahHermes && !otakSibuk) {
+                const f = path.join(d.dataDir, 'atur-otak-freellm.sh');
+                try { fs.writeFileSync(f, ATUR_OTAK_FREELLM); otakSibuk = true; execFile('bash', [f, 'nyala'], { timeout: 120_000, env: { ...process.env, HERMES_HOME: d.hermesHome, FREELLM_KUNCI_FILE: freellm.fileKunci(), FREELLM_PORT: String(freellm.port), FREELLM_URUTAN: urutanHermes() } }, (err, stdout) => { otakSibuk = false; if (err) console.warn('[FreeLLM] urutan Hermes gagal:', String(stdout || err.message).slice(-200)); }); } catch { otakSibuk = false; }
+            }
+            d.papan.catat({ ai: d.idHr, nama: '', judul: `Prioritas model AI diubah: ${({ pintar: 'Pintar dulu', seimbang: 'Seimbang', cepat: 'Cepat dulu', stabil: 'Paling stabil', urutan: `Urutan Bapak (${p.urutan.slice(0, 3).join(' → ')}${p.urutan.length > 3 ? ' …' : ''})` } as any)[p.mode]}`, sumber: 'sistem', status: 'selesai' });
+            res.json({ ok: true, prioritas: p });
+        } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
+    });
     app.get('/api/kantor/freellm', requireToken, async (_req, res) => { res.json({ ok: true, terpasang: freellm.terpasang(), port: freellm.port, ...(await freellm.cek().catch(() => freellm.status)) }); });
     const tim = () => d.roster().filter((a) => a.id !== 'sistem');
     const bagi = () => { try { router.aturAwal(tim().map((a) => a.id)); } catch (e: any) { console.warn('[Model] bagi awal:', e?.message || e); } };
