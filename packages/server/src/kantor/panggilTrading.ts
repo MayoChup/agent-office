@@ -37,8 +37,14 @@ export class PanggilTrading {
         if (x.batasRun != null) this.st.batasRun = Math.max(0, Math.min(20_000, Math.round(Number(x.batasRun) || 0)));
         this.simpan(); return this.status();
     }
+    /** Daftar emiten IDX yang datanya tersimpan + kalender earnings AS. */
+    daftar(): { idx: Array<{ kode: string; at: number }>; us: { at: number; data: any } | null } {
+        const idx = fs.readdirSync(this.dir).filter((f) => /^idx-[A-Z]+\.json$/.test(f)).map((f) => ({ kode: f.slice(4, -5), at: fs.statSync(path.join(this.dir, f)).mtimeMs })).sort((a, b) => a.kode.localeCompare(b.kode));
+        let us = null; try { us = JSON.parse(fs.readFileSync(path.join(this.dir, 'us-earnings.json'), 'utf8')); } catch { /* */ }
+        return { idx, us };
+    }
     /** Data tersimpan satu emiten IDX (mentah dari Panggil) — untuk AI & halaman saham. */
-    idx(kode: string): { at: number; keuangan?: any; kepemilikan?: any } | null { try { return JSON.parse(fs.readFileSync(path.join(this.dir, `idx-${kode.toUpperCase()}.json`), 'utf8')); } catch { return null; } }
+    idx(kode: string): { at: number; keuangan?: any; kepemilikan?: any } | null { if (!/^[A-Za-z]{3,6}$/.test(kode)) return null; try { return JSON.parse(fs.readFileSync(path.join(this.dir, `idx-${kode.toUpperCase()}.json`), 'utf8')); } catch { return null; } }
     async tarik(oleh: 'jadwal' | 'manual'): Promise<StatusTarik['terakhir']> {
         if (this.berjalan) throw new Error('Tarikan sedang berjalan.');
         if (!this.p.ada()) throw new Error('Kunci Panggil belum diisi.');

@@ -226,29 +226,6 @@ function Challenge({ x, kabar, muat, keTulis }: { x: Data; kabar: (m: string) =>
     );
 }
 
-/** Tarikan data trading mingguan (IDX80 gratis + kalender earnings AS) dengan batas biaya per tarikan. */
-function DataTrading({ kabar }: { kabar: (m: string) => void }) {
-    const d = useApi<{ aktif: boolean; batasRun: number; berjalan: boolean; berikut: number; idx: number; us: boolean; terakhir?: { at: number; ok: number; gagal: number; biaya: number; catatan: string } }>('/api/kantor/x/trading', 15_000);
-    const [batas, setBatas] = useState('');
-    if (!d.data) return null;
-    const t = d.data; const w = (ms: number) => new Date(ms).toLocaleString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
-    const kirim = async (url: string, body: any, m: string) => { try { await apiPost(url, body); kabar(m); d.reload(); } catch (e: any) { kabar(String(e.message || e)); } };
-    return (<>
-        <h4 className="xc-sub">Data trading mingguan</h4>
-        <p className="sb-note">Tiap Minggu 08.00 WIB kantor menarik keuangan & kepemilikan lokal/asing IDX80 (gratis, Oyenza Trade) dan kalender laporan keuangan saham AS (endpoint murah). Hasilnya disimpan untuk Dito & AI lain di Berkas → Dari AI/Dito/Data Panggil. Endpoint gratis tidak memotong batas.</p>
-        <div className="kn-stat">
-            <div><small>Tarikan berikutnya</small><b>{t.aktif ? w(t.berikut) : 'dimatikan'}</b><span>{t.berjalan ? 'sedang menarik…' : `batas ${rp(t.batasRun)} per tarikan`}</span></div>
-            <div><small>Tarikan terakhir</small><b>{t.terakhir ? `${t.terakhir.ok} berhasil` : '–'}</b><span>{t.terakhir ? `${w(t.terakhir.at)} · biaya ${rp(t.terakhir.biaya)}${t.terakhir.gagal ? ` · ${t.terakhir.gagal} gagal` : ''}` : 'belum pernah'}</span></div>
-            <div><small>Tersimpan</small><b>{t.idx} emiten IDX</b><span>{t.us ? 'kalender earnings AS ada' : 'kalender AS belum ada'}</span></div>
-        </div>
-        {t.terakhir?.catatan && <div className="fin-alert">{t.terakhir.catatan}</div>}
-        <div className="xc-baris"><label>Batas per tarikan (Rp)<input className="input" inputMode="numeric" placeholder={String(t.batasRun)} value={batas} onChange={(e) => setBatas(e.target.value)} /></label>
-            <button className="btn" disabled={!batas.trim()} onClick={() => { void kirim('/api/kantor/x/trading', { batasRun: Number(batas.replace(/\D/g, '')) }, 'Batas tarikan disimpan.'); setBatas(''); }}>Simpan</button>
-            <button className="btn" onClick={() => void kirim('/api/kantor/x/trading', { aktif: !t.aktif }, t.aktif ? 'Tarikan mingguan dimatikan.' : 'Tarikan mingguan dinyalakan.')}>{t.aktif ? 'Matikan' : 'Nyalakan'}</button>
-            <button className="btn primary" disabled={t.berjalan} onClick={() => void kirim('/api/kantor/x/trading/tarik', {}, 'Mulai menarik — sekitar 3 menit, hasilnya dikabari.')}>{t.berjalan ? 'Menarik…' : 'Tarik sekarang'}</button></div>
-    </>);
-}
-
 function AturPanggil({ x, kabar, muat }: { x: Data; kabar: (m: string) => void; muat: () => void }) {
     const p = x.panggil;
     const [kunci, setKunci] = useState(''); const [batas, setBatas] = useState(String(p.batasHari)); const [maks, setMaks] = useState(String(p.maksPanggil));
@@ -269,7 +246,7 @@ function AturPanggil({ x, kabar, muat }: { x: Data; kabar: (m: string) => void; 
             </div>
             <div className="xc-baris"><label>Batas harian (Rp)<input className="input" inputMode="numeric" value={batas} onChange={(e) => setBatas(e.target.value)} /></label><label>Batas per panggilan (Rp)<input className="input" inputMode="numeric" value={maks} onChange={(e) => setMaks(e.target.value)} /></label>
                 <button className="btn" onClick={async () => { try { await apiPost('/api/kantor/x/batas', { batasHari: Number(batas.replace(/\D/g, '')), maksPanggil: Number(maks.replace(/\D/g, '')) }); kabar('Batas disimpan.'); muat(); } catch (e: any) { kabar(String(e.message || e)); } }}>Simpan batas</button></div>
-            {p.ada && <DataTrading kabar={kabar} />}
+            {p.ada && <p className="sb-note">Kunci ini juga dipakai bagian Trading → Data Panggil (data saham mingguan).</p>}
             <h4 className="xc-sub">Riwayat panggilan</h4>
             <div className="vd-tabel-wrap"><table className="kn-tabel"><thead><tr><th>Waktu</th><th>Keperluan</th><th className="r">Biaya</th><th>Hasil</th></tr></thead><tbody>
                 {p.log.map((l, i) => <tr key={i}><td>{new Date(l.at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })}</td><td>{l.ket}</td><td className="r mono">{rp(l.biaya)}</td><td className={l.ok ? 'up' : 'down'}>{l.ok ? 'berhasil' : (l.galat || 'gagal')}</td></tr>)}

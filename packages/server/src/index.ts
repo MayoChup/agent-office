@@ -1395,9 +1395,12 @@ GambarAi.panggilAda = () => panggil.ada();
 hermesPlus.aturPanggil(panggil); // AI boleh minta data lewat Panggil, selalu dengan kartu persetujuan Bapak
 // Data trading mingguan dari Panggil (IDX80 gratis + kalender earnings AS murah), batas per tarikan Rp2.000.
 const panggilTrading = new PanggilTrading(config.dataDir, panggil, berkas.root, (t) => { void kabariTelegram(t).catch(() => undefined); });
-app.get('/api/kantor/x/trading', requireToken, (_req, res) => { res.json({ ok: true, ...panggilTrading.status() }); });
-app.post('/api/kantor/x/trading', requireToken, (req, res) => { res.json({ ok: true, ...panggilTrading.atur({ aktif: req.body?.aktif, batasRun: req.body?.batasRun }) }); });
-app.post('/api/kantor/x/trading/tarik', requireToken, (_req, res) => {
+// Fitur bagian Trading (memakai kunci Panggil yang sama).
+app.get('/api/kantor/trading/panggil', requireToken, (_req, res) => { res.json({ ok: true, ...panggilTrading.status(), kunci: panggil.ada() }); });
+app.post('/api/kantor/trading/panggil', requireToken, (req, res) => { res.json({ ok: true, ...panggilTrading.atur({ aktif: req.body?.aktif, batasRun: req.body?.batasRun }) }); });
+app.get('/api/kantor/trading/panggil/data', requireToken, (_req, res) => { res.json({ ok: true, ...panggilTrading.daftar() }); });
+app.get('/api/kantor/trading/panggil/idx/:kode', requireToken, (req, res) => { res.json({ ok: true, data: panggilTrading.idx(String(req.params.kode).replace(/\.JK$/i, '').slice(0, 6)) }); });
+app.post('/api/kantor/trading/panggil/tarik', requireToken, (_req, res) => {
     if (!panggil.ada()) { res.status(400).json({ ok: false, error: 'Isi kunci Panggil dulu.' }); return; }
     if (panggilTrading.status().berjalan) { res.status(400).json({ ok: false, error: 'Tarikan sedang berjalan.' }); return; }
     void panggilTrading.tarik('manual').catch((e) => console.warn('[Panggil trading]', e?.message || e));

@@ -24,6 +24,7 @@ import { TambahSaham } from './TambahSaham';
 import { PegangPosisi } from './PegangPosisi';
 import { TombolKartuSinyal } from './KartuSinyal';
 import { TombolVerdict } from './VerdictPanel';
+import { DataPanggilSaham } from './DataPanggil';
 import type { TradingData } from '../../kantor/api';
 
 import { Ikon } from '../../components/Ikon';
@@ -235,6 +236,7 @@ export function SahamDetail({ tanpaKembali, simbol, onBack, H = 20, q = 'h=20', 
                             {tab === 'fundamental' && <FundLengkap b={b} e={ek.data?.ekstra} />}
                             {tab === 'fundamental' && <Lipat id="tren" judul="Tren 5 tahun" ringkas="pendapatan, laba, ROE dari tahun ke tahun"><TrenFundamental key={`tf-${b.s}`} s={b.s} /></Lipat>}
                             {tab === 'fundamental' && <Lipat id="kas" judul="Arus kas perusahaan" ringkas="operasi, investasi, pendanaan, arus kas bebas"><ArusKasPerusahaan key={b.s} s={b.s} /></Lipat>}
+                            {tab === 'fundamental' && /\.JK$/i.test(b.s) && <Lipat id="panggil" judul="Keuangan & kepemilikan asing (Panggil)" ringkas="data mingguan Oyenza Trade"><DataPanggilSaham key={`dp-${b.s}`} kode={b.s.replace(/\.JK$/i, '')} /></Lipat>}
                             {tab === 'fundamental' && <Lipat id="ep" judul="Earnings Pulse" ringkas="reaksi harga di 8 laporan laba terakhir"><EarningsPulse key={`ep-${b.s}`} s={b.s} /></Lipat>}
                             {tab === 'fundamental' && <Lipat id="h2h" judul="Head to Head" ringkas="dibanding pesaing terdekat"><HeadToHead key={`h2h-${b.s}`} s={b.s} /></Lipat>}
                             {(tab === 'fundamental' || tab === 'teknikal' || tab === 'berita' || tab === 'whales') && <InsightFaktor key={`${b.s}-${tab}`} s={b.s} jenis={tab} />}
