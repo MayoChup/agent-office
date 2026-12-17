@@ -19,7 +19,7 @@ import { bacaPdf, namaMutasi } from './pdfBaca';
 /** Lampiran: berkas di Berkas (cloud pribadi) — rel = path relatif di Berkas. */
 export interface Lampiran { rel: string; nama: string; ukuran: number; jenis: 'gambar' | 'berkas' }
 /** Kartu interaktif di chat (usulan skill/ingatan, jadwal, target, delegasi, perubahan berkas). */
-export interface Kartu { jenis: 'skill' | 'ingat' | 'jadwal' | 'target' | 'delegasi' | 'berkas' | 'info'; status?: 'menunggu' | 'disetujui' | 'ditolak' | 'selesai' | 'dipulihkan'; data: any }
+export interface Kartu { jenis: 'skill' | 'ingat' | 'jadwal' | 'target' | 'delegasi' | 'berkas' | 'panggil' | 'info'; status?: 'menunggu' | 'disetujui' | 'ditolak' | 'selesai' | 'dipulihkan' | 'proses' | 'gagal'; data: any }
 export interface Pesan { id: string; dari: string; nama: string; teks: string; at: number; status?: 'gagal'; berat?: boolean; lampiran?: Lampiran[]; sesi?: boolean; detik?: number; otak?: string; kartu?: Kartu; tok?: number; usd?: number; terjadwal?: string }
 /** Balasan yang sedang dikerjakan (ditampilkan langsung di chat: waktu berjalan, aktivitas, teks sementara). */
 export interface Live { ai: string; nama: string; mulai: number; teks: string; aktivitas: string[]; log: string[]; otak: string; proses?: ChildProcess; henti?: boolean; alih?: boolean }

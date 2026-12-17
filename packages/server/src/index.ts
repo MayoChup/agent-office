@@ -1391,6 +1391,7 @@ const kabariTelegram = kabarDari(); // nama lama dipertahankan: sekarang masuk c
 // ── Panggil (panggil.net) + Radar X & Copywriting ──
 const panggil = new Panggil(config.dataDir);
 GambarAi.panggilAda = () => panggil.ada();
+hermesPlus.aturPanggil(panggil); // AI boleh minta data lewat Panggil, selalu dengan kartu persetujuan Bapak
 GambarAi.panggilGambar = (o) => gambarPanggil(panggil, o);
 const aiAdaId = (id: string) => roster().some((a) => a.id === id);
 const radarX = new RadarX(config.dataDir, {

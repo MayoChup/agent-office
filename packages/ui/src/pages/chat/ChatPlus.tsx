@@ -92,7 +92,7 @@ export function TombolMic({ onTeks, nonaktif }: { onTeks: (t: string, akhir: boo
 }
 
 /* ── Kartu interaktif di chat ── */
-export interface KartuP { jenis: 'skill' | 'ingat' | 'jadwal' | 'target' | 'delegasi' | 'berkas' | 'info'; status?: string; data: any }
+export interface KartuP { jenis: 'skill' | 'ingat' | 'jadwal' | 'target' | 'delegasi' | 'berkas' | 'panggil' | 'info'; status?: string; data: any }
 export function KartuChat({ thread, id, k, teks, at, muat }: { thread: string; id: string; k: KartuP; teks: string; at: number; muat: () => void }) {
     const [sibuk, setSibuk] = useState(false); const [err, setErr] = useState('');
     const [buka, setBuka] = useState(false);
@@ -143,6 +143,20 @@ export function KartuChat({ thread, id, k, teks, at, muat }: { thread: string; i
         {(d.file || []).length > 4 && <button type="button" className="hp-k-lipat" onClick={() => setBuka(!buka)}>{buka ? '▾ Ringkas' : `▸ ${d.total - 4} file lagi`}</button>}
         {menunggu ? <div className="hp-k-aksi"><small>Versi sebelumnya dicadangkan 30 hari.</small><button className="btn small" disabled={sibuk} onClick={async () => { if (await konfirmasi(`Kembalikan ${d.total} file ke kondisi sebelum ${d.nama} bekerja? Kondisi sekarang tetap dicadangkan.`)) void aksi('pulihkan'); }}>↩ Kembalikan</button></div> : <div className="hp-k-st">↩ Sudah dikembalikan</div>}
     </>;
+    else if (k.jenis === 'panggil') {
+        const rp = (n: number) => `Rp${Math.round(n).toLocaleString('id-ID')}`;
+        const JENIS: Record<string, string> = { idx_quote: 'Harga saham IDX', idx_profile: 'Profil emiten IDX', idx_financials: 'Laporan keuangan IDX', idx_peers: 'Pembanding emiten IDX', idx_ownership: 'Kepemilikan saham IDX', idx_shareholders: 'Pemegang saham IDX', idx_conglomerates: 'Konglomerasi IDX', news_search: 'Cari berita', web_search: 'Cari web', shopping_search: 'Cari harga produk', shopee_search: 'Cari di Shopee', get: 'Data lain' };
+        isi = <>
+            <div className="hp-k-judul"><Ikon e="🔌" /> <b>{d.nama} minta izin memakai Panggil</b></div>
+            <p className="hp-k-teks"><span className="hp-tag">{JENIS[d.jenis] || d.jenis}</span> {d.q}</p>
+            <small className="hp-k-kecil">{d.perkiraan != null ? `Perkiraan biaya ${rp(d.perkiraan)}` : 'Biaya pasti diketahui saat dijalankan'}{` · maksimal ${rp(d.batas || 0)} (batas per panggilan)`}{d.endpoint ? ` · ${d.endpoint}` : ''}</small>
+            {menunggu ? <div className="hp-k-aksi"><button className="btn small" disabled={sibuk} onClick={() => void aksi('tolak')}>Tolak</button><button className="btn small primary" disabled={sibuk} onClick={() => void aksi('setujui')}>Setujui & ambil data</button></div>
+                : k.status === 'proses' ? <div className="hp-k-st">Mengambil data…</div>
+                : k.status === 'selesai' ? <div className="hp-k-st">✓ Selesai · {rp(d.biaya || 0)} · tersimpan di {d.file}</div>
+                : k.status === 'gagal' ? <div className="hp-k-st hp-gagal">Gagal: {d.galat}</div>
+                : <div className="hp-k-st">Ditolak</div>}
+        </>;
+    }
     else isi = <p className="hp-k-teks">{teks}</p>;
     return (
         <div className={`hp-kartu ${k.jenis} ${k.status || ''}`} role="group" aria-label={teks}>

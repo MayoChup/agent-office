@@ -94,7 +94,7 @@ export class Panggil {
                 const teks = (r?.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('\n');
                 let data = r?.structuredContent ?? null;
                 if (data == null) { try { data = JSON.parse(teks); } catch { const m = teks.match(/[[{][\s\S]*[\]}]/); try { data = m ? JSON.parse(m[0]) : null; } catch { data = null; } } }
-                if (r?.isError) throw new Error(`Panggil (${nama}): ${teks.replace(/\s+/g, ' ').slice(0, 240) || 'galat'}`);
+                if (r?.isError) { const g: any = new Error(`Panggil (${nama}): ${String(data?.message || teks).replace(/\s+/g, ' ').slice(0, 240) || 'galat'}`); g.data = data; throw g; }
                 return { data, teks };
             } catch (e: any) { if (String(e?.message) === 'SESI_HABIS' && coba === 0) continue; throw e; }
         }
@@ -116,8 +116,50 @@ export class Panggil {
         this.st.rute[kebutuhan] = { ...pilih, at: Date.now() }; this.simpan();
         return pilih;
     }
+    /** Cek tarif tanpa membayar (panggil_route gratis): nama endpoint teratas + perkiraan Rupiah bila tercantum. */
+    async perkiraan(q: string): Promise<{ nama: string; idr: number | null }> {
+        const r = await this.alat('panggil_route', { q });
+        const c = kumpulkanCalon(r.data)[0];
+        return { nama: c?.nama || c?.id || '', idr: cariAngka(r.data, /(price|harga|tarif|idr|cost|charge)/i) };
+    }
+    batasPanggil() { this.gulir(); return Math.min(this.st.maksPanggil, this.sisaHari()); }
     lupakanRute(kebutuhan: string) { delete this.st.rute[kebutuhan]; this.simpan(); }
 
+    /**
+     * Jalankan satu alat Panggil (mis. panggil_idx_financials) dengan batas biaya: kutipan ≤ batas langsung dieksekusi,
+     * hasil tertunda ditunggu. Kutipan di atas batas → galat dengan .perkiraan (Rupiah) supaya bisa dimintakan persetujuan.
+     */
+    async jalankan(nama: string, args: any, label: string, batas: number): Promise<HasilPanggil> {
+        this.gulir();
+        const maks = Math.min(batas, this.st.maksPanggil, this.sisaHari());
+        if (maks <= 0 && batas > 0) throw new Error(`Batas belanja Panggil hari ini (Rp${this.st.batasHari.toLocaleString('id-ID')}) sudah habis.`);
+        let biaya = 0;
+        const lebih = (kutip: number) => { const g: any = new Error(`Perkiraan biaya Rp${kutip.toLocaleString('id-ID')} melebihi batas otomatis Rp${maks.toLocaleString('id-ID')}.`); g.perkiraan = kutip; return g; };
+        try {
+            let r: { data: any; teks: string };
+            try { r = await this.alat(nama, { ...args, maxChargeIdr: maks }); }
+            catch (e: any) { const d = e?.data || {}; if (/budget_exceeded/i.test(String(d.state || d.error || ''))) throw lebih(rupiah(d.minTotalIdr ?? d.maxTotalIdr ?? d.minimumHoldIdr) || maks + 1); throw e; }
+            for (let langkah = 0; langkah < 15; langkah++) {
+                const d = r.data || {}; const st = String(d.status || d.state || '').toLowerCase();
+                biaya = Math.max(biaya, rupiah(d.chargedIdr ?? d.charged_idr) || 0);
+                if (st === 'budget_exceeded') throw lebih(rupiah(d.minTotalIdr ?? d.maxTotalIdr) || maks + 1);
+                if (d.quoteId && (st === 'awaiting_confirmation' || st === 'quoted' || st === 'quote' || !st)) {
+                    const kutip = rupiah(d.quotedIdr ?? d.maxTotalIdr ?? d.maxChargeIdr ?? d.quote?.totalIdr ?? d.estimatedIdr ?? d.minTotalIdr) || 0;
+                    if (kutip > maks) throw lebih(kutip);
+                    r = await this.alat('panggil_execute', { quoteId: d.quoteId }); continue;
+                }
+                if ((st === 'pending' || st === 'running') && d.idempotencyKey) { await new Promise((ok) => setTimeout(ok, 4000)); r = await this.alat('panggil_result', { idempotencyKey: d.idempotencyKey, detail: 'full' }); continue; }
+                if (st === 'needs_details' || st === 'choose_option') throw new Error(`Panggil butuh keterangan tambahan: ${String(d.question || d.message || JSON.stringify(d.missing || d.options || '')).slice(0, 240)}`);
+                if (d.approval && d.approval !== 'none' && (d.approvalUrl || d.approval === 'form')) throw new Error('Panggil meminta persetujuan manual di situsnya untuk permintaan ini.');
+                break;
+            }
+            this.catat({ alat: nama.replace(/^panggil_/, ''), ket: label, biaya, ok: true });
+            return { data: r.data, biaya, teks: r.teks };
+        } catch (e: any) {
+            if (!e?.perkiraan) this.catat({ alat: nama.replace(/^panggil_/, ''), ket: label, biaya, ok: false, galat: String(e?.message || e).slice(0, 240) });
+            throw e;
+        }
+    }
     /** Minta data berbayar dengan batas biaya; kutipan yang perlu konfirmasi dijalankan otomatis bila di bawah batas; hasil tertunda ditunggu. */
     async get(kebutuhan: string, x: { q: string; id?: string; input?: any; label: string }): Promise<HasilPanggil> {
         this.gulir();
@@ -129,9 +171,9 @@ export class Panggil {
             this.st.mentah[kebutuhan] = r.data ?? r.teks.slice(0, 6000);
             for (let langkah = 0; langkah < 12; langkah++) {
                 const d = r.data || {}; const st = String(d.status || d.state || '').toLowerCase();
-                biaya += Number(d.chargedIdr ?? d.charged_idr ?? 0) || 0;
+                biaya = Math.max(biaya, rupiah(d.chargedIdr ?? d.charged_idr) || 0);
                 if (st === 'awaiting_confirmation' || d.quoteId) {
-                    const kutip = Number(d.quotedIdr ?? d.maxChargeIdr ?? d.quote?.totalIdr ?? d.estimatedIdr ?? 0) || 0;
+                    const kutip = rupiah(d.quotedIdr ?? d.maxTotalIdr ?? d.maxChargeIdr ?? d.quote?.totalIdr ?? d.estimatedIdr ?? d.minTotalIdr) || 0;
                     if (kutip > maks) throw new Error(`Perkiraan biaya Rp${kutip.toLocaleString('id-ID')} melebihi batas Rp${maks.toLocaleString('id-ID')}.`);
                     if (!d.quoteId) break;
                     r = await this.alat('panggil_execute', { quoteId: d.quoteId }); this.st.mentah[kebutuhan] = r.data ?? r.teks.slice(0, 6000); continue;
@@ -226,4 +268,13 @@ export function isiMasukan(skema: any, nilai: { query?: string; limit?: number; 
     pasang(/^(aspect_?ratio|ratio|size)$/i, nilai.rasio);
     if (!kol.length) { if (nilai.query) out.query = nilai.query; if (nilai.limit) out.limit = nilai.limit; if (nilai.username) out.username = nilai.username; if (nilai.prompt) out.prompt = nilai.prompt; }
     return out;
+}
+
+/** "Rp55,27" / "Rp1.234,5" / 55.27 → angka Rupiah. */
+export function rupiah(v: any): number {
+    if (typeof v === 'number') return v;
+    if (typeof v !== 'string') return 0;
+    const t = v.replace(/[^0-9.,-]/g, '');
+    const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : /^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : t);
+    return Number.isFinite(n) ? n : 0;
 }

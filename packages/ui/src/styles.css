@@ -5232,3 +5232,4 @@ body.no-office #phaser-container { visibility: hidden; }
 .pm-pakai li span { overflow-wrap: anywhere; } .pm-pakai li small { color: var(--faint); grid-row: 2; }
 .pm-pakai li i { grid-column: 1 / -1; height: 4px; border-radius: 3px; background: var(--accent); opacity: 0.6; }
 .pm-pakai li b { grid-row: 1; grid-column: 2; font-weight: 500; } .pm-pakai em { color: var(--down); font-style: normal; }
+.hp-gagal { color: var(--down); }

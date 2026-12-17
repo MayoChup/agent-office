@@ -19,6 +19,7 @@ import type { Percakapan, SelesaiJalan, Pesan } from './percakapan';
 import { TANDA_SESI } from './percakapan';
 import type { ProfilAi } from './profilAi';
 import type { ModelRouter } from './model';
+import type { Panggil } from './panggil';
 import { extractJson } from './freeLlm';
 import { hariDari, jamDari, ringkasHari } from './perintahJadwal';
 import { poppler } from './pdfBaca';
@@ -458,6 +459,32 @@ export function pasangHermesPlus(d: DepsPlus) {
     const simpanJ = () => tulisJson(fJadwal, { list: st.jadwal.map(({ jalan: _x, ...j }) => j) });
     const simpanT = () => tulisJson(fTarget, { list: st.target.map(({ jalan: _x, ...t }) => t) });
     const namaAi = (id: string) => d.roster().find((a) => a.id === id)?.nama || id;
+    let panggil: Panggil | null = null;
+    /** Alat pintas Panggil yang boleh diminta AI (sisanya lewat panggil_get). */
+    const PINTAS = ['idx_quote', 'idx_profile', 'idx_financials', 'idx_peers', 'idx_ownership', 'idx_shareholders', 'idx_conglomerates', 'news_search', 'web_search', 'shopping_search', 'shopee_search'];
+    const fmtRp = (n: number) => `Rp${Math.round(n).toLocaleString('id-ID')}`;
+    /** AI minta data lewat Panggil → kartu konfirmasi (tarif dicek gratis dulu). Tidak ada yang dibayar sebelum Bapak menyetujui. */
+    const mintaPanggil = (thread: string, ai: string, jenis0: string, q: string) => {
+        if (!panggil?.ada()) { P.info(thread, `⚠️ ${namaAi(ai)} ingin memakai Panggil, tapi kunci Panggil belum diisi (Konten → X & Copywriting → Panggil).`); return; }
+        const jenis = PINTAS.includes(jenis0.toLowerCase().replace(/^panggil_/, '')) ? jenis0.toLowerCase().replace(/^panggil_/, '') : 'get';
+        const k = P.kartu(thread, { jenis: 'panggil', status: 'menunggu', data: { ai, nama: namaAi(ai), jenis, q: q.slice(0, 400), perkiraan: null, endpoint: '', batas: panggil.batasPanggil() } }, `${namaAi(ai)} minta izin memakai Panggil: ${q.slice(0, 80)}`);
+        // Tarif hanya dicek untuk permintaan umum; alat pintas (IDX, berita, web) punya tarif sendiri — biaya pasti terlihat setelah jalan, tetap dibatasi.
+        if (jenis === 'get') panggil.perkiraan(q).then((x) => P.ubahPesan(thread, k.id, (p) => { p.kartu!.data.perkiraan = x.idr; p.kartu!.data.endpoint = x.nama; })).catch(() => undefined);
+    };
+    const jalankanPanggil = async (thread: string, pid: string) => {
+        const p = P.cariPesan(thread, pid); const dt = p?.kartu?.data; if (!p || !dt || !panggil) return;
+        const label = `${namaAi(dt.ai)} (disetujui ${ownerName}): ${String(dt.q).slice(0, 80)}`;
+        try {
+            const r = dt.jenis === 'get' ? await panggil.get('ai-umum', { q: dt.q, label }) : await panggil.jalankan(`panggil_${dt.jenis}`, { q: dt.q }, label, panggil.batasPanggil());
+            const isi = JSON.stringify(r.data ?? r.teks);
+            const rel = `Dari AI/${namaAi(dt.ai)}/panggil/${new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 16).replace(/[:T]/g, '-')}-${dt.jenis}.json`;
+            try { const abs = path.join(d.berkasRoot, rel); fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, JSON.stringify(r.data ?? r.teks, null, 1)); } catch { /* */ }
+            P.ubahPesan(thread, pid, (x) => { x.kartu!.status = 'selesai'; Object.assign(x.kartu!.data, { biaya: r.biaya, file: rel }); });
+            void P.balas(thread, dt.ai, { instruksi: `Data dari Panggil untuk "${dt.q}" sudah diambil (disetujui ${ownerName}, biaya ${fmtRp(r.biaya)}). Data lengkap tersimpan di Berkas: ${rel}\nDATA:\n${isi.slice(0, 14000)}${isi.length > 14000 ? '\n… (terpotong, buka file di atas untuk sisanya)' : ''}\nLanjutkan jawaban permintaan ${ownerName} sebelumnya memakai data ini. Sebut sumbernya (Panggil) dan kutip angka persis.` });
+        } catch (e: any) {
+            P.ubahPesan(thread, pid, (x) => { x.kartu!.status = 'gagal'; x.kartu!.data.galat = String(e?.message || e).slice(0, 300); if (e?.perkiraan) x.kartu!.data.perkiraan = e.perkiraan; });
+        }
+    };
     const aiAda = (id: string) => d.roster().some((a) => a.id === id);
     /** AI pemilik thread (grup → Joni / anggota pertama). */
     const aiThread = (thread: string) => aiAda(thread) ? thread : sesi.aiPerangkum(thread) || 'default';
@@ -547,6 +574,7 @@ export function pasangHermesPlus(d: DepsPlus) {
             t.length ? `TARGET AKTIF yang kamu pegang (dorong bila relevan, jangan dibahas kalau tidak nyambung):\n${t.map((x) => `- ${x.judul}${x.ukuran ? ` (ukuran: ${x.ukuran})` : ''}${x.persen != null ? ` · progres ${x.persen}%` : ''}${x.tenggat ? ` · tenggat ${x.tenggat}` : ''}`).join('\n')}` : '',
             sesi.untukPrompt(ai, thread, teks)
         ];
+        if (panggil?.ada()) out.push(`Kalau kamu butuh data yang tidak kamu punya — saham IDX (harga, profil, laporan keuangan, peers, kepemilikan/pemegang saham, konglomerasi), berita, pencarian web, harga produk, atau data publik media sosial — minta lewat Panggil dengan menulis satu baris: [[panggil: <jenis> | <data yang dibutuhkan, spesifik>]]. Jenis: ${PINTAS.join(', ')}, atau get (lainnya). Kantor akan meminta izin & biaya ke ${ownerName} dulu; setelah disetujui datanya dikirim ke kamu. Jangan mengarang data sambil menunggu — bilang saja kamu sudah minta izin.`);
         const tl = teks.toLowerCase();
         if (/\b(tiap|setiap|jadwal\w*|rutin|nanti|besok|lusa|ingatkan|pengingat|reminder|pukul|jam \d)/.test(tl)) out.push(`Kalau ${ownerName} memintamu mengerjakan sesuatu secara RUTIN/TERJADWAL atau pada waktu tertentu, tulis satu baris persis: [[jadwal: <kapan, mis. tiap Senin jam 07.00 / besok jam 9 / tiap 3 jam> | <tugas lengkap yang harus dikerjakan saat itu>]] — kantor yang menjalankannya dan hasilnya masuk chat ini. Jangan membuat cron sendiri.`);
         if (/\b(target|goal|sasaran|capai|tercapai|kejar)\b/.test(tl)) out.push(`Kalau ${ownerName} menetapkan target jangka panjang untukmu, tulis satu baris: [[target: <judul> | <ukuran berhasil> | <tenggat YYYY-MM-DD atau kosong>]] — kamu akan diminta melapor progres berkala.`);
@@ -554,12 +582,14 @@ export function pasangHermesPlus(d: DepsPlus) {
         return out.filter(Boolean).join('\n');
     };
     P.olahPenanda = (thread, ai, out) => {
-        if (!/\[\[\s*(jadwal|target|ingat)\s*:/i.test(out)) return null;
+        if (!/\[\[\s*(jadwal|target|ingat|panggil)\s*:/i.test(out)) return null;
         const nanti: Array<() => void> = [];
-        const teks = out.replace(/\[\[\s*(jadwal|target|ingat)\s*:\s*([^\]]+?)\s*\]\]/gi, (_m, jenis: string, isi: string) => {
+        let nPanggil = 0;
+        const teks = out.replace(/\[\[\s*(jadwal|target|ingat|panggil)\s*:\s*([^\]]+?)\s*\]\]/gi, (_m, jenis: string, isi: string) => {
             const bag = isi.split('|').map((x) => x.trim());
             nanti.push(() => { try {
-                if (/jadwal/i.test(jenis)) {
+                if (/panggil/i.test(jenis)) { if (nPanggil++ < 3) { const j = bag.length > 1 ? bag[0] : 'get'; mintaPanggil(thread, ai, j, (bag.length > 1 ? bag.slice(1).join(' | ') : bag[0]) || ''); } }
+                else if (/jadwal/i.test(jenis)) {
                     const j = buatJadwal(ai, threadHasil(thread, ai), bag[0], bag.slice(1).join(' | ') || undefined);
                     P.kartu(thread, { jenis: 'jadwal', status: 'disetujui', data: { id: j.id, ai, nama: namaAi(ai), tugas: j.tugas, aturan: ringkasAturan(j.aturan), berikut: j.berikut } }, `Jadwal dibuat: ${j.tugas.slice(0, 80)}`);
                 } else if (/target/i.test(jenis)) {
@@ -681,6 +711,11 @@ export function pasangHermesPlus(d: DepsPlus) {
                 else if (aksi === 'batal') { t.status = 'batal'; simpanT(); tutup('selesai', { hasil: 'batal' }); }
                 else if (aksi === 'lanjut') tutup('selesai', { hasil: 'lanjut' });
                 else throw new Error('Aksi tidak dikenal.');
+            } else if (k.jenis === 'panggil') {
+                if (k.status !== 'menunggu') throw new Error('Permintaan ini sudah diputuskan.');
+                if (aksi === 'tolak') { tutup('ditolak'); P.info(thread, `${ownerName} menolak pemakaian Panggil — ${k.data.nama} lanjut tanpa data itu.`); }
+                else if (aksi === 'setujui') { tutup('proses'); void jalankanPanggil(thread, pid); }
+                else throw new Error('Aksi tidak dikenal.');
             } else if (k.jenis === 'jadwal') {
                 const j = st.jadwal.find((x) => x.id === k.data.id); if (!j) throw new Error('Jadwal tidak ditemukan.');
                 if (aksi === 'batal') { j.aktif = false; simpanJ(); tutup('ditolak'); }
@@ -740,5 +775,5 @@ export function pasangHermesPlus(d: DepsPlus) {
             const r = d.router(); res.json({ ok: true, ...(await suaraKeTeks(buf, String(req.query.mime || req.headers['content-type'] || 'audio/webm'), (k) => r?.kunci(k) || process.env[k] || '')) });
         } catch (e) { salah(res, e); }
     });
-    return { ingatan, sesi, kurasi, cadangan, st };
+    return { ingatan, sesi, kurasi, cadangan, st, aturPanggil: (p: Panggil) => { panggil = p; } };
 }
