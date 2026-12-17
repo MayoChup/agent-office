@@ -161,9 +161,9 @@ export class Panggil {
         }
     }
     /** Minta data berbayar dengan batas biaya; kutipan yang perlu konfirmasi dijalankan otomatis bila di bawah batas; hasil tertunda ditunggu. */
-    async get(kebutuhan: string, x: { q: string; id?: string; input?: any; label: string }): Promise<HasilPanggil> {
+    async get(kebutuhan: string, x: { q: string; id?: string; input?: any; label: string; batas?: number }): Promise<HasilPanggil> {
         this.gulir();
-        const maks = Math.min(this.st.maksPanggil, this.sisaHari());
+        const maks = Math.min(this.st.maksPanggil, this.sisaHari(), x.batas ?? Infinity);
         if (maks < 1) throw new Error(`Batas belanja Panggil hari ini (Rp${this.st.batasHari.toLocaleString('id-ID')}) sudah habis. Naikkan di pengaturan Panggil kalau perlu.`);
         let biaya = 0;
         try {
