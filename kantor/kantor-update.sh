@@ -3,7 +3,9 @@
 #  Update otomatis Kantor Virtual dari GitHub.
 #
 #  Dijalankan oleh timer setiap beberapa menit. Cara kerjanya:
-#  1. Cek rilis "kantor-latest" di GitHub (repo publik, tanpa token).
+#  1. Cek rilis "kantor-latest" di GitHub. Repo publik: tanpa token. Repo private: token baca-saja
+#     ($DIR/.gh-token, diisi Pak Rico di aplikasi) + nama repo ($DIR/.repo) — keduanya ditulis kantor
+#     hanya setelah "Cek akses" berhasil. Token tidak pernah dicetak ke log.
 #  2. Kalau ada versi baru: unduh, simpan cadangan versi lama, pasang.
 #  3. Restart service, lalu cek apakah kantor hidup.
 #     Kalau gagal: otomatis kembali ke versi lama.
@@ -23,6 +25,16 @@ DIR="${KANTOR_DIR:-$HOME/kantor-virtual}"
 PORT="${PORT:-3000}"
 STATE="$DIR/.deployed"
 HERMES_ENV="${HERMES_HOME:-$HOME/.hermes}/.env"
+
+# Repo private (opsional).
+[ -s "$DIR/.repo" ] && REPO="$(tr -d ' \n\r' < "$DIR/.repo")"
+TOKEN=""; [ -s "$DIR/.gh-token" ] && TOKEN="$(tr -d ' \n\r' < "$DIR/.gh-token")"
+gh_curl() { if [ -n "$TOKEN" ]; then curl -H "Authorization: Bearer $TOKEN" -H 'X-GitHub-Api-Version: 2022-11-28' "$@"; else curl "$@"; fi; }
+# Unduh aset rilis: repo private wajib lewat API (Accept: octet-stream), repo publik lewat tautan biasa.
+unduh_aset() { # $1=id $2=url-biasa $3=tujuan $4=batas-detik
+  if [ -n "$TOKEN" ]; then gh_curl -fsSL -m "$4" -H 'Accept: application/octet-stream' "https://api.github.com/repos/${REPO}/releases/assets/$1" -o "$3"
+  else curl -fsSL -m "$4" "$2" -o "$3"; fi
+}
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 
@@ -44,8 +56,21 @@ notify() {
     --data-urlencode "chat_id=${chat}" --data-urlencode "text=$1" > /dev/null || true
 }
 
-json="$(curl -fsSL -m 30 -H 'Accept: application/vnd.github+json' \
-  "https://api.github.com/repos/${REPO}/releases/tags/${TAG}")" || { log "Tidak bisa cek GitHub, coba lagi nanti."; exit 0; }
+hdr="$(mktemp)"
+if ! json="$(gh_curl -fsSL -m 30 -D "$hdr" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${REPO}/releases/tags/${TAG}")"; then
+  rm -f "$hdr"
+  log "Tidak bisa cek GitHub (${REPO}), coba lagi nanti."
+  # Repo private: kabari sekali sehari kalau token salah/kedaluwarsa (kantor tetap jalan dengan versi sekarang).
+  if [ -n "$TOKEN" ] && [ "$(cat "$DIR/.gh-gagal" 2>/dev/null)" != "$(date +%F)" ]; then
+    date +%F > "$DIR/.gh-gagal"
+    notify "⚠️ Pembaruan otomatis tidak bisa mengambil versi baru dari repo private ${REPO}. Kemungkinan token GitHub salah atau kedaluwarsa — perbarui di Tugas → Model AI → Sumber pembaruan. Kantor tetap jalan dengan versi sekarang."
+  fi
+  exit 0
+fi
+rm -f "$DIR/.gh-gagal"
+# Simpan tanggal kedaluwarsa token (dari header GitHub) supaya kantor bisa mengingatkan sebelum habis.
+grep -i '^github-authentication-token-expiration:' "$hdr" | cut -d: -f2- | sed 's/^ *//' | tr -d '\r' > "$DIR/.gh-token-exp" 2>/dev/null || true
+rm -f "$hdr"
 
 read -r asset_id url commit < <(printf '%s' "$json" | python3 -c '
 import sys, json
@@ -55,16 +80,16 @@ print(a[0]["id"] if a else "", a[0]["browser_download_url"] if a else "", (d.get
 ' "$ASSET")
 
 # ── FreeLLMAPI (router AI gratis): paket terpisah, hanya diunduh kalau ukurannya berubah (versi baru). ──
-read -r fl_url fl_size < <(printf '%s' "$json" | python3 -c '
+read -r fl_url fl_size fl_id < <(printf '%s' "$json" | python3 -c '
 import sys, json
 d = json.load(sys.stdin)
 a = [x for x in d.get("assets", []) if x.get("name") == "freellm-linux-x64.tar.gz"]
-print(a[0]["browser_download_url"] if a else "", a[0]["size"] if a else "")
+print(a[0]["browser_download_url"] if a else "", a[0]["size"] if a else "", a[0]["id"] if a else "")
 ')
 if [ -n "${fl_url:-}" ] && [ "$(cat "$DIR/.freellm-size" 2>/dev/null)" != "$fl_size" ]; then
   log "Memasang FreeLLMAPI versi baru..."
   fl_tmp="$(mktemp -d)"
-  if curl -fsSL -m 600 "$fl_url" -o "$fl_tmp/fl.tgz" && tar xzf "$fl_tmp/fl.tgz" -C "$fl_tmp" && [ -f "$fl_tmp/freellm/server/dist/index.js" ]; then
+  if unduh_aset "$fl_id" "$fl_url" "$fl_tmp/fl.tgz" 600 && tar xzf "$fl_tmp/fl.tgz" -C "$fl_tmp" && [ -f "$fl_tmp/freellm/server/dist/index.js" ]; then
     rm -rf "$DIR/freellm.lama"; [ -d "$DIR/freellm" ] && mv "$DIR/freellm" "$DIR/freellm.lama"
     mv "$fl_tmp/freellm" "$DIR/freellm" && echo "$fl_size" > "$DIR/.freellm-size"
     rm -rf "$DIR/freellm.lama"
@@ -91,7 +116,7 @@ fi
 log "Memasang versi ${commit}. Mengunduh..."
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-curl -fsSL -m 300 "$url" -o "$tmp/paket.tgz"
+unduh_aset "$asset_id" "$url" "$tmp/paket.tgz" 300
 mkdir -p "$tmp/baru"
 tar xzf "$tmp/paket.tgz" -C "$tmp/baru"
 [ -f "$tmp/baru/kantor-server.js" ] || { log "Paket rusak, batal."; exit 1; }

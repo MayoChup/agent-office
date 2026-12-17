@@ -220,6 +220,7 @@ function ModelAi() {
             <OtakFreellm />
             <PrioritasModel />
             <OtakClaude />
+            <SumberPembaruan />
             <KunciGratis />
             <section className="pk-kotak">
                 <div className="pk-kh2"><b>Kuota model hari ini</b><small>Tugas teks (ringkasan, JSON, Reels) didahulukan ke FreeLLM supaya bebannya tersebar ke banyak penyedia gratis. Penuh → otomatis pindah ke opsi gratis lain.</small></div>
@@ -340,6 +341,42 @@ function OtakFreellm() {
                 <small>{f.data ? (f.data.jalan ? `FreeLLM jalan · ${f.data.model ?? '?'} model tersedia` : `FreeLLM: ${f.data.pesan}`) : 'Memeriksa FreeLLM…'}{nyala && o.data?.at ? ` · aktif sejak ${new Date(o.data.at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}` : ''}</small>
             </div>
             {pesan && <small className="of-pesan">{pesan}</small>}
+        </section>
+    );
+}
+
+/** Sumber pembaruan otomatis: repo GitHub (private butuh token baca-saja). Token hanya disimpan setelah uji akses berhasil. */
+function SumberPembaruan() {
+    const d = useApi<{ repo: string; private: boolean; kedaluwarsa: number | null; gagal: string | null; versi: string | null }>('/api/kantor/pembaruan', 0);
+    const [buka, setBuka] = useState(false); const [repo, setRepo] = useState(''); const [token, setToken] = useState('');
+    const [proses, setProses] = useState(false); const [pesan, setPesan] = useState<{ ok: boolean; t: string } | null>(null);
+    if (!d.data) return null;
+    const x = d.data;
+    const sisa = x.kedaluwarsa ? Math.ceil((x.kedaluwarsa - Date.now()) / 86400_000) : null;
+    const jalan = async (simpan: boolean) => {
+        setProses(true); setPesan(null);
+        try {
+            const r = await apiPost<{ versi: string; kedaluwarsa: string | null }>('/api/kantor/pembaruan/cek', { repo: repo.trim() || x.repo, token: token.trim(), simpan });
+            setPesan({ ok: true, t: simpan ? `Tersimpan. VPS sekarang mengambil pembaruan dari ${repo.trim() || x.repo}.` : `Akses berhasil: rilis terbaru ${r.versi} terbaca dan paketnya bisa diunduh${r.kedaluwarsa ? ` · token berlaku sampai ${r.kedaluwarsa.slice(0, 10)}` : ''}. Tekan Simpan untuk memakai.` });
+            if (simpan) { setToken(''); setBuka(false); d.reload(); }
+        } catch (e: any) { setPesan({ ok: false, t: String(e.message || e) }); } finally { setProses(false); }
+    };
+    return (
+        <section className="pk-kotak">
+            <div className="pk-kh2"><b>Sumber pembaruan (GitHub)</b><small>Dari repo inilah VPS mengambil versi baru tiap 3 menit. Repo private butuh token baca-saja milik Bapak.</small></div>
+            <div className="kn-stat">
+                <div><small>Repo</small><b className="mono">{x.repo}</b><span>{x.private ? 'private · pakai token' : 'publik · tanpa token'}</span></div>
+                <div><small>Token</small><b>{x.private ? (sisa != null ? (sisa > 0 ? `${sisa} hari lagi` : 'kedaluwarsa') : 'tersimpan') : '–'}</b><span>{x.gagal ? `gagal mengambil update ${x.gagal}` : 'diingatkan 14 hari sebelum habis'}</span></div>
+            </div>
+            {!buka ? <div className="hc-aksi"><button className="btn" onClick={() => { setBuka(true); setRepo(x.repo); }}>{x.private ? 'Ganti token / repo' : 'Pakai repo private'}</button>{x.private && <button className="btn" onClick={async () => { try { await apiPost('/api/kantor/pembaruan/kembali', {}); d.reload(); } catch { /* */ } }}>Kembali ke repo publik</button>}</div> : (
+                <div className="hc-form">
+                    <label>Repo (pemilik/nama)<input className="input mono" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="MayoChup/kantor-rico" /></label>
+                    <label>Token baca-saja (fine-grained, Contents: Read-only){x.private ? ' — kosongkan untuk tetap memakai token lama' : ''}<input className="input mono" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="github_pat_…" /></label>
+                    <small className="pm-cat">Token disimpan hanya di VPS (berkas terkunci), tidak pernah ditampilkan lagi dan tidak dibaca AI. Jangan kirim token lewat chat.</small>
+                    <div className="hc-aksi"><button className="btn" onClick={() => { setBuka(false); setPesan(null); }}>Batal</button><button className="btn" disabled={proses} onClick={() => void jalan(false)}>Cek akses</button><button className="btn primary" disabled={proses} onClick={() => void jalan(true)}>Cek & simpan</button></div>
+                </div>
+            )}
+            {pesan && <small className={pesan.ok ? 'pm-ok' : 'pm-gagal'}>{pesan.t}</small>}
         </section>
     );
 }

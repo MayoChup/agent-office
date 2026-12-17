@@ -28,6 +28,7 @@ import { ProfilAi } from './kantor/profilAi';
 import { pasangHermesPlus } from './kantor/hermesPlus';
 import { Panggil, gambarPanggil } from './kantor/panggil';
 import { PanggilTrading } from './kantor/panggilTrading';
+import { SumberPembaruan } from './kantor/sumberPembaruan';
 import { GambarAi } from './kantor/gambarAi';
 import { RadarX } from './kantor/radarX';
 import { Investigasi } from './kantor/investigasi';
@@ -1395,6 +1396,14 @@ GambarAi.panggilAda = () => panggil.ada();
 hermesPlus.aturPanggil(panggil); // AI boleh minta data lewat Panggil, selalu dengan kartu persetujuan Bapak
 // Data trading mingguan dari Panggil (IDX80 gratis + kalender earnings AS murah), batas per tarikan Rp2.000.
 const panggilTrading = new PanggilTrading(config.dataDir, panggil, berkas.root, (t) => { void kabariTelegram(t).catch(() => undefined); });
+// Sumber pembaruan otomatis (repo GitHub private + token baca-saja).
+const sumberPembaruan = new SumberPembaruan((t) => { void kabariTelegram(t).catch(() => undefined); });
+app.get('/api/kantor/pembaruan', requireToken, (_req, res) => { res.json({ ok: true, ...sumberPembaruan.status() }); });
+app.post('/api/kantor/pembaruan/cek', requireToken, async (req, res) => {
+    try { res.json(await sumberPembaruan.cek(String(req.body?.repo || '').trim(), String(req.body?.token || '').trim(), req.body?.simpan === true)); }
+    catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
+});
+app.post('/api/kantor/pembaruan/kembali', requireToken, (_req, res) => { sumberPembaruan.kembali(); res.json({ ok: true }); });
 // Fitur bagian Trading (memakai kunci Panggil yang sama).
 app.get('/api/kantor/trading/panggil', requireToken, (_req, res) => { res.json({ ok: true, ...panggilTrading.status(), kunci: panggil.ada() }); });
 app.post('/api/kantor/trading/panggil', requireToken, (req, res) => { res.json({ ok: true, ...panggilTrading.atur({ aktif: req.body?.aktif, batasRun: req.body?.batasRun }) }); });
