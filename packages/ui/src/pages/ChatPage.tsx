@@ -12,9 +12,10 @@ import { RichText, pecahBalasan } from '../components/common/RichText';
 import { Ikon } from '../components/Ikon';
 import { konfirmasi } from '../components/Konfirmasi';
 import { LiveBubble, PustakaPanel, CariPesan, ProfilAiPanel, type LiveInfo } from './chat/ChatHermes';
+import { KartuChat, SaranPerintah, TombolMic, TombolDengar, IngatDialog, OtomatisPanel, dengar, bisaDengar, type KartuP } from './chat/ChatPlus';
 interface ThreadInfo { id: string; nama: string; peran: string; terakhir: { nama: string; teks: string; at: number } | null; menulis: string[]; grup?: boolean; ikon?: string; anggota?: string[] }
 interface Lampiran { rel: string; nama: string; ukuran: number; jenis: 'gambar' | 'berkas' }
-interface Pesan { id: string; dari: string; nama: string; teks: string; at: number; status?: 'gagal'; berat?: boolean; lampiran?: Lampiran[]; sesi?: boolean; detik?: number; otak?: string }
+interface Pesan { id: string; dari: string; nama: string; teks: string; at: number; status?: 'gagal'; berat?: boolean; lampiran?: Lampiran[]; sesi?: boolean; detik?: number; otak?: string; kartu?: KartuP; tok?: number; usd?: number; terjadwal?: string }
 const isGrup = (t?: ThreadInfo) => !!t && (t.grup || t.id === 'grup');
 
 const LS_SEEN = 'kantor:chat-seen';
@@ -48,6 +49,7 @@ export function ChatPage({ prefill }: { prefill?: string }) {
     useKembali(!!open && window.innerWidth < 768, () => setOpen(null));
     const [grupForm, setGrupForm] = useState<ThreadInfo | 'baru' | null>(null);
     const [pustaka, setPustaka] = useState(false);
+    const [otomatis, setOtomatis] = useState(false);
     useEffect(() => { const f = (e: Event) => { const id = (e as CustomEvent).detail?.id; if (id) { setOpen(id); try { sessionStorage.removeItem('kantor:buka-chat'); } catch { /* */ } } }; eventBus.addEventListener('buka-chat', f); return () => eventBus.removeEventListener('buka-chat', f); }, []);
     const [seen, setSeen] = useState<Record<string, number>>(readSeen);
     const [q, setQ] = useState('');
@@ -79,7 +81,7 @@ export function ChatPage({ prefill }: { prefill?: string }) {
         <div className={`wa ${open ? 'has-open' : ''}`}>
             <aside className="wa-list">
                 <div className="wa-list-head">
-                    <div className="wa-list-top"><h2><Ikon e="💬" /> Chat</h2><TombolNotif /><button className="btn small" onClick={() => setPustaka(true)} title="Pustaka berkas bersama"><Ikon e="📚" /></button><button className="btn small" onClick={() => setGrupForm('baru')}>＋ Grup</button></div>
+                    <div className="wa-list-top"><h2><Ikon e="💬" /> Chat</h2><TombolNotif /><button className="btn small" onClick={() => setPustaka(true)} title="Pustaka berkas bersama"><Ikon e="📚" /></button><button className="btn small" onClick={() => setOtomatis(true)} title="Jadwal & target semua AI"><Ikon e="⏰" /></button><button className="btn small" onClick={() => setGrupForm('baru')}>＋ Grup</button></div>
                     <input className="input" placeholder="Cari chat, nama, atau isi pesan…" value={q} onChange={(e) => setQ(e.target.value)} />
                 </div>
                 {err && <div className="error" style={{ margin: 10 }}>{err}</div>}
@@ -118,6 +120,7 @@ export function ChatPage({ prefill }: { prefill?: string }) {
                         : <div className="wa-empty">Pilih chat di sebelah kiri.<br /><small>Chat pribadi langsung ke AI Hermes (pakai ingatan & skill masing-masing). Di Grup Kantor semua AI membaca; yang menjawab yang paling relevan atau yang di-@sebut.</small></div>}
             </section>
             {pustaka && <PustakaPanel tutup={() => setPustaka(false)} />}
+            {otomatis && <OtomatisPanel roster={threads.filter((t) => !isGrup(t)).map((t) => ({ id: t.id, nama: t.nama }))} tutup={() => setOtomatis(false)} />}
             {grupForm && <FormGrup awal={grupForm === 'baru' ? null : grupForm} threads={threads} tutup={() => setGrupForm(null)} selesai={(id) => { setGrupForm(null); if (id) setOpen(id); else setOpen(null); }} />}
         </div>
     );
@@ -130,6 +133,10 @@ function Thread({ info, threads, skin, onBack, onSeen, onInfo }: { info: ThreadI
     const [profil, setProfil] = useState<string | null>(null);
     const [menuK, setMenuK] = useState(false);
     const [pilihPustaka, setPilihPustaka] = useState(false);
+    const [ingat, setIngat] = useState<{ ai: string; nama: string; teks: string } | null>(null);
+    const [editId, setEditId] = useState<string | null>(null);
+    const [antreSaja, setAntreSaja] = useState(false);
+    const [otoAi, setOtoAi] = useState(false);
     const versi = useRef(cacheThread.get(info.id)?.v || 0);
     // Draf per obrolan: pindah thread lalu kembali, tulisan tidak hilang.
     const kunciDraf = `kantor:draf:${info.id}`;
@@ -200,6 +207,12 @@ function Thread({ info, threads, skin, onBack, onSeen, onInfo }: { info: ThreadI
         const t = setInterval(load, live.length ? 1200 : 2500); // saat AI sedang menulis, perbarui lebih cepat
         return () => clearInterval(t);
     }, [info.id, aktif, live.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+    const ulang = async () => { try { await apiPost(`/api/kantor/chat/${encodeURIComponent(info.id)}/ulang`, {}); versi.current = 0; setTimeout(load, 300); } catch (e: any) { setErr(String(e.message || e)); } };
+    const ringkas = async () => { setMenuK(false); try { await apiPost(`/api/kantor/chat/${encodeURIComponent(info.id)}`, { teks: '/ringkas' }); setTimeout(load, 500); } catch (e: any) { setErr(String(e.message || e)); } };
+    const bukanSistem = pesan.filter((m) => m.dari !== 'sistem');
+    const terakhirM = bukanSistem[bukanSistem.length - 1];
+    const idAkhirAi = terakhirM && terakhirM.dari !== 'owner' ? terakhirM.id : undefined;
+    const idAkhirSaya = [...pesan].reverse().find((m) => m.dari === 'owner')?.id;
     const stop = async () => { try { await apiPost(`/api/kantor/chat/${encodeURIComponent(info.id)}/stop`, {}); setTimeout(load, 600); } catch (e: any) { setErr(String(e.message || e)); } };
     const sesiBaru = async () => { setMenuK(false); if (!(await konfirmasi('Mulai sesi baru? Pesan lama tetap tersimpan, tapi tidak dibawa lagi ke ingatan percakapan AI.'))) return; try { await apiPost(`/api/kantor/chat/${encodeURIComponent(info.id)}/sesi-baru`, {}); setTimeout(load, 300); } catch (e: any) { setErr(String(e.message || e)); } };
     // Seperti WA: pesan baru → turun otomatis kalau Bapak memang di bawah; kalau sedang membaca ke atas, muncul tombol "pesan baru".
@@ -219,11 +232,17 @@ function Thread({ info, threads, skin, onBack, onSeen, onInfo }: { info: ThreadI
         if ((!t && !lamp.length) || sending || unggah.some((u) => !u.error)) return;
         setSending(true);
         const jalur = `/api/kantor/chat/${encodeURIComponent(info.id)}`;
+        if (editId) {
+            try { await apiPost(`${jalur}/edit`, { id: editId, teks: t }); setEditId(null); setText(''); versi.current = 0; setTimeout(load, 300); }
+            catch (e: any) { setErr(String(e.message || e)); }
+            setSending(false); return;
+        }
         const tunda = () => { const it = antrekan(jalur, { teks: t, lampiran: lamp }); setPesan((p) => [...p, { id: it.id, dari: 'owner', nama: 'Pak Rico', teks: t, at: it.at, lampiran: lamp.length ? lamp : undefined, tertunda: true } as any]); setText(''); setLamp([]); setUnggah([]); };
         try {
             if (luring()) tunda();
             else {
-                const d = await apiPost<{ pesan: Pesan }>(jalur, { teks: t, lampiran: lamp });
+                const d = await apiPost<{ pesan: Pesan }>(jalur, { teks: t, lampiran: lamp, mode: antreSaja ? 'antre' : 'alih' });
+                setAntreSaja(false);
                 setPesan((p) => [...p, d.pesan]);
                 setText(''); setLamp([]); setUnggah([]);
                 setTimeout(load, 800);
@@ -262,6 +281,8 @@ function Thread({ info, threads, skin, onBack, onSeen, onInfo }: { info: ThreadI
                     {menuK && <div className="hc-menu" onMouseLeave={() => setMenuK(false)}>
                         {!grup && <button onClick={() => { setMenuK(false); setProfil(info.id); }}>Profil, skill & instruksi</button>}
                         <button onClick={() => void sesiBaru()}>Mulai sesi baru</button>
+                        <button onClick={() => void ringkas()}>Rangkum sesi ini</button>
+                        {!grup && <button onClick={() => { setMenuK(false); setOtoAi(true); }}>Jadwal & target {info.nama}</button>}
                         <button onClick={() => { setMenuK(false); setPilihPustaka(true); }}>Pustaka berkas bersama</button>
                         {kustom && <button onClick={() => { setMenuK(false); onInfo(); }}>Info grup</button>}
                     </div>}
@@ -271,8 +292,11 @@ function Thread({ info, threads, skin, onBack, onSeen, onInfo }: { info: ThreadI
                 {pesan.length === 0 && (
                     <div className="wa-note">{kustom ? `Grup ini berisi ${anggota.map((a) => a.nama).join(', ')}. Tulis @Nama untuk memanggil orang tertentu; tanpa tag, yang paling relevan yang menjawab.` : grup ? 'Semua AI kantor ada di grup ini. Tulis @Nama untuk memanggil orang tertentu, atau @semua untuk para kepala divisi.' : `Chat langsung dengan ${info.nama}. Balasan bisa butuh 10–60 detik karena ${info.nama} benar-benar bekerja (pakai skill & ingatannya).`}</div>
                 )}
-                {items.map((it, i) => it.day ? <div key={`d${i}`} className="wa-day"><span>{dayLabel(it.day)}</span></div> : it.m!.dari === 'sistem' ? <div key={it.m!.id} className={`wa-day wa-sistem ${it.m!.sesi ? 'hc-sesi' : ''}`}><span>{it.m!.sesi ? `Sesi baru · ${jam(it.m!.at)} — AI mulai dari awal, pesan di atas tidak dibawa` : it.m!.teks}</span></div> : (
-                    <Bubble key={it.m!.id} m={it.m!} grup={grup} peran={threads.find((x) => x.id === it.m!.dari)?.peran} />
+                {items.map((it, i) => it.day ? <div key={`d${i}`} className="wa-day"><span>{dayLabel(it.day)}</span></div> : it.m!.kartu ? <KartuChat key={it.m!.id} thread={info.id} id={it.m!.id} k={it.m!.kartu} teks={it.m!.teks} at={it.m!.at} muat={() => { versi.current = 0; void load(); }} /> : it.m!.dari === 'sistem' ? <div key={it.m!.id} className={`wa-day wa-sistem ${it.m!.sesi ? 'hc-sesi' : ''}`}><span>{it.m!.sesi ? `Sesi baru · ${jam(it.m!.at)} — AI mulai dari awal, pesan di atas tidak dibawa` : it.m!.teks}</span></div> : (
+                    <Bubble key={it.m!.id} m={it.m!} grup={grup} peran={threads.find((x) => x.id === it.m!.dari)?.peran}
+                        akhirAi={it.m!.id === idAkhirAi && !live.length} akhirSaya={it.m!.id === idAkhirSaya && !(it.m as any).tertunda}
+                        onUlang={() => void ulang()} onEdit={() => { setEditId(it.m!.id); setText(it.m!.teks); inputRef.current?.focus(); }}
+                        onIngat={() => setIngat({ ai: grup ? it.m!.dari : info.id, nama: grup ? it.m!.nama : info.nama, teks: it.m!.teks })} />
                 ))}
                 {live.map((x) => <LiveBubble key={`l-${x.ai}`} x={x} grup={grup} warna={warna(x.ai)} />)}
                 {menulis.filter((id) => !live.some((x) => x.ai === id)).map((id) => <div key={`t-${id}`} className="wa-bubble them typing">{grup && <div className="wa-name" style={{ color: warna(id) }}>{nama(id)}</div>}<span className="dots"><i /><i /><i /></span></div>)}
@@ -293,18 +317,24 @@ function Thread({ info, threads, skin, onBack, onSeen, onInfo }: { info: ThreadI
                     {unggah.map((u) => <span key={u.id} className={`wa-lamp-chip ${u.error ? 'gagal' : ''}`}><Ikon e="⏳" /> {u.nama} {u.error ? `· ${u.error}` : `${u.persen}%`}{u.error && <button type="button" onClick={() => setUnggah((x) => x.filter((y) => y.id !== u.id))}>×</button>}</span>)}
                 </div>
             )}
+            {editId && <div className="hp-bar"><Ikon e="✏️" /> Mengedit pesan — balasan lama akan diganti<button type="button" className="btn small" onClick={() => { setEditId(null); setText(''); }}>Batal</button></div>}
+            {!editId && live.length > 0 && text.trim() && <div className="hp-bar">{antreSaja ? 'Pesan akan diantrekan sampai AI selesai.' : `↪ Mengirim sekarang akan menghentikan ${live.map((x) => x.nama).join(', ')} dan mengalihkan ke pesan ini.`}<button type="button" className="btn small" onClick={() => setAntreSaja(!antreSaja)}>{antreSaja ? 'Alihkan saja' : 'Antrekan saja'}</button></div>}
+            <SaranPerintah teks={text} pilih={(k) => { setText(k); inputRef.current?.focus(); }} />
             <form className="wa-input" onSubmit={send}>
                 <input ref={fileRef} type="file" multiple hidden onChange={(e) => { pilihFile(e.target.files); e.target.value = ''; }} />
                 <button type="button" className="wa-klip" onClick={() => fileRef.current?.click()} aria-label="Lampirkan file atau gambar" title="Lampirkan file atau gambar"><Ikon e="📎" /></button>
                 <button type="button" className="wa-klip" onClick={() => setPilihPustaka(true)} aria-label="Lampirkan dari pustaka berkas" title="Lampirkan file yang sudah pernah dikirim (tanpa unggah ulang)"><Ikon e="📚" /></button>
-                <textarea ref={inputRef} rows={1} placeholder={grup ? 'Tulis ke grup…' : `Tulis ke ${info.nama}…`} value={text}
+                <TombolMic onTeks={(t) => { setText(t); const el = inputRef.current; if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(120, el.scrollHeight)}px`; } }} />
+                <textarea ref={inputRef} rows={1} placeholder={`${grup ? 'Tulis ke grup…' : `Tulis ke ${info.nama}…`}${window.innerWidth >= 768 ? ' (/ untuk perintah)' : ''}`} value={text}
                     onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(120, e.target.scrollHeight)}px`; }}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && window.innerWidth >= 768) { e.preventDefault(); send(); } }} />
                 {live.length > 0 && !text.trim() && !lamp.length
                     ? <button className="wa-send hc-stop" type="button" onClick={() => void stop()} aria-label="Hentikan balasan" title="Hentikan balasan">■</button>
-                    : <button className="wa-send" type="submit" disabled={(!text.trim() && !lamp.length) || sending || unggah.some((u) => !u.error)} aria-label="Kirim">➤</button>}
+                    : <button className="wa-send" type="submit" disabled={(!text.trim() && !lamp.length) || sending || unggah.some((u) => !u.error)} aria-label={editId ? 'Kirim ulang' : live.length && !antreSaja ? 'Alihkan ke pesan ini' : 'Kirim'} title={live.length && !antreSaja ? 'Hentikan & alihkan' : undefined}>{editId ? '✓' : live.length && !antreSaja ? '↪' : '➤'}</button>}
             </form>
             {profil && <ProfilAiPanel id={profil} tutup={() => setProfil(null)} />}
+            {ingat && <IngatDialog ai={ingat.ai} nama={ingat.nama} teks={ingat.teks} tutup={() => setIngat(null)} />}
+            {otoAi && <OtomatisPanel ai={info.id} nama={info.nama} tutup={() => setOtoAi(false)} />}
             {pilihPustaka && <PustakaPanel tutup={() => setPilihPustaka(false)} pilih={(l) => setLamp((x) => (x.some((y) => y.rel === l.rel) ? x : [...x, l]))} />}
         </>
     );
@@ -313,7 +343,7 @@ function Thread({ info, threads, skin, onBack, onSeen, onInfo }: { info: ThreadI
 /** "Joni" → "Joni - Kepala Kantor" (nama di pratinjau pesan terakhir). */
 function namaPeran(threads: ThreadInfo[], nama: string) { const t = threads.find((x) => x.nama === nama || nama.startsWith(`${x.nama} `)); return t?.peran && t.id !== 'grup' ? `${nama} - ${t.peran}` : nama; }
 
-function Bubble({ m, grup, peran }: { m: Pesan; grup: boolean; peran?: string }) {
+function Bubble({ m, grup, peran, akhirAi, akhirSaya, onUlang, onEdit, onIngat }: { m: Pesan; grup: boolean; peran?: string; akhirAi?: boolean; akhirSaya?: boolean; onUlang: () => void; onEdit: () => void; onIngat: () => void }) {
     const me = m.dari === 'owner';
     const [salin, setSalin] = useState(false);
     // Tekan lama (HP) / klik kanan (laptop) = menu Balas & Salin, seperti WA.
@@ -341,13 +371,23 @@ function Bubble({ m, grup, peran }: { m: Pesan; grup: boolean; peran?: string })
                 const akhir = i === bagian.length - 1;
                 return (
                     <div key={i} className={`wa-bubble ${me ? 'me' : 'them'} ${i ? 'lanjut' : ''}`} onTouchStart={mulaiTekan} onTouchEnd={batalTekan} onTouchMove={batalTekan} onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
-                        {menu && akhir && <div className="wa-menu" onClick={(e) => e.stopPropagation()}><button onClick={balas}>Balas</button><button onClick={() => { copy(); setMenu(false); }}>Salin</button><button onClick={() => setMenu(false)}>Tutup</button></div>}
+                        {menu && akhir && <div className="wa-menu" onClick={(e) => e.stopPropagation()}><button onClick={balas}>Balas</button><button onClick={() => { copy(); setMenu(false); }}>Salin</button>
+                            {!me && bisaDengar() && <button onClick={() => { dengar(m.id, m.teks); setMenu(false); }}>Dengarkan</button>}
+                            {!me && <button onClick={() => { onIngat(); setMenu(false); }}>Ingat ini</button>}
+                            {akhirAi && <button onClick={() => { onUlang(); setMenu(false); }}>Ulang jawaban</button>}
+                            {me && akhirSaya && <button onClick={() => { onEdit(); setMenu(false); }}>Edit & kirim ulang</button>}
+                            <button onClick={() => setMenu(false)}>Tutup</button></div>}
+                        {i === 0 && m.terjadwal && <div className="hp-terjadwal">{m.terjadwal}</div>}
                         {i === 0 && grup && !me && <div className="wa-name" style={{ color: warna(m.dari) }}>{m.nama}{peran ? <span className="wa-jabatan"> - {peran}</span> : null}</div>}
                         {i === 0 && !!m.lampiran?.length && <div className="wa-lamp">{m.lampiran.map((l) => <LampiranView key={l.rel} l={l} />)}</div>}
                         {teks && <div className="wa-text">{me && !/^>/m.test(teks) ? teks : <RichText text={teks} />}</div>}
                         {akhir && (
                             <div className="wa-time">
                                 {!me && m.teks && m.teks.length > 80 && <button type="button" className="wa-salin" onClick={copy} aria-label="Salin pesan">{salin ? 'Tersalin' : 'Salin'}</button>}
+                                {!me && m.teks && <TombolDengar id={m.id} teks={m.teks} />}
+                                {akhirAi && <button type="button" className="wa-salin" onClick={onUlang} aria-label="Buat ulang jawaban" title="Buat ulang jawaban">↻</button>}
+                                {me && akhirSaya && <button type="button" className="wa-salin hp-edit" onClick={onEdit} aria-label="Edit pesan" title="Edit & kirim ulang">✎</button>}
+                                {!me && m.tok ? <span className="hc-detik" title="Perkiraan token (panjang teks ÷ 3,8)">~{m.tok >= 1000 ? `${(m.tok / 1000).toFixed(1).replace('.', ',')}rb` : m.tok} tok</span> : null}
                                 {m.berat && <span className="wa-berat" title="Dikerjakan dengan model berbayar (Claude) atas keputusan Joni"><Ikon e="⚡" /> Claude</span>}{!m.berat && m.otak && <span className="wa-berat" title="Otak chat dipilih di profil AI">{m.otak}</span>}{!me && m.detik != null && <span className="hc-detik" title="Lama mengerjakan">{m.detik < 60 ? `${m.detik} dtk` : `${Math.round(m.detik / 60)} mnt`}</span>}{jam(m.at)}{me && ((m as any).tertunda ? <span className="wa-ticks" title="Menunggu sinyal, dikirim otomatis"><Ikon n="clock" size={12} /></span> : <span className="wa-ticks">✓✓</span>)}
                             </div>
                         )}

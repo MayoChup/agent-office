@@ -25,6 +25,7 @@ import { Kalender } from './kantor/kalender';
 import { Percakapan, Anggota, KuotaBerat, hermesSekali, jalankan as jalankanHermes } from './kantor/percakapan';
 import { Pustaka } from './kantor/pustaka';
 import { ProfilAi } from './kantor/profilAi';
+import { pasangHermesPlus } from './kantor/hermesPlus';
 import { Panggil, gambarPanggil } from './kantor/panggil';
 import { GambarAi } from './kantor/gambarAi';
 import { RadarX } from './kantor/radarX';
@@ -668,7 +669,7 @@ setInterval(() => pustaka.pindai(), 6 * 3600_000).unref();
 const aiAda = (id: string) => roster().some((a) => a.id === id);
 app.post('/api/kantor/chat/:id/stop', requireToken, (req, res) => { res.json({ ok: true, dihentikan: percakapan.hentikan(String(req.params.id)) }); });
 app.post('/api/kantor/chat/:id/sesi-baru', requireToken, (req, res) => { try { percakapan.sesiBaru(String(req.params.id)); res.json({ ok: true }); } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); } });
-app.get('/api/kantor/chat-cari', requireToken, (req, res) => { res.json({ ok: true, hasil: percakapan.cariSemua(String(req.query.q || '').slice(0, 100)) }); });
+app.get('/api/kantor/chat-cari', requireToken, (req, res) => { const q = String(req.query.q || '').slice(0, 100); res.json({ ok: true, hasil: percakapan.cariSemua(q), sesi: hermesPlus.sesi.cari(q, 8) }); });
 app.get('/api/kantor/pustaka', requireToken, (req, res) => {
     const nama = (id: string) => roster().find((a) => a.id === id)?.nama || id;
     res.json({ ok: true, total: pustaka.jumlah(), item: pustaka.cari(String(req.query.q || '').slice(0, 100), 80).map((x) => ({ ...x, dariNama: x.dari === 'owner' ? config.ownerName : nama(x.dari) })) });
@@ -699,6 +700,8 @@ app.post('/api/kantor/ai/:id/skill/:slug/hapus', requireToken, (req, res) => {
     const id = String(req.params.id); if (!aiAda(id)) { res.status(404).json({ ok: false, error: 'AI tidak ditemukan.' }); return; }
     try { profilAi.hapusSkill(id, String(req.params.slug)); res.json({ ok: true }); } catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
 });
+// ── Fitur ala Hermes: belajar sendiri (usulan skill), ingatan & ringkasan sesi, jadwal, target, perintah /, suara, cadangan berkas ──
+const hermesPlus = pasangHermesPlus({ app, requireToken, dataDir: config.dataDir, berkasRoot: berkas.root, ownerName: config.ownerName, percakapan, profil: profilAi, roster, router: () => percakapan.router });
 // ── Rem otonomi per AI (pemutus sirkuit + anggaran token) ──
 const rem = new Rem(config.dataDir, { jam5: Number(process.env.KANTOR_REM_5JAM) || 200_000, hari: Number(process.env.KANTOR_REM_HARI) || 600_000, minggu: Number(process.env.KANTOR_REM_MINGGU) || 3_000_000 });
 percakapan.rem = rem;
@@ -811,7 +814,7 @@ const lampiranValid = (x: any): Lampiran[] => (Array.isArray(x) ? x : []).slice(
     try { const abs = berkas.lokasi(String(l?.rel || '')); const st = fs.statSync(abs); return { rel: path.relative(berkas.root, abs).split(path.sep).join('/'), nama: path.basename(abs), ukuran: st.size, jenis: /\.(png|jpe?g|gif|webp)$/i.test(abs) ? 'gambar' : 'berkas' } as Lampiran; } catch { return null; }
 }).filter(Boolean) as Lampiran[];
 app.post('/api/kantor/chat/:id', requireToken, (req, res) => {
-    try { res.json({ ok: true, pesan: percakapan.kirim(String(req.params.id), String(req.body?.teks || ''), lampiranValid(req.body?.lampiran)) }); }
+    try { res.json({ ok: true, pesan: percakapan.kirim(String(req.params.id), String(req.body?.teks || ''), lampiranValid(req.body?.lampiran), req.body?.mode === 'antre' ? 'antre' : 'alih') }); }
     catch (e: any) { res.status(400).json({ ok: false, error: String(e?.message || e) }); }
 });
 // Unggah lampiran chat → disimpan di Berkas: "Chat/<nama chat>/".

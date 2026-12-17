@@ -18,7 +18,7 @@ const HARI: Array<[RegExp, number]> = [
 const URUT = [1, 2, 3, 4, 5, 6, 0];
 export const NAMA_HARI: Record<number, string> = { 0: 'Min', 1: 'Sen', 2: 'Sel', 3: 'Rab', 4: 'Kam', 5: 'Jum', 6: 'Sab' };
 
-function hariDari(t: string): number[] | undefined {
+export function hariDari(t: string): number[] | undefined {
     if (/\b(tiap|setiap|semua)\s+hari\b|\bsetiap hari\b|\bdaily\b/.test(t)) return [0, 1, 2, 3, 4, 5, 6];
     if (/\bhari kerja\b|\bweekday/.test(t)) return [1, 2, 3, 4, 5];
     if (/\b(akhir pekan|weekend)\b/.test(t)) return [0, 6];
@@ -33,7 +33,7 @@ function hariDari(t: string): number[] | undefined {
     const ada = HARI.filter(([re]) => re.test(t)).map(([, d]) => d);
     return ada.length ? [...new Set(ada)].sort((x, y) => URUT.indexOf(x) - URUT.indexOf(y)) : undefined;
 }
-function jamDari(t: string): string | undefined {
+export function jamDari(t: string): string | undefined {
     const m = t.match(/\b(?:jam|pukul|pkl\.?)\s*(\d{1,2})(?:[.:](\d{2}))?\s*(pagi|siang|sore|malam)?/);
     if (!m) return undefined;
     let h = Number(m[1]); const mnt = m[2] ? Number(m[2]) : 0;

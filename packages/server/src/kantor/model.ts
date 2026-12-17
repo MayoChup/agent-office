@@ -37,6 +37,8 @@ export class ModelRouter {
     setEnv(k: string, v: string) { this.env = { ...this.env, [k]: v }; this.visiOr = { at: 0, model: [] }; }
     /** Kunci OpenRouter (hanya dipakai di VPS untuk gambar AI; tidak pernah dikirim ke tampilan). */
     kunciOpenRouter() { return this.env.OPENROUTER_API_KEY || ''; }
+    /** Kunci API lain (mis. GROQ_API_KEY untuk ubah suara ke teks). */
+    kunci(k: string) { return this.env[k] || ''; }
     private bolehFree(id: string) { return !(this.lindungi() && AI_PRIVAT.test(id)); }
     private file: string;
     st: St = { atur: {}, hari: '', pakai: {}, aiHari: {}, riwayat: [], review: null, modelAuto: {} };

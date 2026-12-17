@@ -4,6 +4,7 @@ import { apiGet, apiPost } from '../../kantor/connection';
 import { Ikon } from '../../components/Ikon';
 import { RichText } from '../../components/common/RichText';
 import { konfirmasi } from '../../components/Konfirmasi';
+import { IngatanEditor, SkillKurasi, OtomatisIsi, RiwayatBerkas } from './ChatPlus';
 
 /* Komponen chat ala Hermes: balasan langsung (waktu, aktivitas, teks sementara), profil AI, pustaka berkas bersama, cari pesan. */
 
@@ -41,11 +42,14 @@ export function LiveBubble({ x, grup, warna }: { x: LiveInfo; grup: boolean; war
 interface ItemP { rel: string; nama: string; ukuran: number; jenis: 'gambar' | 'berkas'; at: number; dariNama: string; ringkas: string }
 export function PustakaPanel({ pilih, tutup }: { pilih?: (l: LampiranP) => void; tutup: () => void }) {
     const [q, setQ] = useState(''); const [d, setD] = useState<{ total: number; item: ItemP[] } | null>(null); const [err, setErr] = useState('');
+    const [tab, setTab] = useState<'file' | 'riwayat'>('file');
     useEffect(() => { const t = setTimeout(() => apiGet<{ total: number; item: ItemP[] }>(`/api/kantor/pustaka?q=${encodeURIComponent(q)}`).then(setD).catch((e) => setErr(String(e.message || e))), q ? 250 : 0); return () => clearTimeout(t); }, [q]);
     return createPortal(
         <div className="ks-latar" onClick={(e) => e.target === e.currentTarget && tutup()} role="dialog" aria-modal="true" aria-label="Pustaka berkas bersama">
             <div className="hc-panel">
                 <div className="hc-panel-k"><div><h3>Pustaka berkas bersama</h3><small>{d ? `${d.total} file` : '…'} · semua AI tahu file ini, tidak perlu unggah ulang</small></div><button className="ks-tutup" onClick={tutup} aria-label="Tutup"><Ikon n="x" /></button></div>
+                {!pilih && <div className="sm-sub-tab" role="tablist"><button role="tab" aria-selected={tab === 'file'} className={tab === 'file' ? 'on' : ''} onClick={() => setTab('file')}>File</button><button role="tab" aria-selected={tab === 'riwayat'} className={tab === 'riwayat' ? 'on' : ''} onClick={() => setTab('riwayat')}>Diubah AI (bisa dikembalikan)</button></div>}
+                {tab === 'riwayat' ? <RiwayatBerkas /> : <>
                 <input className="input" autoFocus placeholder="Cari nama file atau isinya…" value={q} onChange={(e) => setQ(e.target.value)} />
                 {err && <div className="error">{err}</div>}
                 <div className="hc-pustaka">
@@ -57,7 +61,7 @@ export function PustakaPanel({ pilih, tutup }: { pilih?: (l: LampiranP) => void;
                             {pilih && <button className="btn small" onClick={() => { pilih({ rel: x.rel, nama: x.nama, ukuran: x.ukuran, jenis: x.jenis }); tutup(); }}>Lampirkan</button>}
                         </div>
                     ))}
-                </div>
+                </div></>}
             </div>
         </div>,
         document.body
@@ -67,12 +71,15 @@ export function PustakaPanel({ pilih, tutup }: { pilih?: (l: LampiranP) => void;
 /** Hasil cari di semua chat. */
 export function CariPesan({ q, buka }: { q: string; buka: (thread: string) => void }) {
     const [h, setH] = useState<Array<{ thread: string; nama: string; id: string; dari: string; teks: string; at: number }> | null>(null);
-    useEffect(() => { if (q.trim().length < 2) { setH(null); return; } const t = setTimeout(() => apiGet<{ hasil: any[] }>(`/api/kantor/chat-cari?q=${encodeURIComponent(q.trim())}`).then((d) => setH(d.hasil)).catch(() => setH([])), 300); return () => clearTimeout(t); }, [q]);
+    const [sesi, setSesi] = useState<Array<{ id: string; thread: string; nama: string; judul: string; ringkas: string; sampai: number }>>([]);
+    useEffect(() => { if (q.trim().length < 2) { setH(null); setSesi([]); return; } const t = setTimeout(() => apiGet<{ hasil: any[]; sesi?: any[] }>(`/api/kantor/chat-cari?q=${encodeURIComponent(q.trim())}`).then((d) => { setH(d.hasil); setSesi(d.sesi || []); }).catch(() => setH([])), 300); return () => clearTimeout(t); }, [q]);
     if (!h) return null;
     const k = q.trim().toLowerCase();
     const tandai = (s: string) => { const i = s.toLowerCase().indexOf(k); return i < 0 ? s : <>{s.slice(0, i)}<mark>{s.slice(i, i + k.length)}</mark>{s.slice(i + k.length)}</>; };
     return (
         <div className="hc-cari">
+            {sesi.length > 0 && <><div className="hc-cari-k">Sesi yang cocok ({sesi.length})</div>
+                {sesi.map((x) => <button key={x.id} className="hc-cari-i" onClick={() => buka(x.thread)}><b>📝 {x.judul}</b><small>{x.nama} · {waktu(x.sampai)}</small><span>{x.ringkas}</span></button>)}</>}
             <div className="hc-cari-k">Pesan yang cocok ({h.length})</div>
             {h.length === 0 && <div className="sb-note" style={{ padding: '6px 14px' }}>Tidak ada pesan yang cocok.</div>}
             {h.map((x) => <button key={`${x.thread}-${x.id}`} className="hc-cari-i" onClick={() => buka(x.thread)}><b>{x.nama}</b><small>{waktu(x.at)}</small><span>{x.dari}: {tandai(x.teks)}</span></button>)}
@@ -88,12 +95,13 @@ interface Profil {
     modelTeks: { id: string; label: string } | null; opsiTeks: Array<{ id: string; label: string; biaya: string; ada: boolean; ket: string }>;
     rem: { status: string; sebab: string }; kerja: Array<{ judul: string; status: string; at: number }>;
 }
-type TabP = 'ringkas' | 'instruksi' | 'skill' | 'ingatan';
+type TabP = 'ringkas' | 'instruksi' | 'skill' | 'ingatan' | 'otomatis';
 export function ProfilAiPanel({ id, tutup }: { id: string; tutup: () => void }) {
     const [p, setP] = useState<Profil | null>(null); const [err, setErr] = useState(''); const [tab, setTab] = useState<TabP>('ringkas');
     const [instr, setInstr] = useState(''); const [pesan, setPesan] = useState('');
     const [form, setForm] = useState<Partial<Skill> | null>(null);
-    const muat = () => apiGet<Profil>(`/api/kantor/ai/${encodeURIComponent(id)}/profil`).then((x) => { setP(x); setInstr(x.atur.instruksi); }).catch((e) => setErr(String(e.message || e)));
+    const [vSkill, setVSkill] = useState(0);
+    const muat = () => apiGet<Profil>(`/api/kantor/ai/${encodeURIComponent(id)}/profil`).then((x) => { setP(x); setInstr(x.atur.instruksi); setVSkill((v) => v + 1); }).catch((e) => setErr(String(e.message || e)));
     useEffect(() => { void muat(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && tutup(); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []); // eslint-disable-line react-hooks/exhaustive-deps
     const kabar = (m: string) => { setPesan(m); setTimeout(() => setPesan(''), 3000); };
@@ -108,7 +116,7 @@ export function ProfilAiPanel({ id, tutup }: { id: string; tutup: () => void }) 
                     <div><h3>{p?.nama || '…'}</h3><small>{p?.peran}{p?.modelHermes ? ` · model Hermes: ${p.modelHermes}` : ''}</small></div>
                     <button className="ks-tutup" onClick={tutup} aria-label="Tutup"><Ikon n="x" /></button>
                 </div>
-                <div className="sm-sub-tab" role="tablist">{([['ringkas', 'Ringkas'], ['instruksi', 'Instruksi'], ['skill', `Skill${p ? ` (${p.skill.length})` : ''}`], ['ingatan', 'Ingatan & SOUL']] as Array<[TabP, string]>).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+                <div className="sm-sub-tab" role="tablist">{([['ringkas', 'Ringkas'], ['instruksi', 'Instruksi'], ['skill', `Skill${p ? ` (${p.skill.length})` : ''}`], ['ingatan', 'Ingatan'], ['otomatis', 'Jadwal & target']] as Array<[TabP, string]>).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
                 {err && <div className="error">{err}</div>}
                 {pesan && <div className="hz-bukti"><span>{pesan}</span></div>}
                 {p && tab === 'ringkas' && <div className="hc-isi">
@@ -131,7 +139,8 @@ export function ProfilAiPanel({ id, tutup }: { id: string; tutup: () => void }) 
                         <p className="sb-note">Skill = resep langkah kerja yang dipakai {p.nama} saat situasinya cocok. Disimpan sebagai skill Hermes asli di profilnya.</p>
                         {p.skill.map((s) => <div key={s.slug} className="hc-skill"><div><b>{s.nama}</b><small>{s.deskripsi}</small></div><button className="btn small" onClick={() => setForm(s)}>Ubah</button><button className="btn small" onClick={() => void hapusSkill(s)}>Hapus</button></div>)}
                         <button className="btn primary" onClick={() => setForm({ nama: '', deskripsi: '', isi: '' })}>＋ Tulis skill baru</button>
-                        {p.skillBawaan.length > 0 && <><b className="hc-sub">Skill bawaan ({p.skillBawaan.length})</b><div className="hc-chips">{p.skillBawaan.map((n) => <span key={n}>{n}</span>)}</div></>}
+                        <SkillKurasi ai={id} versi={vSkill} berubah={() => void muat()} />
+                        {p.skillBawaan.length > 0 && <details className="hc-det"><summary>Skill bawaan ({p.skillBawaan.length})</summary><div className="hc-chips" style={{ marginTop: 8 }}>{p.skillBawaan.map((n) => <span key={n}>{n}</span>)}</div></details>}
                     </>}
                     {form && <div className="hc-form">
                         <label>Nama skill<input className="input" value={form.nama || ''} maxLength={64} onChange={(e) => setForm({ ...form, nama: e.target.value })} placeholder="Laporan mingguan omzet" /></label>
@@ -141,11 +150,11 @@ export function ProfilAiPanel({ id, tutup }: { id: string; tutup: () => void }) 
                     </div>}
                 </div>}
                 {p && tab === 'ingatan' && <div className="hc-isi">
-                    <b className="hc-sub">Ingatan ({p.ingatan.length} berkas, dikelola Hermes)</b>
-                    {p.ingatan.map((m) => <details key={m.nama} className="hc-det"><summary>{m.nama} <small>{m.ukuran.toLocaleString('id-ID')} karakter</small></summary><p>{m.awal}…</p></details>)}
-                    {!p.ingatan.length && <p className="sb-note">Belum ada ingatan tersimpan.</p>}
+                    <IngatanEditor ai={id} nama={p.nama} />
+                    {p.ingatan.filter((m) => !/^(MEMORY|USER)\.md$/.test(m.nama)).map((m) => <details key={m.nama} className="hc-det"><summary>{m.nama} <small>{m.ukuran.toLocaleString('id-ID')} karakter</small></summary><p>{m.awal}…</p></details>)}
                     <details className="hc-det"><summary>SOUL.md (kepribadian & aturan dasar — hanya dibaca)</summary><pre className="hc-soul">{p.soul || '(kosong)'}</pre></details>
                 </div>}
+                {p && tab === 'otomatis' && <OtomatisIsi ai={id} />}
             </div>
         </div>,
         document.body

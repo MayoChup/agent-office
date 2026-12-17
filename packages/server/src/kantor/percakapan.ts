@@ -17,9 +17,13 @@ import type { Rem } from './rem';
 
 /** Lampiran: berkas di Berkas (cloud pribadi) — rel = path relatif di Berkas. */
 export interface Lampiran { rel: string; nama: string; ukuran: number; jenis: 'gambar' | 'berkas' }
-export interface Pesan { id: string; dari: string; nama: string; teks: string; at: number; status?: 'gagal'; berat?: boolean; lampiran?: Lampiran[]; sesi?: boolean; detik?: number; otak?: string }
+/** Kartu interaktif di chat (usulan skill/ingatan, jadwal, target, delegasi, perubahan berkas). */
+export interface Kartu { jenis: 'skill' | 'ingat' | 'jadwal' | 'target' | 'delegasi' | 'berkas' | 'info'; status?: 'menunggu' | 'disetujui' | 'ditolak' | 'selesai' | 'dipulihkan'; data: any }
+export interface Pesan { id: string; dari: string; nama: string; teks: string; at: number; status?: 'gagal'; berat?: boolean; lampiran?: Lampiran[]; sesi?: boolean; detik?: number; otak?: string; kartu?: Kartu; tok?: number; usd?: number; terjadwal?: string }
 /** Balasan yang sedang dikerjakan (ditampilkan langsung di chat: waktu berjalan, aktivitas, teks sementara). */
-export interface Live { ai: string; nama: string; mulai: number; teks: string; aktivitas: string[]; otak: string; proses?: ChildProcess; henti?: boolean }
+export interface Live { ai: string; nama: string; mulai: number; teks: string; aktivitas: string[]; log: string[]; otak: string; proses?: ChildProcess; henti?: boolean; alih?: boolean }
+/** Ringkasan satu kali kerja AI (untuk usulan skill, pemakaian skill, cadangan berkas). */
+export interface SelesaiJalan { thread: string; ai: string; nama: string; detik: number; log: string[]; prompt: string; out: string; ok: boolean; permintaan: string }
 export const TANDA_SESI = '— Sesi baru —';
 /** Grup buatan Pak Rico (seperti grup WhatsApp): nama, ikon emoji, anggota AI. */
 export interface GrupChat { id: string; nama: string; ikon: string; anggota: string[]; dibuat: number }
@@ -267,7 +271,9 @@ export class Percakapan {
     }
 
     /* ── Kirim pesan dari Pak Rico ── */
-    kirim(thread: string, teks: string, lampiran: Lampiran[] = []): Pesan {
+    /** Perintah garis miring (/baru, /ulang, /jadwal …). null = bukan perintah kantor → diteruskan ke AI. Diisi hermesPlus. */
+    slash?: (thread: string, teks: string) => Promise<string | void> | null;
+    kirim(thread: string, teks: string, lampiran: Lampiran[] = [], mode: 'alih' | 'antre' = 'alih'): Pesan {
         const roster = this.roster();
         const kustom = this.grupCari(thread);
         if (thread !== 'grup' && !kustom && !roster.some((a) => a.id === thread)) throw new Error('Chat tidak ditemukan.');
@@ -275,6 +281,18 @@ export class Percakapan {
         if (!t && !lampiran.length) throw new Error('Pesan kosong.');
         const msg = this.tambah(thread, { dari: 'owner', nama: this.ownerName, teks: t, at: Date.now(), ...(lampiran.length ? { lampiran: lampiran.slice(0, 10) } : {}) });
         for (const l of lampiran) try { this.pustaka?.catat(l, thread, 'owner'); } catch { /* */ }
+        // Perintah garis miring dikerjakan kantor langsung.
+        const sl = t.startsWith('/') && !lampiran.length ? this.slash?.(thread, t) : null;
+        if (sl) {
+            sl.then((jawab) => { if (jawab) this.tambahSistem(thread, jawab); }).catch((e) => this.tambahSistem(thread, `⚠️ ${String(e?.message || e).slice(0, 300)}`));
+            return msg;
+        }
+        // Pesan baru saat AI masih bekerja → hentikan lalu alihkan ke pesan ini (seperti Hermes "interrupt & redirect").
+        if (mode === 'alih' && this.sibuk(thread)) {
+            this.hentikan(thread, true); this.dialihkan.add(thread);
+            this.picu(thread, t, 30);
+            return msg;
+        }
         // Perintah jadwal ("laporan pagi jam 06.30", "matikan pantauan folder X") dikerjakan kantor langsung, tanpa AI.
         const jawabJadwal = t && !lampiran.length ? this.perintahJadwal?.(t) : null;
         if (jawabJadwal) {
@@ -282,8 +300,7 @@ export class Percakapan {
             setTimeout(() => this.tambah(thread, { dari: ai.id, nama: ai.nama, teks: jawabJadwal, at: Date.now() }), 400);
             return msg;
         }
-        if (thread === 'grup' || kustom) this.balasGrup(t || '(mengirim lampiran)', thread).catch((e) => console.warn('[Chat] grup:', e?.message || e));
-        else this.balas(thread, thread).catch((e) => console.warn('[Chat]', e?.message || e));
+        this.picu(thread, t);
         return msg;
     }
 
@@ -375,6 +392,10 @@ export class Percakapan {
     dataSaham?: (aiId: string, teks: string) => { data: string; aturan: string } | null;
     /** Perintah jadwal laporan lewat chat (diisi index.ts). Mengembalikan balasan, atau null kalau bukan perintah jadwal. */
     perintahJadwal?: (teks: string) => string | null;
+    /** Blok tambahan di prompt: target aktif, ringkasan sesi lama yang relevan, cara membuat jadwal/target/ingatan. Diisi hermesPlus. */
+    blokTambahan?: (aiId: string, thread: string, teks: string) => string;
+    /** Olah penanda dari jawaban AI. Diisi hermesPlus. */
+    olahPenanda?: (thread: string, aiId: string, out: string) => { teks: string; lanjut?: () => void } | null;
     /** AI yang paling tepat menjawab soal saham di grup (diisi index.ts). */
     ahliSaham?: string;
 
@@ -425,7 +446,18 @@ export class Percakapan {
         const nama = (id: string) => roster.find((a) => a.id === id)?.nama || id;
         this.tambah(thread, { dari: joni.id, nama: joni.nama, teks: String(j?.pesan || '').trim() || `${tugas.map((t) => nama(t.id)).join(' & ')}, tolong ditangani ya.`, at: Date.now() });
         for (const t of tugas) this.catatSerah(joni.id, t.id, t.instruksi, 'tugas');
-        for (const t of tugas) { await this.balas(thread, t.id, { instruksi: t.instruksi, berat: t.berat }); this.catatSerah(t.id, joni.id, t.instruksi, 'laporan'); }
+        // Kartu delegasi: siapa mengerjakan apa, statusnya diperbarui langsung.
+        const kd = this.kartu(thread, { jenis: 'delegasi', status: 'menunggu', data: { oleh: joni.nama, tugas: tugas.map((t) => ({ ai: t.id, nama: nama(t.id), instruksi: t.instruksi.slice(0, 400), status: 'antre', berat: t.berat })) } }, `${joni.nama} membagi tugas ke ${tugas.map((t) => nama(t.id)).join(', ')}`);
+        const setSt = (i: number, st: string, extra: any = {}) => this.ubahPesan(thread, kd.id, (p) => { const d = p.kartu!.data; d.tugas[i] = { ...d.tugas[i], status: st, ...extra }; if (d.tugas.every((x: any) => x.status === 'selesai' || x.status === 'gagal')) p.kartu!.status = 'selesai'; });
+        const mulaiG = Date.now();
+        for (const [i, t] of tugas.entries()) {
+            if ((this.henti.get(thread) || 0) >= mulaiG) { for (let j = i; j < tugas.length; j++) setSt(j, 'gagal', { batal: true }); break; }
+            setSt(i, 'proses', { mulai: Date.now() });
+            await this.balas(thread, t.id, { instruksi: t.instruksi, berat: t.berat });
+            const akhir = [...this.baca(thread)].reverse().find((m) => m.dari === t.id);
+            setSt(i, akhir?.status === 'gagal' ? 'gagal' : 'selesai', { selesai: Date.now() });
+            this.catatSerah(t.id, joni.id, t.instruksi, 'laporan');
+        }
     }
 
     /** Minta satu AI membalas di thread tertentu. */
@@ -462,6 +494,11 @@ export class Percakapan {
     /** Satu permintaan sekali jalan ke AI Hermes (di luar chat), mis. Weekly Insight saat AI gratis penuh. */
     sekali(aiId: string, prompt: string): Promise<string> { return this.jalankanAi(`insight-${aiId}`, aiId, prompt, false, ''); }
 
+    /** Dipanggil sebelum/sesudah AI bekerja (cadangan berkas, pemakaian skill, usulan skill). Diisi hermesPlus. */
+    sebelumJalan?: (aiId: string, thread: string) => Promise<void>;
+    setelahJalan?: (x: SelesaiJalan) => void;
+    /** Pemakaian terakhir per thread|ai (perkiraan token & biaya) untuk ditempel di pesan balasan. */
+    private pakai = new Map<string, { tok: number; usd?: number }>();
     private async jalankanAi(thread: string, aiId: string, prompt: string, berat: boolean, kerja?: string): Promise<string> {
         const idK = kerja ?? this.catatKerja(thread, aiId);
         const sig = thread.startsWith('kerja-') ? `tugas:${prompt.replace(/\s+/g, ' ').slice(0, 80)}` : `chat:${thread}`;
@@ -471,13 +508,22 @@ export class Percakapan {
         const set = this.menulis.get(thread) || new Set<string>();
         set.add(aiId); this.menulis.set(thread, set);
         this.papan?.ubah(idK, 'proses');
+        const permintaan = this.terakhirDari(thread);
         // Instruksi khusus & skill buatan Bapak selalu ikut di awal prompt AI ini.
         const blok = this.profil?.blokPrompt(aiId, this.ownerName); if (blok) prompt = `${blok}\n\n${prompt}`;
         const chatLangsung = !/^(kerja-|insight-)/.test(thread);
         const pilihClaude = chatLangsung && this.profil?.atur(aiId).otak === 'claude' && !!this.claude?.boleh();
-        const lv: Live | null = chatLangsung ? { ai: aiId, nama: this.roster().find((a) => a.id === aiId)?.nama || aiId, mulai: Date.now(), teks: '', aktivitas: [], otak: berat || pilihClaude ? 'Claude' : 'Hermes' } : null;
+        const nama = this.roster().find((a) => a.id === aiId)?.nama || aiId;
+        const lv: Live | null = chatLangsung ? { ai: aiId, nama, mulai: Date.now(), teks: '', aktivitas: [], log: [], otak: berat || pilihClaude ? 'Claude' : 'Hermes' } : null;
         if (lv) { const m = this.live.get(thread) || new Map<string, Live>(); m.set(aiId, lv); this.live.set(thread, m); }
+        const t0 = Date.now();
+        try { await this.sebelumJalan?.(aiId, thread); } catch (e: any) { console.warn('[Chat] sebelum jalan:', e?.message || e); }
+        const selesai = (out: string, usd: number | undefined, ok: boolean) => {
+            this.pakai.set(`${thread}|${aiId}`, { tok: Math.round((prompt.length + out.length) / 3.8), ...(usd ? { usd } : {}) });
+            try { this.setelahJalan?.({ thread, ai: aiId, nama, detik: Math.round((Date.now() - t0) / 1000), log: lv?.log || [], prompt, out, ok, permintaan }); } catch (e: any) { console.warn('[Chat] setelah jalan:', e?.message || e); }
+        };
         try {
+            if (lv?.henti) throw new Error('DIHENTIKAN'); // disela/Stop sebelum sempat mulai
             // Otak chat dipilih Bapak di profil AI: Claude langganan.
             if (pilihClaude && !berat) {
                 try {
@@ -486,6 +532,7 @@ export class Percakapan {
                     this.router?.catat(aiId, 'claude-langganan', prompt.length, r.teks.length, true);
                     this.rem?.catat(aiId, prompt.length, r.teks.length, true, sig);
                     this.papan?.ubah(idK, 'selesai', r.teks);
+                    selesai(r.teks, r.usd, true);
                     return r.teks;
                 } catch (e: any) { if (String(e?.message) === 'DIHENTIKAN') throw e; console.warn('[Chat] Claude (pilihan profil) gagal, pindah ke Hermes:', String(e?.message || e).slice(0, 160)); if (lv) lv.otak = 'Hermes'; }
             }
@@ -496,6 +543,7 @@ export class Percakapan {
                     this.router?.catat(aiId, 'claude-langganan', prompt.length, r.teks.length, true);
                     this.rem?.catat(aiId, prompt.length, r.teks.length, true, sig);
                     this.papan?.ubah(idK, 'selesai', r.teks);
+                    selesai(r.teks, r.usd, true);
                     return r.teks;
                 } catch (e: any) { console.warn('[Chat] Claude langganan gagal, pindah ke OpenRouter:', String(e?.message || e).slice(0, 160)); }
             }
@@ -504,11 +552,14 @@ export class Percakapan {
             this.router?.catat(aiId, bayar ? 'berat' : 'hermes', prompt.length, out.length, true);
             this.rem?.catat(aiId, prompt.length, out.length, true, sig);
             this.papan?.ubah(idK, 'selesai', out);
+            selesai(out, undefined, true);
             return out;
         } catch (e: any) {
             this.router?.catat(aiId, berat ? 'berat' : 'hermes', prompt.length, 0, false);
             this.rem?.catat(aiId, prompt.length, 0, false, sig);
             this.papan?.ubah(idK, 'gagal', String(e?.message || e));
+            selesai('', undefined, false);
+            if (lv?.alih && String(e?.message) === 'DIHENTIKAN') throw new Error('DIALIHKAN');
             throw e;
         } finally {
             this.jalan--;
@@ -531,7 +582,7 @@ export class Percakapan {
             pr.stderr.on('data', (d: Buffer) => {
                 err += d.toString(); if (err.length > 2e5) err = err.slice(-2e5);
                 const baris = (sisa + d.toString()).split(/\r?\n/); sisa = baris.pop() || '';
-                for (const b of baris) { const x = bersihkan(b).replace(/\s+/g, ' ').trim(); if (x.length > 2 && !/^(warning|deprecat)/i.test(x)) { lv.aktivitas.push(x.slice(0, 160)); if (lv.aktivitas.length > 12) lv.aktivitas.shift(); } }
+                for (const b of baris) { const x = bersihkan(b).replace(/\s+/g, ' ').trim(); if (x.length > 2 && !/^(warning|deprecat)/i.test(x)) { lv.aktivitas.push(x.slice(0, 160)); if (lv.aktivitas.length > 12) lv.aktivitas.shift(); if (lv.log.length < 300) lv.log.push(x.slice(0, 240)); } }
             });
             pr.on('error', (e) => { clearTimeout(t); selesai(() => gagal(e)); });
             pr.on('exit', () => { if (lv.henti) { clearTimeout(t); lv.proses = undefined; bunuhGrup(pr); selesai(() => gagal(new Error('DIHENTIKAN'))); } });
@@ -553,11 +604,87 @@ export class Percakapan {
         return Array.from(m.values()).map((x) => ({ ai: x.ai, nama: x.nama, mulai: x.mulai, teks: x.teks.slice(-1500), aktivitas: x.aktivitas.slice(-8), otak: x.otak }));
     }
     /** Tombol Stop: hentikan semua AI yang sedang membalas di thread ini + batalkan yang masih antre. */
-    hentikan(thread: string) {
+    hentikan(thread: string, alih = false) {
         this.henti.set(thread, Date.now());
         let n = 0;
-        for (const lv of this.live.get(thread)?.values() || []) { lv.henti = true; if (lv.proses) bunuhGrup(lv.proses); n++; }
+        for (const lv of this.live.get(thread)?.values() || []) { lv.henti = true; lv.alih = alih; if (lv.proses) bunuhGrup(lv.proses); n++; }
         return n;
+    }
+    /** true kalau ada AI yang sedang membalas di thread ini. */
+    sibuk(thread: string) { return (this.live.get(thread)?.size || 0) > 0; }
+    /** Thread yang baru disela Bapak (AI diberi tahu supaya mengutamakan arahan terbaru). */
+    private dialihkan = new Set<string>();
+    /** Pemicu balasan untuk pesan terakhir Bapak (dipakai kirim, ulang, edit). */
+    private picu(thread: string, teks: string, tunda = 0) {
+        const jalan = () => {
+            if (thread === 'grup' || this.grupCari(thread)) this.balasGrup(teks || '(mengirim lampiran)', thread).catch((e) => console.warn('[Chat] grup:', e?.message || e));
+            else this.balas(thread, thread).catch((e) => console.warn('[Chat]', e?.message || e));
+        };
+        if (tunda) setTimeout(jalan, tunda); else jalan();
+    }
+    /** Ubah satu pesan (mis. status kartu). */
+    ubahPesan(thread: string, id: string, f: (p: Pesan) => void): Pesan | null {
+        const list = this.baca(thread); const p = list.find((x) => x.id === id); if (!p) return null;
+        f(p); this.tulis(thread, list); return p;
+    }
+    cariPesan(thread: string, id: string) { return this.baca(thread).find((x) => x.id === id) || null; }
+    /** Kartu interaktif dari kantor (tidak ikut riwayat prompt AI). */
+    kartu(thread: string, k: Kartu, teks: string): Pesan {
+        const list = this.baca(thread); const msg: Pesan = { id: (this.seq++).toString(36), dari: 'sistem', nama: 'kantor', teks: teks.slice(0, 2000), at: Date.now(), kartu: k };
+        list.push(msg); this.tulis(thread, list); return msg;
+    }
+    info(thread: string, teks: string) { this.tambahSistem(thread, teks); }
+    /** Buat ulang balasan terakhir: hapus balasan AI sesudah pesan terakhir Bapak, lalu minta ulang. */
+    ulang(thread: string) {
+        const list = this.baca(thread); const i = list.map((m) => m.dari).lastIndexOf('owner');
+        if (i < 0) throw new Error('Belum ada pesan untuk diulang.');
+        if (this.sibuk(thread)) this.hentikan(thread);
+        const sisa = list.slice(0, i + 1).concat(list.slice(i + 1).filter((m) => m.dari === 'sistem' && !!m.kartu && m.kartu.status === 'menunggu'));
+        this.tulis(thread, sisa);
+        this.picu(thread, list[i].teks, 50);
+    }
+    /** Edit pesan terakhir Bapak lalu kirim ulang (balasan lama dibuang). */
+    editKirim(thread: string, id: string, teks: string) {
+        const list = this.baca(thread); const i = list.findIndex((m) => m.id === id);
+        if (i < 0 || list[i].dari !== 'owner') throw new Error('Pesan tidak ditemukan.');
+        if (list.slice(i + 1).some((m) => m.dari === 'owner')) throw new Error('Hanya pesan terakhir Bapak yang bisa diedit.');
+        const t = teks.trim().slice(0, 2000); if (!t && !list[i].lampiran?.length) throw new Error('Pesan kosong.');
+        if (this.sibuk(thread)) this.hentikan(thread);
+        list[i] = { ...list[i], teks: t, at: Date.now() };
+        this.tulis(thread, list.slice(0, i + 1));
+        this.picu(thread, t, 50);
+    }
+    /**
+     * Tugas terjadwal / laporan target: AI bekerja di chat pribadinya (tampil langsung), hasilnya diposting sebagai pesan AI.
+     * Mengembalikan teks hasil.
+     */
+    jalankanTerjadwal(thread: string, aiId: string, label: string, perintah: string): Promise<string> {
+        const ai = this.roster().find((a) => a.id === aiId);
+        if (!ai) return Promise.reject(new Error(`AI "${aiId}" tidak ada di kantor.`));
+        const prev = this.antrean.get(aiId) || Promise.resolve();
+        const kerja = this.papan?.catat({ ai: aiId, nama: ai.nama, judul: label, detail: perintah.slice(0, 300), sumber: 'tugas', status: 'todo' });
+        const hasil = prev.then(async () => {
+            const prompt = [
+                `[${label} — dijalankan otomatis oleh kantor untuk ${this.ownerName}. ${this.ownerName} tidak sedang menunggu di chat; jangan bertanya balik, langsung kerjakan.]`,
+                perintah, '',
+                `Kerjakan dengan alat/skill-mu bila perlu, lalu tulis laporannya untuk ${this.ownerName} dalam Bahasa Indonesia: singkat, jelas, dengan angka/sumber kalau ada.`,
+                GAYA_MANUSIA, PAGAR_SISTEM,
+                this.blokPustaka(thread), this.petunjukKirimFile(ai.nama)
+            ].filter(Boolean).join('\n');
+            const mulai = Date.now();
+            try {
+                const out = await this.jalankanAi(thread, aiId, prompt, false, kerja);
+                const { teks, lampiran } = this.ambilLampiran(out || '');
+                const p = this.pakai.get(`${thread}|${aiId}`);
+                this.tambah(thread, { dari: aiId, nama: ai.nama, teks: teks || '(tidak ada hasil)', at: Date.now(), terjadwal: label, detik: Math.round((Date.now() - mulai) / 1000), ...(p ? { tok: p.tok, ...(p.usd ? { usd: p.usd } : {}) } : {}), ...(lampiran.length ? { lampiran } : {}) });
+                return teks;
+            } catch (e: any) {
+                if (/DIHENTIKAN|DIALIHKAN/.test(String(e?.message))) { this.tambahSistem(thread, `⏹ ${label} dihentikan oleh ${this.ownerName}`); throw e; }
+                this.gagal(thread, ai, e); throw e;
+            }
+        });
+        this.antrean.set(aiId, hasil.then(() => undefined, () => undefined));
+        return hasil;
     }
     /** Mulai sesi baru: pesan sebelum penanda ini tidak lagi dibawa ke ingatan percakapan AI (tetap tersimpan & terlihat). */
     sesiBaru(thread: string) {
@@ -572,6 +699,7 @@ export class Percakapan {
             const info = this.infoThread(t);
             for (const p of this.baca(t)) {
                 if (p.dari === 'sistem') continue;
+                if (p.dari === 'owner' && /^\/[a-z]+\b/i.test(p.teks)) continue; // perintah garis miring
                 const isi = `${p.teks} ${(p.lampiran || []).map((l) => l.nama).join(' ')}`;
                 const i = isi.toLowerCase().indexOf(k); if (i < 0) continue;
                 out.push({ thread: t, nama: info.nama, id: p.id, dari: p.dari === 'owner' ? this.ownerName : p.nama, teks: isi.slice(Math.max(0, i - 60), i + 140).replace(/\s+/g, ' '), at: p.at });
@@ -588,6 +716,9 @@ export class Percakapan {
         const lampOwner = [...this.baca(thread)].reverse().find((m) => m.dari === 'owner')?.lampiran;
         const isiGambar = await this.bacaGambar(aiId, ai.nama, lampOwner);
         if (!opts.data) { const ds = this.dataSaham?.(aiId, this.terakhirDari(thread)); if (ds) opts = { ...opts, data: ds.data, aturan: ds.aturan, bebas: true }; }
+        const disela = this.dialihkan.delete(thread)
+            ? `(${this.ownerName} baru saja MENYELA jawabanmu yang belum selesai dengan pesan terbaru. Utamakan arahan terbaru; kalau permintaan sebelumnya masih relevan, gabungkan.)` : '';
+        const tambahan = [this.blokTambahan?.(aiId, thread, this.terakhirDari(thread)) || '', disela].filter(Boolean).join('\n');
         const berat = Boolean(opts.berat); // jalur berat dipilih di jalankanAi (langganan Claude → OpenRouter → gratis)
         const prompt = opts.data ? [
             opts.aturan || '',
@@ -596,7 +727,7 @@ export class Percakapan {
             opts.instruksi ? `Instruksi dari ${this.roster().find((a) => a.id === 'default')?.nama || 'kepala kantor'} untukmu: ${opts.instruksi}` : '',
             opts.bebas ? `${grup ? `[Ini grup chat "${info.nama}".] ` : ''}Kalau ${this.ownerName} memintamu MENGERJAKAN sesuatu (bukan bertanya soal saham), kerjakan dengan alat/skill-mu seperti biasa lalu laporkan; data di atas tetap acuan fakta saham.` : '',
             this.fokus(thread), '',
-            this.blokPustaka(thread),
+            this.blokPustaka(thread), tambahan,
             `Balas pesan terakhir ${this.ownerName} sebagai ${ai.nama} (${ai.peran}) dalam Bahasa Indonesia, singkat & jelas.`, GAYA_MANUSIA, PAGAR_SISTEM
         ].join('\n') : [
             grup
@@ -616,16 +747,23 @@ export class Percakapan {
             isiGambar,
             this.rekanUntuk(aiId, thread),
             this.blokPustaka(thread),
-            this.petunjukKirimFile(ai.nama)
+            this.petunjukKirimFile(ai.nama),
+            tambahan
         ].filter(Boolean).join('\n');
         const mulai = Date.now();
         try {
-            const out = await this.jalankanAi(thread, aiId, prompt, berat, opts.kerja);
+            const out0 = await this.jalankanAi(thread, aiId, prompt, berat, opts.kerja);
+            // Penanda [[jadwal: …]] / [[target: …]] / [[ingat: …]] dari AI → dikerjakan kantor (kartu konfirmasi di chat).
+            const ol = this.olahPenanda?.(thread, aiId, out0 || '');
+            const out = ol ? ol.teks : out0;
             const { teks, lampiran } = this.ambilLampiran(out || '');
             for (const l of lampiran) try { this.pustaka?.catat(l, thread, aiId); } catch { /* */ }
             const otak = berat ? undefined : this.profil?.atur(aiId).otak === 'claude' && this.claude?.boleh() ? 'Claude' : undefined;
-            this.tambah(thread, { dari: aiId, nama: ai.nama, teks: teks || (lampiran.length ? '' : '(tidak ada jawaban)'), at: Date.now(), detik: Math.round((Date.now() - mulai) / 1000), ...(otak ? { otak } : {}), ...(berat ? { berat: true } : {}), ...(lampiran.length ? { lampiran } : {}) });
+            const pk = this.pakai.get(`${thread}|${aiId}`);
+            this.tambah(thread, { dari: aiId, nama: ai.nama, teks: teks || (lampiran.length ? '' : '(tidak ada jawaban)'), at: Date.now(), detik: Math.round((Date.now() - mulai) / 1000), ...(pk ? { tok: pk.tok, ...(pk.usd ? { usd: pk.usd } : {}) } : {}), ...(otak ? { otak } : {}), ...(berat ? { berat: true } : {}), ...(lampiran.length ? { lampiran } : {}) });
+            ol?.lanjut?.(); // kartu jadwal/target/ingat tampil SESUDAH balasan AI
         } catch (e: any) {
+            if (String(e?.message) === 'DIALIHKAN') { this.tambahSistem(thread, `↪ ${ai.nama} dialihkan ke pesan terbaru ${this.ownerName}`); this.papan?.ubah(opts.kerja, 'gagal', 'Dialihkan ke pesan baru.'); return; }
             if (String(e?.message) === 'DIHENTIKAN') { this.tambahSistem(thread, `⏹ ${ai.nama} dihentikan oleh ${this.ownerName}`); this.papan?.ubah(opts.kerja, 'gagal', `Dihentikan ${this.ownerName}.`); return; }
             this.gagal(thread, ai, e);
         }
