@@ -111,3 +111,30 @@ export async function kumpulIdx(a: AlatIdx, d: TugasIdx): Promise<any> {
     a.log(`Data IDX: ${Object.keys(hasil.harga).length} harga, ${Object.keys(hasil.fund).length} laporan, ${Object.keys(hasil.asing).length} hari asing`);
     return { harga: Object.keys(hasil.harga).length, fund: Object.keys(hasil.fund).length, asing: Object.keys(hasil.asing).length };
 }
+
+/**
+ * Harga harian saham AS dari laptop — dipakai kantor HANYA saat server sedang diblokir sumber harga (Yahoo 429, dll.).
+ * Sama sopannya dengan pengumpul IDX: jeda antarpermintaan, berhenti kalau Yahoo menolak.
+ */
+export async function kumpulHargaUs(a: AlatIdx, d: { simbol: string[]; rentang?: string }): Promise<any> {
+    const daftar = (d.simbol || []).filter((s) => /^[\^A-Z0-9.\-]{1,12}$/.test(s)).slice(0, 2000);
+    const rentang = /^(3mo|6mo|1y|2y)$/.test(d.rentang || '') ? d.rentang! : '1y';
+    const hasil: any = { harga: {}, galat: [] as string[] };
+    let n = 0;
+    for (const sim of daftar) {
+        n++;
+        if (n % 10 === 1 && await a.kabar(Math.min(95, Math.round((n / daftar.length) * 95)), `Harga ${sim}`)) break;
+        try {
+            const j = await yahoo(`/v8/finance/chart/${encodeURIComponent(sim)}?range=${rentang}&interval=1d&events=div%7Csplit`);
+            const r = j?.chart?.result?.[0]; if (r) hasil.harga[sim] = barisChart(r);
+        } catch (e: any) {
+            const m = String(e?.message || e); hasil.galat.push(`${sim}: ${m}`);
+            if (/429/.test(m)) break; // Yahoo juga membatasi laptop: berhenti, kirim yang sudah terkumpul
+        }
+        await tidur(350);
+    }
+    const f = path.join(os.tmpdir(), `harga-us-${Date.now()}.json`);
+    fs.writeFileSync(f, JSON.stringify(hasil));
+    try { await a.unggahBerkas('harga.json', f); } finally { try { fs.rmSync(f, { force: true }); } catch { /* */ } }
+    return { simbol: Object.keys(hasil.harga).length, galat: hasil.galat.slice(0, 5) };
+}

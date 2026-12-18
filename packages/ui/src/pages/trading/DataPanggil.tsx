@@ -50,6 +50,33 @@ export function DataPanggilSaham({ kode }: { kode: string }) {
     );
 }
 
+/** Cadangan harga harian lewat Panggil (2x seminggu), hanya saat sumber gratis/laptop tidak memberi data. */
+interface SlotH { jadwal: string; berikut: number; berjalan: boolean; perlu: boolean; terakhir: { at: number; ok: number; gagal: number; biaya: number; catatan: string } | null }
+function HargaCadangan({ pasar }: { pasar: 'us' | 'idx' }) {
+    const d = useApi<{ aktif: boolean; batasRun: number; kunci: boolean; us: SlotH; idx: SlotH }>('/api/kantor/trading/harga-panggil', 15_000);
+    const [pesan, setPesan] = useState('');
+    if (!d.data) return null;
+    const x = d.data[pasar];
+    const kirim = async (url: string, body: any, m: string) => { try { await apiPost(url, body); setPesan(m); d.reload(); } catch (e: any) { setPesan(String(e.message || e)); } setTimeout(() => setPesan(''), 5000); };
+    return (
+        <section className="sb-card">
+            <div className="xc-k"><div><h3>Harga harian cadangan ({pasar === 'idx' ? 'IDX80 + IHSG' : 'S&P 500 + watchlist'})</h3>
+                <p className="sb-note">Dipakai hanya kalau {pasar === 'idx' ? 'data dari laptop belum masuk' : 'semua sumber harga gratis sedang memblokir server'}. Jadwal {x.jadwal}, Rp4,15 per saham (±Rp{pasar === 'idx' ? '340' : '2.200'} per tarikan), batas Rp{d.data.batasRun.toLocaleString('id-ID')} per tarikan. Harga bisa tertinggal sampai 3–4 hari bursa — sinyal scalping/day trading tidak berlaku saat memakai cadangan ini.</p></div></div>
+            <div className="kn-stat">
+                <div><small>Sekarang</small><b>{x.perlu ? 'perlu cadangan' : 'sumber gratis jalan'}</b><span>{x.perlu ? 'tarikan terjadwal akan berjalan' : 'tarikan terjadwal dilewati (Rp0)'}</span></div>
+                <div><small>Tarikan berikutnya</small><b>{d.data.aktif ? (x.berikut ? w(x.berikut) : '–') : 'dimatikan'}</b><span>{x.berjalan ? 'sedang menarik…' : x.jadwal}</span></div>
+                <div><small>Terakhir</small><b>{x.terakhir ? `${x.terakhir.ok} saham` : '–'}</b><span>{x.terakhir ? `${w(x.terakhir.at)} · ${rp(x.terakhir.biaya)}${x.terakhir.gagal ? ` · ${x.terakhir.gagal} gagal` : ''}` : 'belum pernah'}</span></div>
+            </div>
+            {x.terakhir?.catatan && <div className="fin-alert">{x.terakhir.catatan}</div>}
+            <div className="xc-baris">
+                <button className="btn" onClick={() => void kirim('/api/kantor/trading/harga-panggil', { aktif: !d.data!.aktif }, d.data!.aktif ? 'Cadangan harga dimatikan.' : 'Cadangan harga dinyalakan.')}>{d.data.aktif ? 'Matikan' : 'Nyalakan'}</button>
+                <button className="btn primary" disabled={x.berjalan || !d.data.kunci} onClick={() => void kirim('/api/kantor/trading/harga-panggil/tarik', { pasar }, `Mulai menarik harga — ±${pasar === 'idx' ? '2' : '10'} menit, hasilnya dikabari.`)}>{x.berjalan ? 'Menarik…' : `Tarik sekarang (±Rp${pasar === 'idx' ? '340' : '2.200'})`}</button>
+            </div>
+            {pesan && <p className="sb-note" role="status">{pesan}</p>}
+        </section>
+    );
+}
+
 /** Tab Trading → Data Panggil: pengaturan tarikan mingguan + isi data. */
 export function DataPanggilView({ pasar, onOpen }: { pasar: 'us' | 'idx'; onOpen: (s: string) => void }) {
     const st = useApi<Status>('/api/kantor/trading/panggil', 15_000);
@@ -61,6 +88,7 @@ export function DataPanggilView({ pasar, onOpen }: { pasar: 'us' | 'idx'; onOpen
     const t = st.data;
     return (
         <div className="dp">
+            <HargaCadangan pasar={pasar} />
             <section className="sb-card">
                 <div className="xc-k"><div><h3>Data trading mingguan dari Panggil</h3><p className="sb-note">Tiap Minggu 08.00 WIB kantor menarik keuangan & kepemilikan lokal/asing IDX80 (gratis, Oyenza Trade) dan kalender laporan keuangan saham AS (endpoint murah, maks Rp100). Endpoint gratis tidak memotong batas. Dito & AI lain bisa membaca hasilnya; di halaman saham IDX ada di tab Fundamental.</p></div></div>
                 {t && !t.kunci && <div className="fin-alert">Kunci Panggil belum diisi. Isi sekali di Konten → X & Copywriting → Panggil (kunci yang sama dipakai untuk semua fitur).</div>}

@@ -10,7 +10,7 @@
  *   node agen.js jalan                              (dijalankan otomatis saat komputer menyala)
  *   node agen.js cek                                (lihat alat yang tersedia)
  */
-import { kumpulIdx } from './idx';
+import { kumpulIdx, kumpulHargaUs } from './idx';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -457,6 +457,7 @@ async function kerjakanLain(c: Config, t: { id: string; jenis: string }) {
         if (t.jenis === 'ig-masuk') hasil = await igMasuk(alat);
         else if (t.jenis === 'radar') hasil = await radar(alat, b.data || {});
         else if (t.jenis === 'idx-kumpul') hasil = await kumpulIdx(alat, b.data || {});
+        else if (t.jenis === 'harga-us') hasil = await kumpulHargaUs(alat, b.data || {});
         else throw new Error('Jenis tugas belum dikenal — Agen Studio akan diperbarui otomatis.');
         await api(c, 'POST', `${dasar}/selesai`, { hasil });
         log('Tugas selesai:', t.jenis);

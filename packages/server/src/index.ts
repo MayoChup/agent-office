@@ -29,6 +29,7 @@ import { pasangHermesPlus } from './kantor/hermesPlus';
 import { Panggil, gambarPanggil } from './kantor/panggil';
 import { PanggilTrading } from './kantor/panggilTrading';
 import { SumberPembaruan } from './kantor/sumberPembaruan';
+import { HargaPanggil } from './kantor/hargaPanggil';
 import { GambarAi } from './kantor/gambarAi';
 import { RadarX } from './kantor/radarX';
 import { Investigasi } from './kantor/investigasi';
@@ -79,7 +80,7 @@ import { execFile as jalankanBerkas } from 'child_process';
 import { Hr, statistik, kunciMinggu, ambilUsulanJson, ID_HR, ID_JONI, StatAi } from './kantor/hr';
 import { ujiMundur, rekomendasiUji, fileUji, statusPreset, StatusUji, saranDariUji, fileSaran, namaH, ambangDariUji } from './kantor/ujimundur';
 import { setAmbangBeliKuat } from './kantor/skor';
-import { cnbcChart, hargaHarian, yahooChart, pasangSumberIdx } from './kantor/harga';
+import { cnbcChart, hargaHarian, yahooChart, pasangSumberIdx, pasangCacheLaptop, simpanHargaLaptop, semuaSumberDiblokir, statusHarga } from './kantor/harga';
 import { DataIdx } from './kantor/idxData';
 import { muatAturanIdx, batasAR, fraksi, LOT, periodeDaftarIdx } from './kantor/idx';
 import { AlertStore } from './kantor/alert';
@@ -1396,6 +1397,28 @@ GambarAi.panggilAda = () => panggil.ada();
 hermesPlus.aturPanggil(panggil); // AI boleh minta data lewat Panggil, selalu dengan kartu persetujuan Bapak
 // Data trading mingguan dari Panggil (IDX80 gratis + kalender earnings AS murah), batas per tarikan Rp2.000.
 const panggilTrading = new PanggilTrading(config.dataDir, panggil, berkas.root, (t) => { void kabariTelegram(t).catch(() => undefined); });
+// Cadangan harga harian lewat Panggil, 2x seminggu (IDX Sel & Jum 17.00, AS Rab & Sab 06.00 WIB), hanya saat sumber gratis/laptop tidak memberi data.
+const hitungUlang: Record<string, NodeJS.Timeout | undefined> = {};
+const hargaPanggil = new HargaPanggil(config.dataDir, {
+    panggil,
+    simbol: async (p) => (p === 'idx' ? screenerIdx : screener).simbolInti(),
+    perlu: (p) => p === 'idx' ? !!dataIdx.butuh(semuaPantau()) : (!!statusHarga.galat || semuaSumberDiblokir()),
+    simpan: (p, h) => {
+        if (p === 'idx') dataIdx.terima({ harga: h }); else { simpanHargaLaptop(h, 'Panggil (2x seminggu)'); statusHarga.galat = ''; }
+        clearTimeout(hitungUlang[p]);
+        hitungUlang[p] = setTimeout(() => { void (p === 'idx' ? screenerIdx : screener).perbaruiTeknikal(true).catch((e: any) => console.warn('[Harga Panggil] hitung ulang:', e?.message || e)); }, 90_000);
+    },
+    kabari: (t) => { void kabariTelegram(t).catch(() => undefined); }
+});
+app.get('/api/kantor/trading/harga-panggil', requireToken, (_req, res) => { res.json({ ok: true, ...hargaPanggil.status() }); });
+app.post('/api/kantor/trading/harga-panggil', requireToken, (req, res) => { res.json({ ok: true, ...hargaPanggil.atur({ aktif: req.body?.aktif, batasRun: req.body?.batasRun }) }); });
+app.post('/api/kantor/trading/harga-panggil/tarik', requireToken, (req, res) => {
+    const p = req.body?.pasar === 'idx' ? 'idx' : 'us';
+    if (!panggil.ada()) { res.status(400).json({ ok: false, error: 'Isi kunci Panggil dulu (Konten → X & Copywriting → Panggil).' }); return; }
+    if (hargaPanggil.status()[p].berjalan) { res.status(400).json({ ok: false, error: 'Tarikan sedang berjalan.' }); return; }
+    void hargaPanggil.tarik(p, 'manual').catch((e) => console.warn('[Harga Panggil]', e?.message || e));
+    res.json({ ok: true });
+});
 // Sumber pembaruan otomatis (repo GitHub private + token baca-saja).
 const sumberPembaruan = new SumberPembaruan((t) => { void kabariTelegram(t).catch(() => undefined); });
 app.get('/api/kantor/pembaruan', requireToken, (_req, res) => { res.json({ ok: true, ...sumberPembaruan.status() }); });
@@ -1676,6 +1699,32 @@ let mintaIdxSekarang: () => { ok: boolean; pesan: string } = () => ({ ok: false,
     });
     setInterval(cekIdx, 5 * 60_000).unref();
     setTimeout(cekIdx, 60_000).unref();
+    // ── Harga saham AS lewat laptop: hanya saat SEMUA sumber harga di server sedang diblokir (Yahoo 429, CNBC/Stooq 403, …). ──
+    pasangCacheLaptop(path.join(config.dataDir, 'harga-laptop'));
+    const cekHargaUs = async () => {
+        try {
+            if (!statusHarga.galat || !semuaSumberDiblokir()) return;
+            const pc = (studioIdx.pekerjaPc() as any[]).find((w) => w.online && w.versi && w.versi >= '1.4.0');
+            if (!pc) return;
+            const semua = (studioIdx.st.tugas || []) as any[];
+            if (semua.some((t) => t.jenis === 'harga-us' && ['antre', 'jalan'].includes(t.status))) return;
+            const terakhir = semua.filter((t) => t.jenis === 'harga-us').at(-1);
+            if (terakhir && Date.now() - (terakhir.selesai || terakhir.dibuat) < (terakhir.status === 'gagal' ? 30 : 180) * 60_000) return;
+            const simbol = Array.from(new Set([...(await screener.simbolSemesta()), ...semuaPantau().filter((x) => !/\.JK$/i.test(x))]));
+            studioIdx.antreTugas('harga-us', pc.id, 'us', { simbol, rentang: '1y' });
+            console.log(`[Harga AS] server diblokir sumber harga — ${simbol.length} saham diambil lewat laptop ${pc.nama || pc.id}`);
+        } catch (e: any) { console.warn('[Harga AS] laptop:', e?.message || e); }
+    };
+    studioIdx.daftarPenangan('harga-us', async (t: any) => {
+        const f = path.join(studioIdx.dirTugas(t.id), 'harga.json');
+        try {
+            const j = JSON.parse(fs.readFileSync(f, 'utf8')); const n = simpanHargaLaptop(j.harga || {});
+            console.log(`[Harga AS] dari laptop: ${n} saham${j.galat?.length ? ` (${j.galat.length} gagal)` : ''}`);
+            if (n) { statusHarga.galat = ''; void screener.perbaruiTeknikal(true).catch((e: any) => console.warn('[Harga AS] hitung ulang:', e?.message || e)); }
+        } finally { try { fs.rmSync(studioIdx.dirTugas(t.id), { recursive: true, force: true }); } catch { /* */ } }
+    });
+    setInterval(() => { void cekHargaUs(); }, 10 * 60_000).unref();
+    setTimeout(() => { void cekHargaUs(); }, 3 * 60_000).unref();
     /** Tombol "Ambil data IDX sekarang": kirim tugas langsung (tanpa menunggu jadwal 5 menit) dan jelaskan kenapa kalau tidak bisa. */
     mintaIdxSekarang = () => {
         const butuh = dataIdx.butuh(semuaPantau());
@@ -1694,7 +1743,7 @@ let mintaIdxSekarang: () => { ok: boolean; pesan: string } = () => ({ ok: false,
         return { ok: true, pesan: `Tugas dikirim ke ${pc.nama}. Pengambilan pertama ±15–30 menit; halaman terisi sendiri sesudahnya.` };
     };
 }
-app.post('/api/kantor/idx/kumpul', requireToken, (_req, res) => { try { res.json(mintaIdxSekarang()); } catch (e: any) { res.status(500).json({ ok: false, pesan: String(e?.message || e) }); } });
+app.post('/api/kantor/idx/kumpul', requireToken, (_req, res) => { try { const r = mintaIdxSekarang(); res.json(r.ok ? r : { ...r, error: r.pesan }); } catch (e: any) { res.status(500).json({ ok: false, pesan: String(e?.message || e) }); } });
 
 
 // ── Kotak "Perlu keputusan Bapak" (ATM Munder Difflin: satu antrean persetujuan, tiap item bertiket) ──

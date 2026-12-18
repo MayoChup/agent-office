@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { execFile } from 'child_process';
 import { sumberOk, sumberGagal } from './statusSumber';
 
@@ -180,8 +182,32 @@ function hargaIdx(s: string): Harian {
     return { ...r, sumber: 'Agen Studio (laptop)' };
 }
 
+/* ── Cadangan: harga AS yang diambil Agen Studio di laptop saat server diblokir semua sumber ── */
+let dirLaptop = '';
+export function pasangCacheLaptop(dir: string) { dirLaptop = dir; try { fs.mkdirSync(dir, { recursive: true }); } catch { /* */ } }
+export function simpanHargaLaptop(harga: Record<string, { nama?: string; rows: Bar[] }>, sumber = 'Agen Studio (laptop)') {
+    let n = 0;
+    for (const [s, x] of Object.entries(harga)) {
+        if (!/^[\^A-Z0-9.\-]{1,12}$/.test(s) || !Array.isArray(x?.rows) || x.rows.length < 30) continue;
+        fs.writeFileSync(path.join(dirLaptop, `${s.replace(/[^A-Z0-9.\-]/g, '_')}.json`), JSON.stringify({ at: Date.now(), nama: x.nama || '', rows: x.rows, sumber })); n++;
+    }
+    return n;
+}
+function dariLaptop(s: string, maksUmurJam: number): Harian | null {
+    if (!dirLaptop) return null;
+    try {
+        const j = JSON.parse(fs.readFileSync(path.join(dirLaptop, `${s.replace(/[^A-Z0-9.\-]/g, '_')}.json`), 'utf8'));
+        if (Date.now() - j.at > maksUmurJam * 3600_000 || j.rows.length < 60) return null;
+        return { rows: j.rows, nama: j.nama || '', sumber: j.sumber || 'Agen Studio (laptop)' };
+    } catch { return null; }
+}
+/** true kalau semua sumber server sedang diistirahatkan (diblokir). */
+export const semuaSumberDiblokir = () => SUMBER.every(([n]) => sedangIstirahat(n));
+
 export async function hargaHarian(s: string): Promise<Harian> {
     if (simbolIdxAtauIndeks(s)) return hargaIdx(s);
+    // Semua sumber server sedang diblokir & laptop baru saja mengirim harga → pakai itu langsung (tidak menambah permintaan yang ditolak).
+    if (semuaSumberDiblokir()) { const l = dariLaptop(s, 20); if (l) { statusHarga.sumber = l.sumber; return l; } }
     const pesan: string[] = [];
     for (const [nama, fn] of SUMBER) {
         if (sedangIstirahat(nama)) { pesan.push(`${nama}: ${galatSumber.get(nama) || 'diistirahatkan'}`); continue; }
@@ -196,6 +222,8 @@ export async function hargaHarian(s: string): Promise<Harian> {
             if (!e?.tetap) catatGagal(nama, m, !!e?.keras);
         }
     }
+    // Semua sumber server gagal → harga dari laptop (maks 5 hari) kalau ada.
+    const l = dariLaptop(s, 120); if (l) { statusHarga.sumber = l.sumber; return l; }
     throw new Error(pesan.join('; '));
 }
 

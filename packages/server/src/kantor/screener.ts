@@ -532,7 +532,7 @@ export class Screener {
         const perF: Record<string, number> = {}; let nTahan = 0;
         for (const b of baris) { const k = (b.skor as any)?.semua?.kurang as string[] | undefined; if (!k?.length || !(b.skor as any).semua.asli) continue; nTahan++; for (const x of k) perF[x] = (perF[x] || 0) + 1; }
         const ditahan = { n: nTahan, per: perF };
-        return { semesta: this.st.semesta || null, ditahan, horizon: H, mode, bobot: bobot(H, mode, this.teknikalTerbukti(H, mode).terbukti), teknikalBukti: this.teknikalTerbukti(H, mode), baris, pasar, beritaAt: this.st.beritaAt || 0, teknikalAt: this.st.teknikalAt, teknikalSesi: this.st.teknikalSesi, fundamentalAt: this.st.fundamentalAt, sibuk: this.sibuk, progres: this.progres, gagal: this.st.gagal.length, galat: [statusHarga.galat, ...['fundamental', 'berita', 'kap'].map((k) => (this.st.baris.length ? this.st.status?.[k]?.galat : '') || '')].filter(Boolean).join('\n'), sumber: statusHarga.sumber, status: this.st.status || {} };
+        return { semesta: this.st.semesta || null, ditahan, horizon: H, mode, bobot: bobot(H, mode, this.teknikalTerbukti(H, mode).terbukti), teknikalBukti: this.teknikalTerbukti(H, mode), baris, pasar, beritaAt: this.st.beritaAt || 0, teknikalAt: this.st.teknikalAt, teknikalSesi: this.st.teknikalSesi, fundamentalAt: this.st.fundamentalAt, sibuk: this.sibuk, progres: this.progres, gagal: this.st.gagal.length, galat: [this.idx ? '' : statusHarga.galat, ...['fundamental', 'berita', 'kap'].map((k) => (this.st.baris.length ? this.st.status?.[k]?.galat : '') || '')].filter(Boolean).join('\n'), sumber: statusHarga.sumber, status: this.st.status || {} };
     }
     /** Detail lengkap satu saham: alasan tiap faktor, berita, orang dalam. */
     detail(s: string, H = 20, mode = '', pt = '', pf = '') {
@@ -651,6 +651,10 @@ export class Screener {
         return b;
     }
 
+    /** Daftar simbol semesta (untuk pengambilan harga lewat laptop saat server diblokir). */
+    /** Inti tanpa semesta luas (S&P 500 + pilihan + watchlist, atau IDX80 + watchlist) — untuk tarikan berbayar. */
+    async simbolInti(): Promise<string[]> { return [this.acuan, ...(await this.semesta()).filter((u) => u.luar !== 'luas').map((u) => u.s)]; }
+    async simbolSemesta(): Promise<string[]> { return [this.acuan, ...(await this.semesta()).map((u) => u.s)]; }
     private async semesta(): Promise<Array<{ s: string; nama: string; sektor: string; industri?: string; luar?: string }>> {
         const list: Array<{ s: string; nama: string; sektor: string; industri?: string; luar?: string }> = [];
         if (this.idx) {
@@ -737,7 +741,7 @@ export class Screener {
         this.progres = 'menghubungi sumber harga…';
         try {
             let spy: Awaited<ReturnType<typeof harian>>;
-            try { spy = await harian(this.acuan); } catch (e: any) { if (!this.idx) statusHarga.galat = `Harga saham belum bisa diambil: ${e?.message || e}`; this.st.galatAt = Date.now(); throw e; }
+            try { spy = await harian(this.acuan); } catch (e: any) { if (!this.idx) statusHarga.galat = `Harga saham belum bisa diambil dari server (sumber harga sedang memblokir server): ${e?.message || e}. Kalau Agen Studio di laptop menyala, kantor otomatis mengambil harga lewat laptop.`; this.st.galatAt = Date.now(); throw e; }
             const sesi = spy.tgl[spy.tgl.length - 1];
             const spyMa50 = spy.c.slice(-50).reduce((a, x) => a + x, 0) / 50;
             const pasarNaik = spy.c[spy.c.length - 1] > spyMa50;

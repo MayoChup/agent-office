@@ -239,6 +239,7 @@ export function TradingPage() {
                         {pasar === 'idx' ? <TombolAmbilIdx onSelesai={() => reload()} /> : <button className="btn primary" onClick={() => { perbarui(); reload(); }}><Ikon e="↻" /> Ambil data sekarang</button>}
                     </>)}
                     {scData.galat && !scData.sibuk && <div className="error"><Ikon e="⚠" /> {scData.galat}</div>}
+                    {!scData.galat && (scData as any).pasar !== 'idx' && /Panggil|laptop/i.test((scData as any).sumber || '') && <div className="fin-alert">Harga dari {(scData as any).sumber} (sumber gratis sedang memblokir server) — harga terakhir per {(scData as any).teknikalSesi || '–'}. Sinyal scalping & day trading tidak berlaku sampai sumber gratis pulih.</div>}
                 </div>
             )}
             {!saham && scData && scData.baris.length > 0 && scData.galat && !scData.sibuk && <div className="error" style={{ margin: '0 0 12px' }}><Ikon e="⚠" /> {scData.galat}</div>}

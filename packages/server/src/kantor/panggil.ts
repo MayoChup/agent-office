@@ -150,7 +150,7 @@ export class Panggil {
                 }
                 if ((st === 'pending' || st === 'running') && d.idempotencyKey) { await new Promise((ok) => setTimeout(ok, 4000)); r = await this.alat('panggil_result', { idempotencyKey: d.idempotencyKey, detail: 'full' }); continue; }
                 if (st === 'needs_details' || st === 'choose_option') throw new Error(`Panggil butuh keterangan tambahan: ${String(d.question || d.message || JSON.stringify(d.missing || d.options || '')).slice(0, 240)}`);
-                if (d.approval && d.approval !== 'none' && (d.approvalUrl || d.approval === 'form')) throw new Error('Panggil meminta persetujuan manual di situsnya untuk permintaan ini.');
+                if (d.approval && d.approval !== 'none' && (d.approvalUrl || d.approval === 'form') && !['settled', 'completed', 'succeeded', 'success', 'ok', 'done'].includes(st)) throw new Error('Panggil meminta persetujuan manual di situsnya untuk permintaan ini.');
                 break;
             }
             this.catat({ alat: nama.replace(/^panggil_/, ''), ket: label, biaya, ok: true });
@@ -180,7 +180,7 @@ export class Panggil {
                 }
                 if (st === 'pending' && d.idempotencyKey) { await new Promise((ok) => setTimeout(ok, 4000)); r = await this.alat('panggil_result', { idempotencyKey: d.idempotencyKey, detail: 'full' }); this.st.mentah[kebutuhan] = r.data ?? r.teks.slice(0, 6000); continue; }
                 if (st === 'needs_details') throw new Error(`Panggil butuh data tambahan: ${JSON.stringify(d.missing || d.fields || d.message || d).slice(0, 200)}`);
-                if (d.approval && d.approval !== 'none' && (d.approvalUrl || d.approval === 'form')) throw new Error('Panggil meminta persetujuan manual di situsnya untuk permintaan ini. Buka panggil.net untuk menyetujui, atau naikkan batas per panggilan.');
+                if (d.approval && d.approval !== 'none' && (d.approvalUrl || d.approval === 'form') && !['settled', 'completed', 'succeeded', 'success', 'ok', 'done'].includes(st)) throw new Error('Panggil meminta persetujuan manual di situsnya untuk permintaan ini. Buka panggil.net untuk menyetujui, atau naikkan batas per panggilan.');
                 break;
             }
             this.catat({ alat: kebutuhan, ket: x.label, biaya, ok: true });
