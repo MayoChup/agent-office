@@ -6,7 +6,7 @@
 import fs from 'fs';
 import path from 'path';
 
-const REPO_BAWAAN = 'MayoChup/agent-office';
+const REPO_BAWAAN = 'MayoChup/office-ai-system-rico';
 const ASET = 'kantor-virtual-linux-x64.tar.gz';
 export class SumberPembaruan {
     readonly dir: string;

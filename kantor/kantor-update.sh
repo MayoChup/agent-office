@@ -18,7 +18,7 @@
 # ─────────────────────────────────────────────────────────────
 set -euo pipefail
 
-REPO="${KANTOR_REPO:-MayoChup/agent-office}"
+REPO="${KANTOR_REPO:-MayoChup/office-ai-system-rico}"
 TAG="${KANTOR_TAG:-kantor-latest}"
 ASSET="kantor-virtual-linux-x64.tar.gz"
 DIR="${KANTOR_DIR:-$HOME/kantor-virtual}"

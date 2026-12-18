@@ -25,7 +25,8 @@ Paketnya sudah di-build otomatis oleh GitHub, jadi VPS tidak perlu build apa-apa
 
 ```bash
 mkdir -p ~/kantor-virtual && cd ~/kantor-virtual
-curl -fsSL https://github.com/MayoChup/agent-office/releases/download/kantor-latest/kantor-virtual-linux-x64.tar.gz | tar xz
+# Repo private: unduh lewat API dengan token baca-saja (lihat menu Sumber pembaruan)
+curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" "$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/MayoChup/office-ai-system-rico/releases/tags/kantor-latest | python3 -c "import sys,json;print([a['url'] for a in json.load(sys.stdin)['assets'] if a['name']=='kantor-virtual-linux-x64.tar.gz'][0])")" | tar xz
 ls
 ```
 
